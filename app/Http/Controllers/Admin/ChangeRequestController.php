@@ -458,22 +458,38 @@ class ChangeRequestController extends Controller
         $oldItemStatus = $item->status;
         $item->update(['status' => $request->status]);
 
+        // Numbered as the page shows them, from 1. sort_order starts at 0, so
+        // history used to name an item one lower than the card it came from.
+        $itemNumber = $changeRequest->items()->pluck('id')->search($item->id) + 1;
+        $itemName = "Item #{$itemNumber}".($item->content_area ? " ({$item->content_area})" : '');
+
         $statusLabel = str_replace('_', ' ', $request->status);
         $changeRequest->notes()->create([
             'user_id' => auth()->id(),
-            'note' => "Item #{$item->sort_order} ({$item->content_area}) marked as {$statusLabel}",
+            'note' => "{$itemName} marked as {$statusLabel}",
         ]);
 
         AuditService::log(
             action: 'item_status_changed',
             model: $changeRequest,
-            description: "Item #{$item->sort_order} on {$changeRequest->reference} changed to {$statusLabel}",
+            description: "Item #{$itemNumber} on {$changeRequest->reference} changed to {$statusLabel}",
             oldValues: ['item_status' => $oldItemStatus],
             newValues: ['item_status' => $request->status],
         );
 
-        // Auto-complete request when all items are resolved (done or not done)
-        if ($changeRequest->items()->where('status', 'in_progress')->doesntExist() && !in_array($changeRequest->status, ChangeRequest::TERMINAL_STATUSES)) {
+        $allResolved = $changeRequest->items()->whereNotIn('status', ['done', 'not_done'])->doesntExist();
+        $anythingDone = $changeRequest->items()->where('status', 'done')->exists();
+
+        // Every item turned down is not the same as the work being done: leave
+        // the request open and let a person choose Done or Declined, rather
+        // than telling the requester their change is complete.
+        if ($allResolved && !$anythingDone && $changeRequest->isActive()) {
+            return back()->with('success', 'Item status updated. Every item is marked not done, so the request is still open — choose Done or Declined.');
+        }
+
+        // Auto-complete the request once every item is resolved and at least
+        // one was actually done.
+        if ($allResolved && $changeRequest->isActive()) {
             $oldStatus = $changeRequest->status;
             $changeRequest->update(['status' => 'done']);
 
@@ -496,7 +512,7 @@ class ChangeRequestController extends Controller
 
             ApprovalWorkflowService::notifyAccessGranted($changeRequest);
 
-            return back()->with('success', 'Item status updated. All items complete — request marked as done.');
+            return back()->with('success', 'Every item is resolved, so the request is marked as done and '.($changeRequest->requester_name ?: 'the requester').' has been emailed.');
         }
 
         return back()->with('success', 'Item status updated.');

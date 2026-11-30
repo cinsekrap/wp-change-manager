@@ -24,24 +24,20 @@
         </div>
     </div>
 
-    @if($changeRequest->isActive())
+    @if($sla = $changeRequest->slaSummary())
     @php
-        $slaStatus = $changeRequest->slaStatus();
-        $slaHoursRemaining = $changeRequest->slaRemainingHours();
         $slaColors = [
             'on_track' => 'text-emerald-600',
             'at_risk' => 'text-amber-600',
             'overdue' => 'text-red-600',
+            'paused' => 'text-gray-600',
         ];
     @endphp
-    <div class="mt-2 text-sm flex items-center gap-x-2">
+    <div class="mt-2 text-sm flex flex-wrap items-center gap-x-2" data-sla-line>
         <span class="text-gray-500">SLA:</span>
-        @if($changeRequest->status === 'training')
-            <span class="font-medium text-sky-700">Paused — awaiting training confirmation</span>
-        @elseif($slaStatus === 'overdue')
-            <span class="font-medium {{ $slaColors[$slaStatus] }}">Overdue by {{ abs($slaHoursRemaining) }} hours</span>
-        @else
-            <span class="font-medium {{ $slaColors[$slaStatus] }}">Due in {{ $slaHoursRemaining }} hours</span>
+        <span class="font-medium {{ $slaColors[$sla['state']] }}">{{ $sla['text'] }}</span>
+        @if($sla['detail'])
+            <span class="text-gray-500">({{ $sla['detail'] }})</span>
         @endif
     </div>
     @endif

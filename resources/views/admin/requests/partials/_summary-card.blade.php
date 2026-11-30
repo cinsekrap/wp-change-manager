@@ -1,6 +1,19 @@
 {{-- Combined request + requester info --}}
 <div class="card card-body">
     <div class="flex flex-wrap items-start gap-x-8 gap-y-2 text-sm">
+        @if($changeRequest->isContentRequest())
+        {{-- Content says what job it does and where it will appear. Its title is
+             already the page heading, and "content" is not a page type. --}}
+        <div>
+            <span class="text-gray-500">Job:</span>
+            <span class="font-medium text-gray-900 ml-1">{{ config("content-types.{$changeRequest->content_type}.label", 'Not chosen yet') }}</span>
+        </div>
+        <div>
+            @php $contentSites = $changeRequest->allSites(); @endphp
+            <span class="text-gray-500">{{ $contentSites->count() === 1 ? 'Site:' : 'Sites:' }}</span>
+            <span class="font-medium text-gray-900 ml-1">{{ $contentSites->pluck('name')->join(', ') ?: '—' }}</span>
+        </div>
+        @else
         <div class="flex items-center">
             <span class="text-gray-500">Site:</span>
             <span class="font-medium text-gray-900 ml-1">{{ $changeRequest->site->name ?? '—' }}</span>
@@ -15,8 +28,9 @@
         </div>
         <div>
             <span class="text-gray-500">Type:</span>
-            <span class="font-medium text-gray-900 ml-1">{{ $changeRequest->cpt_slug }}</span>
+            <span class="font-medium text-gray-900 ml-1">{{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</span>
         </div>
+        @endif
         <div>
             <span class="text-gray-500">Submitted:</span>
             <span class="font-medium text-gray-900 ml-1">{{ $changeRequest->created_at->format('d M Y H:i') }}</span>
@@ -25,7 +39,7 @@
         @if($changeRequest->deadline_date)
         <div>
             @php $overdue = $changeRequest->deadline_date->isPast(); @endphp
-            <span class="text-gray-500">Deadline:</span>
+            <span class="text-gray-500">{{ $changeRequest->isContentRequest() ? 'Needed by:' : 'Deadline:' }}</span>
             <span class="font-medium ml-1 {{ $overdue ? 'text-red-600' : 'text-gray-900' }}">{{ $changeRequest->deadline_date->format('d M Y') }}</span>
             <span class="{{ $overdue ? 'text-red-400' : 'text-gray-400' }} ml-1">({{ $changeRequest->deadline_date->diffForHumans() }})</span>
         </div>
@@ -38,39 +52,44 @@
     </div>
     @endif
 
-    @if($changeRequest->status === 'scheduled' && $changeRequest->scheduled_date)
-    <div class="mt-2 text-sm flex items-center gap-x-2">
-        <span class="text-gray-500">SLA:</span>
-        <span class="font-medium text-purple-700">Scheduled for {{ $changeRequest->scheduled_date->format('d M Y') }}</span>
-    </div>
-    @elseif($changeRequest->isActive())
+    @if($changeRequest->isContentRequest())
+        {{-- Content has no SLA: it is slow by design, so what matters is how long
+             it has sat where it is, against when it is needed. --}}
+        @if($changeRequest->isActive())
+        @php $stageDays = $changeRequest->daysInCurrentStage(); @endphp
+        <div class="mt-2 text-sm flex flex-wrap items-center gap-x-2" data-stage-line>
+            <span class="text-gray-500">Stage:</span>
+            <span class="font-medium text-gray-900">
+                {{ $stageDays === 0 ? 'In this stage since today' : 'In this stage for '.$stageDays.' '.str('day')->plural($stageDays) }}
+            </span>
+            @if($changeRequest->status === 'scheduled' && $changeRequest->scheduled_date)
+                <span class="text-gray-400">&middot;</span>
+                <span class="text-gray-700">Scheduled for {{ $changeRequest->scheduled_date->format('D j M') }}</span>
+            @endif
+        </div>
+        @endif
+    @elseif($sla = $changeRequest->slaSummary())
     @php
-        $slaStatus = $changeRequest->slaStatus();
-        $slaHoursRemaining = $changeRequest->slaRemainingHours();
         $slaColors = [
             'on_track' => 'text-emerald-600',
             'at_risk' => 'text-amber-600',
             'overdue' => 'text-red-600',
+            'paused' => 'text-gray-600',
         ];
     @endphp
-    <div class="mt-2 text-sm flex items-center gap-x-2">
+    <div class="mt-2 text-sm flex flex-wrap items-center gap-x-2" data-sla-line>
         <span class="text-gray-500">SLA:</span>
-        @if($slaStatus === 'overdue')
-            <span class="font-medium {{ $slaColors[$slaStatus] }}">Overdue by {{ abs($slaHoursRemaining) }} hours</span>
-        @elseif($slaStatus === 'at_risk')
-            <span class="font-medium {{ $slaColors[$slaStatus] }}">Due in {{ $slaHoursRemaining }} hours</span>
-        @else
-            <span class="font-medium {{ $slaColors[$slaStatus] }}">Due in {{ $slaHoursRemaining }} hours</span>
+        <span class="font-medium {{ $slaColors[$sla['state']] }}">{{ $sla['text'] }}</span>
+        @if($sla['detail'])
+            <span class="text-gray-500">({{ $sla['detail'] }})</span>
         @endif
     </div>
     @endif
 
+    {{-- A content request has no page yet (page_url is a placeholder), and its
+         title is the page heading, so there is nothing to repeat here. --}}
+    @unless($changeRequest->isContentRequest())
     <div class="mt-2 text-sm flex items-center">
-        @if($changeRequest->isContentRequest())
-        {{-- A content request has no page yet; page_url is a placeholder. --}}
-        <span class="text-gray-500">Content:</span>
-        <span class="text-gray-900 ml-1">{{ $changeRequest->subjectDescription() }}</span>
-        @else
         <span class="text-gray-500">Page:</span>
         @if($changeRequest->is_new_page)
             <span class="text-orange-600 font-medium ml-1">New page:</span>
@@ -81,8 +100,8 @@
                 <svg class="w-3 h-3 ml-1 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
             </a>
         @endif
-        @endif
     </div>
+    @endunless
 
     <div class="mt-3 pt-3 border-t border-gray-100 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
         @if($changeRequest->requester_email)

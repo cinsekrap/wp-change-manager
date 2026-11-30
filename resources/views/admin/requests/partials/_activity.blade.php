@@ -23,20 +23,29 @@
                     <div class="flex-1 min-w-0">
                         <p class="text-sm text-gray-700">
                             <span class="font-medium">{{ $activity->user }}</span> changed status
-                            @include('partials.status-badge', ['status' => $activity->old_status])
+                            @include('partials.status-badge', ['status' => $activity->old_status, 'requestType' => $changeRequest->request_type])
                             <span class="text-gray-400 mx-0.5">&rarr;</span>
-                            @include('partials.status-badge', ['status' => $activity->new_status])
+                            @include('partials.status-badge', ['status' => $activity->new_status, 'requestType' => $changeRequest->request_type])
                         </p>
                         <p class="text-xs text-gray-400 mt-0.5">{{ $activity->date->format('d M Y H:i') }} &middot; {{ $activity->date->diffForHumans() }}</p>
                     </div>
                 @elseif($activity->type === 'approval')
-                    <div class="flex-shrink-0 w-6 h-6 rounded-full {{ $activity->approval_status === 'approved' ? 'bg-green-100' : 'bg-red-100' }} flex items-center justify-center ring-4 ring-white z-10">
-                        <div class="w-2 h-2 rounded-full {{ $activity->approval_status === 'approved' ? 'bg-green-500' : 'bg-red-500' }}"></div>
+                    @php
+                        // A clinician who says no to content has asked for changes:
+                        // the work goes on, so it isn't shown as a rejection.
+                        $approved = $activity->approval_status === 'approved';
+                        $isContent = $changeRequest->isContentRequest();
+                        $ring = $approved ? 'bg-green-100' : ($isContent ? 'bg-amber-100' : 'bg-red-100');
+                        $dot = $approved ? 'bg-green-500' : ($isContent ? 'bg-amber-500' : 'bg-red-500');
+                        $verb = $approved ? 'approved this request' : ($isContent ? 'asked for changes' : 'rejected this request');
+                    @endphp
+                    <div class="flex-shrink-0 w-6 h-6 rounded-full {{ $ring }} flex items-center justify-center ring-4 ring-white z-10">
+                        <div class="w-2 h-2 rounded-full {{ $dot }}"></div>
                     </div>
                     <div class="flex-1 min-w-0">
                         <p class="text-sm text-gray-700">
                             <span class="font-medium">{{ $activity->user }}</span>
-                            {{ $activity->approval_status === 'approved' ? 'approved' : 'rejected' }} this request
+                            {{ $verb }}
                         </p>
                         @if($activity->notes)
                             <p class="text-xs text-gray-500 mt-0.5">{{ $activity->notes }}</p>

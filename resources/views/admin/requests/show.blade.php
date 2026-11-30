@@ -12,6 +12,10 @@
     $tabs = $changeRequest->isContentRequest()
         ? ['work' => 'The work', 'brief' => 'Brief', 'history' => 'History']
         : ['work' => 'The work', 'history' => 'History'];
+
+    // A count of notes and questions, so a colleague's note gets noticed.
+    $noteCount = $changeRequest->notes->filter->isConversation()->count();
+    $tabs['history'] = $noteCount ? "History ({$noteCount})" : 'History';
 @endphp
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
