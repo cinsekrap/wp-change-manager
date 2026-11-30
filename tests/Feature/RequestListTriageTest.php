@@ -257,7 +257,7 @@ class RequestListTriageTest extends TestCase
 
         $html = $this->get(route('admin.requests.index', ['scope' => 'all']))->getContent();
 
-        $this->assertStringContainsString('title="On Hold: SLA clock stopped"', $html);
+        $this->assertStringContainsString('title="Paused: on hold"', $html);
         $this->assertStringNotContainsString('title="Scheduled', $html);
     }
 

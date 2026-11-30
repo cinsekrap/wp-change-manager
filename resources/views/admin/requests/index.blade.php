@@ -344,11 +344,8 @@
                         @if($req->isContentRequest())
                             {{-- The change lane's SLA does not apply to content. --}}
                         @elseif($req->slaStopped())
-                            @php
-                                $pausedAs = \App\Models\ChangeRequest::statusLabel($req->status, $req->request_type)
-                                    .($req->status === 'scheduled' && $req->scheduled_date ? ' for '.$req->scheduled_date->format('d M Y') : '');
-                            @endphp
-                            <span class="inline-block w-2 h-2 rounded-full bg-purple-500 flex-shrink-0" title="{{ $pausedAs }}: SLA clock stopped"></span>
+                            {{-- Same words as the request page, so a pause reads the same everywhere. --}}
+                            <span class="inline-block w-2 h-2 rounded-full bg-purple-500 flex-shrink-0" title="{{ $req->slaPausedLabel() }}"></span>
                         @elseif($req->isActive())
                             @php $slaStatus = $req->slaStatus(); @endphp
                             @if($slaStatus === 'on_track')
