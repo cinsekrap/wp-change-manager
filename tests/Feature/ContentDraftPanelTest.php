@@ -91,24 +91,24 @@ class ContentDraftPanelTest extends TestCase
         $request = $this->content();
         $this->approve($request, 'Dr Helen Johal', '2026-11-04 09:00:00');
         $pending = $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'abc']);
-        $pending->forceFill(['created_at' => '2026-11-02 12:00:00'])->save();
+        $pending->forceFill(['created_at' => '2026-11-01 12:00:00', 'requested_at' => '2026-11-02 12:00:00'])->save();
 
         $this->page($request)
             ->assertSee('Out for clinical sign-off')
             ->assertSee('With Dr Cara Byrne since 2 Nov 2026')
             ->assertSee('Dr Helen Johal approved this version on 4 Nov 2026')
-            ->assertSee('changes what they are approving', false)
+            ->assertSee('Their link always shows the copy as it stands', false)
             // Saving asks first, because the clinician approves whatever it says.
-            ->assertSee('data-confirm="This withdraws the clinical approval already given to this copy, and Dr Cara Byrne will need to be asked again. Continue?"', false);
+            ->assertSee('data-confirm="This withdraws the clinical approval already given to this copy. Dr Cara Byrne will see the new version when they open their link. Continue?"', false);
     }
 
     public function test_saving_asks_first_while_a_clinician_has_the_copy(): void
     {
         $request = $this->content();
-        $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'abc']);
+        $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'abc', 'requested_at' => now()]);
 
         $this->page($request)
-            ->assertSee('data-confirm="Dr Cara Byrne will need to be asked again about the new version. Save anyway?"', false);
+            ->assertSee('data-confirm="Dr Cara Byrne will see the new version when they open their link. Save anyway?"', false);
     }
 
     public function test_no_strip_when_nobody_is_waiting(): void
@@ -120,11 +120,11 @@ class ContentDraftPanelTest extends TestCase
     public function test_saving_while_out_says_who_had_the_earlier_version(): void
     {
         $request = $this->content();
-        $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'abc']);
+        $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'abc', 'requested_at' => now()]);
         $this->loginAsAdmin();
 
         $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Version two.'])
-            ->assertSessionHas('success', 'Draft saved. Dr Cara Byrne had the earlier version — use Send for approval so they are asked about this one.');
+            ->assertSessionHas('success', 'Draft saved. Dr Cara Byrne will see the new version when they open their link.');
     }
 
     // --- Locked and unlocked ---------------------------------------------------

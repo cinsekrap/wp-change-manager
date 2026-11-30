@@ -39,7 +39,7 @@ class ContentRevisionNeeded extends Mailable
             with: [
                 'changeRequest' => $this->changeRequest,
                 'reference' => $this->changeRequest->reference,
-                'approverName' => $this->approver->name,
+                'approverName' => $this->approver->displayName(),
                 'feedback' => $this->approver->notes,
                 'adminUrl' => route('admin.requests.show', $this->changeRequest).'#draft',
                 'bodyText' => $this->emailContent()['body'],
@@ -52,7 +52,7 @@ class ContentRevisionNeeded extends Mailable
         return Setting::getEmailContent('content_revision_needed', [
             'reference' => $this->changeRequest->reference,
             'subject' => $this->requestSubject(),
-            'approver_name' => $this->approver->name,
+            'approver_name' => $this->approver->displayName(),
             'content_title' => $this->changeRequest->subjectDescription(),
         ]);
     }

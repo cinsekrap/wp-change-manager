@@ -371,10 +371,12 @@ class ApproverController extends Controller
 
         $changeRequest->loadMissing('approvalOverriddenByUser');
 
-        foreach ($pendingApprovers as $approver) {
-            if ($approver->email) {
-                EmailLog::dispatch($approver->email, new ApprovalOverridden($changeRequest, $approver), $changeRequest);
-            }
+        // Only those who were sent something to decide are told it was decided
+        // without them; someone chosen but never emailed has nothing to stop.
+        $notified = 0;
+        foreach ($pendingApprovers->filter(fn ($a) => $a->isOutForDecision() && $a->email) as $approver) {
+            EmailLog::dispatch($approver->email, new ApprovalOverridden($changeRequest, $approver), $changeRequest);
+            $notified++;
         }
 
         // Auto-advance to approved if it was waiting on approval
@@ -391,6 +393,6 @@ class ApproverController extends Controller
             );
         }
 
-        return back()->with('success', 'Approval gate overridden. ' . $pendingCount . ' pending ' . str('approver')->plural($pendingCount) . ' notified.');
+        return back()->with('success', 'Approval gate overridden. ' . $notified . ' pending ' . str('approver')->plural($notified) . ' notified.');
     }
 }

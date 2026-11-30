@@ -54,7 +54,8 @@ class DashboardAttentionTest extends TestCase
             'change_request_id' => $cr->id, 'name' => 'Ann', 'email' => 'ann@example.com',
             'status' => 'pending', 'token' => ChangeRequestApprover::generateToken(),
         ], $overrides));
-        ChangeRequestApprover::whereKey($approver->id)->update(['created_at' => $askedAt]);
+        // Emailed when added, as the add-approver form does.
+        ChangeRequestApprover::whereKey($approver->id)->update(['created_at' => $askedAt, 'requested_at' => $askedAt]);
 
         return $approver->fresh();
     }
@@ -103,9 +104,9 @@ class DashboardAttentionTest extends TestCase
 
         $groups = $this->attention();
 
-        $this->assertSame(1, $groups['New and unassigned']['count']);
-        $this->assertSame(route('admin.requests.index', ['assigned_to' => 'unassigned']), $groups['New and unassigned']['url']);
-        $this->assertSame($unassigned->reference, $groups['New and unassigned']['examples']->first()->reference);
+        $this->assertSame(1, $groups['Unassigned']['count']);
+        $this->assertSame(route('admin.requests.index', ['assigned_to' => 'unassigned']), $groups['Unassigned']['url']);
+        $this->assertSame($unassigned->reference, $groups['Unassigned']['examples']->first()->reference);
 
         $this->assertSame(1, $groups['Waiting on an approver']['count']);
         $this->assertSame($slow->reference, $groups['Waiting on an approver']['examples']->first()->reference);

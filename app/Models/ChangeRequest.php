@@ -233,8 +233,24 @@ class ChangeRequest extends Model
 
             // Back to the designer, not to Awaiting Clinical Approval: nothing is
             // sent until they use Send for approval, so nobody is being waited on.
+            // Logged like any other move, so "In this stage" and the history
+            // say what happened rather than the status changing silently.
             if ($stale->isNotEmpty() && in_array($changeRequest->status, self::POST_REFERRED_STATUSES)) {
-                $changeRequest->updateQuietly(['status' => 'in_progress']);
+                $oldStatus = $changeRequest->status;
+                $changeRequest->update(['status' => 'in_progress']);
+
+                ChangeRequestStatusLog::create([
+                    'change_request_id' => $changeRequest->id,
+                    'user_id' => auth()->id(),
+                    'old_status' => $oldStatus,
+                    'new_status' => 'in_progress',
+                ]);
+
+                $changeRequest->notes()->create([
+                    'user_id' => auth()->id(),
+                    'note' => self::COPY_CHANGED_NOTE.' — the clinical approval no longer applies, so it moved from '
+                        .self::statusLabel($oldStatus, 'content').' back to Being Written.',
+                ]);
             }
         });
 
@@ -280,6 +296,9 @@ class ChangeRequest extends Model
             }
         });
     }
+
+    /** How the history records an edit that voided a sign-off. */
+    public const COPY_CHANGED_NOTE = 'Copy changed after sign-off';
 
     public static function generateReference(): string
     {
@@ -661,19 +680,49 @@ class ChangeRequest extends Model
             return null;
         }
 
-        $pending = $this->approvers->where('status', 'pending')->count();
+        // On content, only a clinician who has been sent the copy is being
+        // waited on; one chosen but not yet emailed is the designer's move.
+        $pending = $this->isContentRequest()
+            ? $this->approvers->filter(fn (ChangeRequestApprover $a) => $a->isOutForDecision())->count()
+            : $this->approvers->where('status', 'pending')->count();
 
         if ($pending > 0) {
             return 'waiting on '.$pending.' '.str('approver')->plural($pending);
         }
 
         if ($this->isContentRequest()) {
-            return $this->approvers->isEmpty()
-                ? 'needs a clinical approver'
-                : 'needs clinical sign-off on this version';
+            return match (true) {
+                $this->approvers->isEmpty() => 'needs a clinical approver',
+                $this->approvers->contains(fn (ChangeRequestApprover $a) => $a->awaitingEmail()) => 'needs the copy emailed for approval',
+                default => 'needs clinical sign-off on this version',
+            };
         }
 
         return 'approvals not complete';
+    }
+
+    /**
+     * What the clinicians said last round, kept in sight while the revision is
+     * written. Revising the copy resets their rows for the next round — the
+     * notes stay, the answer and its date go — so this lasts until the new
+     * version is emailed to them. The date comes from the history note made
+     * when they asked for changes.
+     *
+     * @return \Illuminate\Support\Collection<int, array{approver: ChangeRequestApprover, date: ?Carbon}>
+     */
+    public function lastRoundFeedback()
+    {
+        return $this->approvers
+            ->filter(fn (ChangeRequestApprover $a) => $a->isPending() && $a->requested_at === null && filled($a->notes))
+            ->map(fn (ChangeRequestApprover $a) => [
+                'approver' => $a,
+                // Only a note carrying these same words dates them; notes left
+                // with an approval have no such note, and go undated.
+                'date' => $this->notes->last(fn (ChangeRequestNote $n) => str_contains($n->note, $a->notes)
+                    && (str_starts_with($n->note, 'Asked for changes: '.$a->displayName())
+                        || str_starts_with($n->note, 'Clinical approval not given by '.$a->name)))?->created_at,
+            ])
+            ->values();
     }
 
     public function hasPendingApprovers(): bool
@@ -737,18 +786,20 @@ class ChangeRequest extends Model
     }
 
     /**
-     * Open and waiting on at least one approver who still holds a live link.
-     * A grouped approver stops counting once anyone in their group has answered,
-     * as in hasPendingApprovers().
+     * Open and waiting on at least one approver who is out for a decision:
+     * emailed, holding a live link, and not yet answered (see
+     * ChangeRequestApprover::isOutForDecision). Someone chosen but never
+     * emailed is not being waited on. A grouped approver stops counting once
+     * anyone in their group has answered, as in hasPendingApprovers(), and an
+     * overridden request is waiting on nobody.
      *
      * With $askedBefore, only requests where one of those approvers was asked
-     * before then. When they were asked is requested_at where it has been
-     * recorded, otherwise when they were added.
+     * before then.
      */
     public function scopeWaitingOnApprover($query, ?Carbon $askedBefore = null)
     {
-        $waiting = fn ($q) => $q->where('change_request_approvers.status', 'pending')
-            ->whereNotNull('change_request_approvers.token')
+        $waiting = fn ($q) => $q->outForDecision()
+            ->when($askedBefore, fn ($q) => $q->where('change_request_approvers.requested_at', '<', $askedBefore))
             ->where(fn ($g) => $g->whereNull('change_request_approvers.group')
                 ->orWhereNotExists(fn ($answered) => $answered->selectRaw('1')
                     ->from('change_request_approvers as answered')
@@ -756,21 +807,9 @@ class ChangeRequest extends Model
                     ->whereColumn('answered.group', 'change_request_approvers.group')
                     ->where('answered.status', '!=', 'pending')));
 
-        $query->open();
-
-        if ($askedBefore === null) {
-            return $query->whereHas('approvers', $waiting);
-        }
-
-        $ids = ChangeRequestApprover::query()
-            ->tap($waiting)
-            ->whereIn('change_request_id', static::query()->open()->select('id'))
-            ->get()
-            ->filter(fn (ChangeRequestApprover $a) => Carbon::parse($a->requested_at ?? $a->created_at)->lt($askedBefore))
-            ->pluck('change_request_id')
-            ->unique();
-
-        return $query->whereIn('change_requests.id', $ids);
+        return $query->open()
+            ->where('change_requests.approval_overridden', false)
+            ->whereHas('approvers', $waiting);
     }
 
     /**

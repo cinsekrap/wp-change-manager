@@ -44,13 +44,20 @@
         @enderror
 
         @if($changeRequest->approval_overridden)
-        <div class="mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg">
+        <div class="mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg" data-override-note>
             <p class="text-xs font-medium text-amber-800">
-                Approval gate overridden by {{ $changeRequest->approvalOverriddenByUser->name ?? 'Unknown' }}
+                @if($isContent)
+                    Approved without a clinician by {{ $changeRequest->approvalOverriddenByUser->name ?? 'a super admin' }}
+                @else
+                    Approval gate overridden by {{ $changeRequest->approvalOverriddenByUser->name ?? 'a super admin' }}
+                @endif
             </p>
             <p class="text-xs text-amber-600 mt-0.5">
-                {{ $changeRequest->approval_overridden_at->format('d M Y H:i') }}
+                {{ $changeRequest->approval_overridden_at?->format('d M Y H:i') }}
             </p>
+            @if($isContent)
+                <p class="text-xs text-amber-700 mt-1">No clinician is needed for it to go live. Adding an approver clears the override.</p>
+            @endif
         </div>
         @endif
 
@@ -131,6 +138,8 @@
             </div>
             @endforeach
         </div>
+        @elseif($isContent && $changeRequest->approval_overridden)
+            <p class="text-sm text-gray-600 mb-4">No clinical approver.</p>
         @elseif($isContent)
             <p class="text-sm text-gray-600 mb-4">No clinical approver yet. This can't be approved or go live until a clinician signs off the copy.</p>
         @else
@@ -139,6 +148,8 @@
 
         @php
             $pendingCount = $changeRequest->approvers->where('status', 'pending')->count();
+            // Told about an override only if they were sent something to decide.
+            $toNotify = $changeRequest->approvers->filter(fn ($a) => $a->isOutForDecision() && $a->email)->count();
             // Content without a sign-off on this copy is gated even with nobody
             // pending; the override is how an exception gets recorded.
             $canOverride = $pendingCount > 0 || ($isContent && !$isClosed && !$changeRequest->canMovePastReferred());
@@ -146,7 +157,7 @@
         @if(auth()->user()->isSuperAdmin() && !$changeRequest->approval_overridden && $pendingCount > 0)
         <div class="border-t border-gray-100 pt-3 mb-3">
             <form method="POST" action="{{ route('admin.requests.override-approvals', $changeRequest) }}"
-                  data-confirm="This will override the approval gate and notify {{ $pendingCount }} pending {{ str('approver')->plural($pendingCount) }}. Continue?">
+                  data-confirm="This will override the approval gate{{ $toNotify ? ' and notify '.$toNotify.' pending '.str('approver')->plural($toNotify) : '' }}. Continue?">
                 @csrf
                 <button type="submit" class="override-btn w-full relative overflow-hidden text-white px-4 py-2 rounded-lg text-sm font-medium bg-amber-500 transition-all duration-300">
                     <span class="relative">Override Approvals</span>

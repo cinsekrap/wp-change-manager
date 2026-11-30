@@ -7,7 +7,11 @@
 @if($approver->isPending() && $canDecide)
     {{-- When they were asked, so whoever is holding things up is visible. --}}
     <p class="text-xs text-gray-500 mt-0.5">
-        @if($approver->requested_at)
+        @if($approver->requested_at && blank($approver->token))
+            {{-- Withdrawn when a colleague asked for changes (or the group was
+                 satisfied); a revision of content gives them a new one. --}}
+            Link withdrawn{{ $isContent ? ' — they get the revised copy when you send it' : '' }}
+        @elseif($approver->requested_at)
             Asked {{ $approver->requested_at->diffForHumans() }}
         @elseif(blank($approver->email))
             No email — follow up with them directly
@@ -36,7 +40,8 @@
 @endif
 
 @if($approver->notes)
-    <p class="text-xs text-gray-500 mt-1">{{ $approver->notes }}</p>
+    {{-- A pending approver's notes are from the round before this one. --}}
+    <p class="text-xs text-gray-500 mt-1">@if($approver->isPending())<span class="font-medium">Last round:</span> @endif{{ $approver->notes }}</p>
 @endif
 
 @if($approver->isPending() && $canDecide)

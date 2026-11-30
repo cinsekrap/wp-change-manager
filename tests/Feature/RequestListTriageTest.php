@@ -151,7 +151,7 @@ class RequestListTriageTest extends TestCase
         $withApprover = $this->request(['assigned_to' => $user->id, 'status' => 'referred']);
         ChangeRequestApprover::create([
             'change_request_id' => $withApprover->id, 'name' => 'Ann', 'email' => 'ann@example.com',
-            'status' => 'pending', 'token' => ChangeRequestApprover::generateToken(),
+            'status' => 'pending', 'token' => ChangeRequestApprover::generateToken(), 'requested_at' => now(),
         ]);
 
         $this->assertSame([$unassigned->reference], $this->listed(['assigned_to' => 'unassigned']));
@@ -184,10 +184,10 @@ class RequestListTriageTest extends TestCase
         foreach ([$slow, $fresh] as $cr) {
             ChangeRequestApprover::create([
                 'change_request_id' => $cr->id, 'name' => 'Ann', 'email' => 'ann@example.com',
-                'status' => 'pending', 'token' => ChangeRequestApprover::generateToken(),
+                'status' => 'pending', 'token' => ChangeRequestApprover::generateToken(), 'requested_at' => now(),
             ]);
         }
-        ChangeRequestApprover::where('change_request_id', $slow->id)->update(['created_at' => '2026-11-24 09:00']);
+        ChangeRequestApprover::where('change_request_id', $slow->id)->update(['created_at' => '2026-11-24 09:00', 'requested_at' => '2026-11-24 09:00']);
 
         $replied = $this->request(['status' => 'requested']);
         ChangeRequestStatusLog::create([

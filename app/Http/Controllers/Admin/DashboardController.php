@@ -135,12 +135,23 @@ class DashboardController extends Controller
         // approver was asked, which would count as negative time; it counts as
         // an answer on the spot instead.
         $responded = $requests->flatMap->approvers->whereNotNull('responded_at');
+
+        // Each "no" counted from the status log, which keeps every round. The
+        // approver's row is reused when content goes back out, so counting
+        // rows lost a clinician's request for changes once the revision was
+        // saved. Content back from Awaiting Clinical Approval to Being Written
+        // is a clinician asking for changes; a change or access request
+        // declined while out for referral is an approver turning it down.
+        $saidNo = $requests->sum(fn (ChangeRequest $cr) => $cr->statusLogs->filter(fn ($log) => $cr->isContentRequest()
+            ? $log->old_status === 'awaiting_approval' && $log->new_status === 'in_progress'
+            : in_array($log->old_status, ['requires_referral', 'referred'], true) && $log->new_status === 'declined'
+        )->count());
         $approvals = [
             'avg_response_days' => $responded->isNotEmpty()
                 ? round($responded->map(fn ($a) => max(0, Carbon::parse($a->requested_at ?? $a->created_at)->diffInHours($a->responded_at, false)) / 24)->avg(), 1)
                 : null,
             'responded' => $responded->count(),
-            'rejected' => $responded->where('status', 'rejected')->count(),
+            'rejected' => $saidNo,
         ];
 
         // Access requests: training turnaround (approved -> trained)
@@ -200,8 +211,10 @@ class DashboardController extends Controller
     {
         $groups = [
             [
-                'label' => 'New and unassigned',
-                'hint' => 'Nobody has picked these up yet.',
+                // Open and unowned, whatever stage it is at: on hold or waiting
+                // on a clinician still needs someone keeping an eye on it.
+                'label' => 'Unassigned',
+                'hint' => 'Open requests nobody has picked up.',
                 'query' => ChangeRequest::open()->whereNull('assigned_to'),
                 'params' => ['assigned_to' => 'unassigned'],
             ],
@@ -278,10 +291,10 @@ class DashboardController extends Controller
         // When each clinician still to answer was asked.
         $askedAt = ChangeRequest::where('request_type', 'content')
             ->waitingOnApprover()
-            ->with(['approvers' => fn ($q) => $q->where('status', 'pending')->whereNotNull('token')])
+            ->with(['approvers' => fn ($q) => $q->outForDecision()])
             ->get()
             ->map(fn (ChangeRequest $cr) => $cr->approvers
-                ->map(fn ($a) => Carbon::parse($a->requested_at ?? $a->created_at))
+                ->map(fn ($a) => $a->requested_at)
                 ->min());
 
         $oldest = $askedAt->filter()->min();

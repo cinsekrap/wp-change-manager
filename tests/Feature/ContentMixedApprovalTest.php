@@ -133,7 +133,7 @@ class ContentMixedApprovalTest extends TestCase
         $this->patch(route('admin.requests.draft', $request), [
             'draft_content' => 'Version two, with the caveat.',
             'void_approval' => '1',
-        ])->assertSessionHas('success', 'Draft saved. Use Send for approval when it is ready to go back to the approvers.');
+        ])->assertSessionHas('success', 'Draft saved. Use Email the copy for approval when it is ready to go back to the approvers.');
 
         foreach ($request->fresh()->approvers as $approver) {
             $this->assertSame('pending', $approver->status, "{$approver->name} was not reopened");

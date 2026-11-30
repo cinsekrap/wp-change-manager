@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\AccessGranted;
 use App\Mail\ApprovalDeclined;
 use App\Mail\ApprovalRequested;
+use App\Mail\ContentChangesAsked;
 use App\Mail\ContentRevisionNeeded;
 use App\Mail\GroupApprovalSatisfied;
 use App\Mail\RequestStatusChanged;
@@ -258,7 +259,7 @@ class ApprovalWorkflowService
         if ($changeRequest->isContentRequest()) {
             $changeRequest->notes()->create([
                 'user_id' => $userId,
-                'note' => "Clinical approval not given by {$approver->name}".($notes ? ": {$notes}" : '.'),
+                'note' => 'Asked for changes: '.$approver->displayName().(filled($notes) ? " — {$notes}" : ' (no notes given).'),
             ]);
 
             // The designer wrote the copy and is the only person who can act on
@@ -278,15 +279,27 @@ class ApprovalWorkflowService
             $changeRequest,
         );
 
-        // Notify other pending approvers that their approval is no longer
-        // needed, and clear their tokens so stale approval links can't be
-        // used and the requests no longer appear in approver queues
+        // Clear the other pending approvers' tokens so stale links can't be
+        // used and the request leaves their queues. On a change request their
+        // approval is no longer needed at all. On content it is still needed,
+        // for the revised copy: whoever had this version is told a colleague
+        // asked for changes and that the new version will come to them. Anyone
+        // never sent it has nothing to be told about.
         $pendingApprovers = $changeRequest->approvers()
             ->where('status', 'pending')
+            ->where('id', '!=', $approver->id)
             ->get();
 
         foreach ($pendingApprovers as $pending) {
-            if ($pending->email) {
+            if ($changeRequest->isContentRequest()) {
+                if ($pending->isOutForDecision() && $pending->email) {
+                    EmailLog::dispatch(
+                        $pending->email,
+                        new ContentChangesAsked($changeRequest, $pending, $approver),
+                        $changeRequest,
+                    );
+                }
+            } elseif ($pending->email) {
                 EmailLog::dispatch(
                     $pending->email,
                     new ApprovalDeclined($changeRequest, $pending),

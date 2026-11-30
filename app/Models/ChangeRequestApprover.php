@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class ChangeRequestApprover extends Model
 {
@@ -59,6 +60,35 @@ class ChangeRequestApprover extends Model
     public function canBeEmailed(): bool
     {
         return $this->isPending() && filled($this->email) && filled($this->token);
+    }
+
+    /**
+     * Out with them now: emailed, with a link that still works, and no answer
+     * yet. Chosen but never emailed is not this, and neither is a link that was
+     * withdrawn. Everything that says "waiting on" or "with the clinician"
+     * uses this, so the page, the list and the dashboard agree.
+     */
+    public function isOutForDecision(): bool
+    {
+        return $this->isPending() && $this->requested_at !== null && filled($this->token);
+    }
+
+    /** The query form of isOutForDecision(). */
+    public function scopeOutForDecision($query)
+    {
+        return $query->where('change_request_approvers.status', 'pending')
+            ->whereNotNull('change_request_approvers.requested_at')
+            ->whereNotNull('change_request_approvers.token');
+    }
+
+    /**
+     * The name to address them by. Clinical approvers are stored as "Name —
+     * Job title" so the record shows who signed off in what role; in a
+     * sentence or a greeting the role is noise.
+     */
+    public function displayName(): string
+    {
+        return Str::before($this->name, ' — ');
     }
 
     /**

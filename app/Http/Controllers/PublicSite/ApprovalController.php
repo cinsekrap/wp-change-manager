@@ -146,10 +146,11 @@ class ApprovalController extends Controller
 
     private function getApproverQueue(ChangeRequestApprover $currentApprover): array
     {
-        return ChangeRequestApprover::where('email', $currentApprover->email)
+        // Only what they have actually been sent. Someone chosen as approver on
+        // a draft not yet emailed to them has nothing to decide yet.
+        return ChangeRequestApprover::outForDecision()
+            ->where('email', $currentApprover->email)
             ->where('id', '!=', $currentApprover->id)
-            ->where('status', 'pending')
-            ->whereNotNull('token')
             ->with(['changeRequest.site'])
             ->get()
             ->filter(fn ($a) => !$a->changeRequest->approval_overridden
@@ -159,7 +160,7 @@ class ApprovalController extends Controller
                 'site_name' => $a->changeRequest->site->name ?? '—',
                 'page_title' => $a->changeRequest->isAccessRequest()
                     ? ($a->changeRequest->cptType->name ?? $a->changeRequest->cpt_slug) . ' access request'
-                    : ($a->changeRequest->page_title ?? $a->changeRequest->page_url),
+                    : $a->changeRequest->subjectDescription(),
                 'url' => URL::signedRoute('approval.queue', ['approver' => $a->id], now()->addHours(4)),
             ])
             ->values()

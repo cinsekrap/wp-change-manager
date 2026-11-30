@@ -200,6 +200,7 @@ class ChangeRequestController extends Controller
                 'user' => $approver->name,
                 'approval_status' => $approver->status,
                 'notes' => $approver->notes,
+                'content_hash' => $approver->approved_content_hash,
             ]);
         }
 
@@ -214,6 +215,7 @@ class ChangeRequestController extends Controller
         foreach ($changeRequest->emailLogs as $emailLog) {
             $activities->push((object) [
                 'type' => 'email',
+                'id' => $emailLog->id,
                 'date' => $emailLog->created_at,
                 'subject' => $emailLog->subject,
                 'recipient' => $emailLog->recipient_email,
@@ -746,9 +748,7 @@ class ChangeRequestController extends Controller
         // Anyone who has already responded is asked again once this version is
         // sent — but nothing goes until the designer says so.
         $hadResponses = $changeRequest->approvers()->where('status', '!=', 'pending')->exists();
-
-        // Those still reading it were sent the version before this one.
-        $stillReading = $changeRequest->approvers()->where('status', 'pending')->pluck('name');
+        $statusBefore = $changeRequest->status;
 
         $update = ['draft_content' => $new];
         if ($structured) {
@@ -756,6 +756,12 @@ class ChangeRequestController extends Controller
         }
 
         $changeRequest->update($update);
+
+        // Those with a live link keep it, and the page behind it shows the copy
+        // as it now stands, so they see this version when they open it. Anyone
+        // chosen but never emailed has seen no version, so is not named.
+        $reading = $changeRequest->approvers()->outForDecision()->get()
+            ->map(fn ($a) => $a->displayName());
 
         if (!$unchanged && !empty($validated['void_approval'])) {
             AuditService::log(
@@ -765,12 +771,26 @@ class ChangeRequestController extends Controller
             );
         }
 
-        return back()->with('success', match (true) {
-            $unchanged => 'No changes to save.',
-            $stillReading->isNotEmpty() => 'Draft saved. '.$stillReading->join(', ', ' and ').' had the earlier version — use Send for approval so they are asked about this one.',
-            $hadResponses => 'Draft saved. Use Send for approval when it is ready to go back to the approvers.',
-            default => 'Draft saved.',
-        });
+        if ($unchanged) {
+            return back()->with('success', 'No changes to save.');
+        }
+
+        $message = 'Draft saved.';
+
+        if ($changeRequest->status !== $statusBefore) {
+            $message .= ' It is back to '.ChangeRequest::statusLabel($changeRequest->status, 'content').' and needs clinical sign-off again.';
+        }
+
+        if ($reading->isNotEmpty()) {
+            $message .= ' '.$reading->join(', ', ' and ').' will see the new version when they open their link.';
+        }
+
+        if ($hadResponses) {
+            $message .= ' Use Email the copy for approval when it is ready to go back to '
+                .($reading->isNotEmpty() ? 'anyone who had already answered.' : 'the approvers.');
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

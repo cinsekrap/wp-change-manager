@@ -209,6 +209,10 @@ class EmailTemplateController extends Controller
             'access-granted' => new AccessGranted($sample),
             'content-suggestion-received' => new \App\Mail\ContentSuggestionReceived($sample),
             'content-revision-needed' => new \App\Mail\ContentRevisionNeeded($sample, $sampleApprover),
+            'content-changes-asked' => new \App\Mail\ContentChangesAsked($sample, $sampleApprover, new ChangeRequestApprover([
+                'name' => 'Dr Cara Byrne — Lead Nurse',
+                'email' => 'c.byrne@nhs.net',
+            ])),
             'content-published' => new \App\Mail\ContentPublished($sample),
             'watch-confirmation' => new \App\Mail\WatchConfirmation($sample, $sampleWatcher),
             // These two are in config but had no preview; generating the list surfaced them.
