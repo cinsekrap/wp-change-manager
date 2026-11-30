@@ -131,6 +131,15 @@ class ChangeRequest extends Model
         return self::STATUS_LABELS[$status] ?? ucfirst(str_replace('_', ' ', $status));
     }
 
+    /**
+     * The same name in sentence case, for pages the public reads ("Being
+     * written", not "Being Written"). The admin keeps statusLabel().
+     */
+    public static function publicStatusLabel(string $status, ?string $requestType = null): string
+    {
+        return ucfirst(mb_strtolower(self::statusLabel($status, $requestType)));
+    }
+
     public const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 
     /**
@@ -250,6 +259,16 @@ class ChangeRequest extends Model
                     'user_id' => auth()->id(),
                     'note' => self::COPY_CHANGED_NOTE.' — the clinical approval no longer applies, so it moved from '
                         .self::statusLabel($oldStatus, 'content').' back to Being Written.',
+                ]);
+            } elseif ($stale->isNotEmpty()) {
+                // One clinician's sign-off withdrawn while another is still to
+                // answer: the status stays put, but History still says so.
+                $changeRequest->notes()->create([
+                    'user_id' => auth()->id(),
+                    'note' => self::COPY_CHANGED_NOTE.' — '
+                        .$stale->map(fn ($a) => $a->displayName())->join(', ', ' and ')
+                        .($stale->count() === 1 ? '’s approval no longer applies' : '’s approvals no longer apply')
+                        .', so they will be asked again.',
                 ]);
             }
         });
@@ -585,6 +604,64 @@ class ChangeRequest extends Model
         return $this->hasMany(ChangeRequestApprover::class)->orderBy('created_at');
     }
 
+    /** How the audit log names an approver's answer. */
+    public const DECISION_ACTION = 'approval_decision';
+
+    /**
+     * Every approver answer, written to the audit log at the moment it was
+     * given. See approvalDecisions().
+     */
+    public function decisionLogs()
+    {
+        return $this->morphMany(AuditLog::class, 'auditable')
+            ->where('action', self::DECISION_ACTION)
+            ->orderBy('id');
+    }
+
+    /**
+     * Every answer an approver has given, round by round. An approver's row
+     * holds only their latest answer and is reset when the copy changes, so it
+     * cannot say who approved an earlier version. Each answer is logged as it
+     * is given; rows answered before that logging existed are read as they
+     * stand.
+     *
+     * @return \Illuminate\Support\Collection<int, object>
+     */
+    public function approvalDecisions(): \Illuminate\Support\Collection
+    {
+        $logged = $this->decisionLogs->map(function (AuditLog $log) {
+            $v = $log->new_values ?? [];
+
+            return (object) [
+                'approver_id' => $v['approver_id'] ?? null,
+                'name' => $v['approver_name'] ?? 'An approver',
+                'status' => $v['decision'] ?? 'approved',
+                'notes' => $v['notes'] ?? null,
+                'content_hash' => $v['approved_content_hash'] ?? null,
+                'asked_at' => isset($v['asked_at']) ? Carbon::parse($v['asked_at']) : null,
+                'responded_at' => isset($v['responded_at']) ? Carbon::parse($v['responded_at']) : $log->created_at,
+                'recorded_by' => $v['recorded_by'] ?? null,
+            ];
+        });
+
+        $logs = $logged->pluck('approver_id')->filter()->all();
+
+        $legacy = $this->approvers
+            ->filter(fn (ChangeRequestApprover $a) => ! $a->isPending() && ! in_array($a->id, $logs, true))
+            ->map(fn (ChangeRequestApprover $a) => (object) [
+                'approver_id' => $a->id,
+                'name' => $a->name,
+                'status' => $a->status,
+                'notes' => $a->notes,
+                'content_hash' => $a->approved_content_hash,
+                'asked_at' => $a->requested_at ?? $a->created_at,
+                'responded_at' => $a->responded_at ?? $a->updated_at,
+                'recorded_by' => $a->recorded_by ? ($a->recordedByUser->name ?? 'an admin') : null,
+            ]);
+
+        return $logged->concat($legacy)->sortBy('responded_at')->values();
+    }
+
     /**
      * Files attached to the request itself rather than to a line item — how a
      * content brief carries the leaflet or document it is talking about.
@@ -705,22 +782,26 @@ class ChangeRequest extends Model
      * What the clinicians said last round, kept in sight while the revision is
      * written. Revising the copy resets their rows for the next round — the
      * notes stay, the answer and its date go — so this lasts until the new
-     * version is emailed to them. The date comes from the history note made
-     * when they asked for changes.
+     * version is emailed to them. The date comes from the logged decision
+     * that carried those notes, or for older answers from the history note
+     * made when they asked for changes.
      *
      * @return \Illuminate\Support\Collection<int, array{approver: ChangeRequestApprover, date: ?Carbon}>
      */
     public function lastRoundFeedback()
     {
+        $decisions = $this->approvalDecisions();
+
         return $this->approvers
             ->filter(fn (ChangeRequestApprover $a) => $a->isPending() && $a->requested_at === null && filled($a->notes))
             ->map(fn (ChangeRequestApprover $a) => [
                 'approver' => $a,
-                // Only a note carrying these same words dates them; notes left
-                // with an approval have no such note, and go undated.
-                'date' => $this->notes->last(fn (ChangeRequestNote $n) => str_contains($n->note, $a->notes)
-                    && (str_starts_with($n->note, 'Asked for changes: '.$a->displayName())
-                        || str_starts_with($n->note, 'Clinical approval not given by '.$a->name)))?->created_at,
+                'date' => $decisions->last(fn ($d) => $d->approver_id === $a->id && $d->notes === $a->notes)?->responded_at
+                    // Only a note carrying these same words dates an older
+                    // answer; notes left with an approval have no such note.
+                    ?? $this->notes->last(fn (ChangeRequestNote $n) => str_contains($n->note, $a->notes)
+                        && (str_starts_with($n->note, 'Asked for changes: '.$a->displayName())
+                            || str_starts_with($n->note, 'Clinical approval not given by '.$a->name)))?->created_at,
             ])
             ->values();
     }

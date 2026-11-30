@@ -37,7 +37,7 @@ class DashboardController extends Controller
             ? Carbon::parse($request->input('to'))->endOfDay()
             : now()->endOfDay();
 
-        $requests = ChangeRequest::with(['site', 'statusLogs', 'approvers', 'cptType'])
+        $requests = ChangeRequest::with(['site', 'statusLogs', 'approvers.recordedByUser', 'decisionLogs', 'cptType'])
             ->whereBetween('created_at', [$from, $to])
             ->get();
 
@@ -131,27 +131,19 @@ class DashboardController extends Controller
             ->sortDesc()
             ->take(8);
 
-        // Approval friction. A response recorded by hand can be dated before the
-        // approver was asked, which would count as negative time; it counts as
-        // an answer on the spot instead.
-        $responded = $requests->flatMap->approvers->whereNotNull('responded_at');
-
-        // Each "no" counted from the status log, which keeps every round. The
-        // approver's row is reused when content goes back out, so counting
-        // rows lost a clinician's request for changes once the revision was
-        // saved. Content back from Awaiting Clinical Approval to Being Written
-        // is a clinician asking for changes; a change or access request
-        // declined while out for referral is an approver turning it down.
-        $saidNo = $requests->sum(fn (ChangeRequest $cr) => $cr->statusLogs->filter(fn ($log) => $cr->isContentRequest()
-            ? $log->old_status === 'awaiting_approval' && $log->new_status === 'in_progress'
-            : in_array($log->old_status, ['requires_referral', 'referred'], true) && $log->new_status === 'declined'
-        )->count());
+        // Approval friction, from every answer as it was given: each round
+        // counts, so a revision can't make a response disappear, and every
+        // "no" counted is also a response. A response recorded by hand can be
+        // dated before the approver was asked, which would count as negative
+        // time; it counts as an answer on the spot instead. Only an
+        // approver's answer counts as a "no" — not an admin moving the status.
+        $decisions = $requests->flatMap(fn (ChangeRequest $cr) => $cr->approvalDecisions());
         $approvals = [
-            'avg_response_days' => $responded->isNotEmpty()
-                ? round($responded->map(fn ($a) => max(0, Carbon::parse($a->requested_at ?? $a->created_at)->diffInHours($a->responded_at, false)) / 24)->avg(), 1)
+            'avg_response_days' => $decisions->isNotEmpty()
+                ? round($decisions->map(fn ($d) => max(0, Carbon::parse($d->asked_at ?? $d->responded_at)->diffInHours($d->responded_at, false)) / 24)->avg(), 1)
                 : null,
-            'responded' => $responded->count(),
-            'rejected' => $saidNo,
+            'responded' => $decisions->count(),
+            'rejected' => $decisions->where('status', 'rejected')->count(),
         ];
 
         // Access requests: training turnaround (approved -> trained)

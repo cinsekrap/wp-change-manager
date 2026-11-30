@@ -96,10 +96,10 @@ class ApproverController extends Controller
         $newStatus = ApprovalWorkflowService::moveToApproval($changeRequest, $emailed, auth()->id());
 
         $message = match (true) {
-            $emailed => "{$approver->name} has been emailed for approval.",
-            !$approver->email => "{$approver->name} added. They have no email, so follow up with them yourself and record their answer here.",
-            $changeRequest->isContentRequest() && blank($changeRequest->draft_content) => "{$approver->name} added. They'll be emailed when you send the copy for approval.",
-            default => "{$approver->name} added, but the approval email could not be sent. Try \"Send for approval\" again.",
+            $emailed => "{$approver->displayName()} has been emailed for approval.",
+            !$approver->email => "{$approver->displayName()} added. They have no email, so follow up with them yourself and record their answer here.",
+            $changeRequest->isContentRequest() && blank($changeRequest->draft_content) => "{$approver->displayName()} added. They'll be emailed when you send the copy for approval.",
+            default => "{$approver->displayName()} added, but the approval email could not be sent. Try \"Send for approval\" again.",
         };
 
         if ($newStatus) {
@@ -125,7 +125,7 @@ class ApproverController extends Controller
             'share_details' => 'nullable|boolean',
         ], [
             'responded_at.before_or_equal' => 'The response date can\'t be in the future.',
-            'responded_at.after_or_equal' => 'The response date can\'t be before '.$approver->name.' was added ('.$addedAt->format('j M Y H:i').').',
+            'responded_at.after_or_equal' => 'The response date can\'t be before '.$approver->displayName().' was added ('.$addedAt->format('j M Y H:i').').',
         ]);
 
         $oldApproverStatus = $approver->status;
@@ -145,13 +145,7 @@ class ApproverController extends Controller
             'approved_content_snapshot' => $boundCopy,
         ]);
 
-        AuditService::log(
-            action: 'approver_updated',
-            model: $changeRequest,
-            description: "Approver {$approver->name} on {$changeRequest->reference} marked as {$request->status}",
-            oldValues: ['approver_status' => $oldApproverStatus],
-            newValues: ['approver_status' => $request->status],
-        );
+        ApprovalWorkflowService::recordDecision($changeRequest, $approver, $oldApproverStatus);
 
         // Notify remaining group members if this approval satisfies the group
         if ($request->status === 'approved' && $approver->group) {
@@ -283,7 +277,7 @@ class ApproverController extends Controller
         $changeRequest->notes()->create([
             'user_id' => auth()->id(),
             'note' => $sent > 0
-                ? 'Sent for approval to '.$emailed->pluck('name')->implode(', ').'.'
+                ? 'Sent for approval to '.$emailed->map(fn ($a) => $a->displayName())->implode(', ').'.'
                 : 'Sent for approval (manual follow-up required — no approver emails configured).',
         ]);
 
@@ -309,11 +303,11 @@ class ApproverController extends Controller
         }
 
         if (!$approver->canBeEmailed()) {
-            return back()->with('error', "{$approver->name} isn't waiting on an approval email, so there is nothing to resend.");
+            return back()->with('error', "{$approver->displayName()} isn't waiting on an approval email, so there is nothing to resend.");
         }
 
         if (!ApprovalWorkflowService::emailApprover($changeRequest, $approver)) {
-            return back()->with('error', "The email to {$approver->name} could not be sent.");
+            return back()->with('error', "The email to {$approver->displayName()} could not be sent.");
         }
 
         $changeRequest->notes()->create([
@@ -328,7 +322,7 @@ class ApproverController extends Controller
             newValues: ['approver_name' => $approver->name, 'approver_email' => $approver->email],
         );
 
-        return back()->with('success', "Approval email sent to {$approver->name} again.");
+        return back()->with('success', "Approval email sent to {$approver->displayName()} again.");
     }
 
     public function overrideApprovals(ChangeRequest $changeRequest)

@@ -24,7 +24,7 @@
         <h1 class="page-title">Dashboard</h1>
         <p class="text-sm text-gray-500 mt-1">Management reporting on request volumes, turnaround and approvals.</p>
     </div>
-    <form method="GET" action="{{ route('admin.dashboard') }}" class="flex items-end gap-2">
+    <form method="GET" action="{{ route('admin.dashboard') }}" class="flex flex-wrap items-end gap-2 max-w-full">
         <div>
             <label for="from" class="block text-xs font-medium text-gray-500 mb-1">From</label>
             <input type="date" id="from" name="from" value="{{ $from->format('Y-m-d') }}"
@@ -105,7 +105,7 @@
            class="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-sm text-gray-700 hover:text-primary">
             <span>With clinicians: <span class="font-semibold">{{ $pipeline['with_clinicians'] }}</span></span>
             @if($pipeline['oldest_days'] !== null)
-                <span class="text-xs text-gray-500">oldest {{ $pipeline['oldest_days'] }} {{ $pipeline['oldest_days'] === 1 ? 'day' : 'days' }}</span>
+                <span class="text-xs text-gray-500">oldest {{ $pipeline['oldest_days'] }} {{ Str::plural('day', $pipeline['oldest_days']) }}</span>
             @endif
         </a>
     </section>
@@ -243,7 +243,7 @@
         <dl class="grid grid-cols-3 gap-4">
             <div>
                 <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Avg Response</dt>
-                <dd class="page-title mt-1">{{ $approvals['avg_response_days'] !== null ? $approvals['avg_response_days'] . ' days' : '—' }}</dd>
+                <dd class="page-title mt-1">{{ $approvals['avg_response_days'] !== null ? $approvals['avg_response_days'].' '.Str::plural('day', $approvals['avg_response_days'] == 1 ? 1 : 2) : '—' }}</dd>
             </div>
             <div>
                 <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Responses</dt>

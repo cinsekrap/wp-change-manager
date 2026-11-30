@@ -456,15 +456,22 @@ class ContentApprovalSeamsTest extends TestCase
 
     // --- 7. Wording -------------------------------------------------------------
 
-    public function test_the_history_note_says_who_asked_for_changes_and_what(): void
+    public function test_the_history_records_who_asked_for_changes_and_what(): void
     {
         $request = $this->content();
         $helen = $this->out($request, 'Dr Helen Johal — Consultant Podiatrist', 'helen@example.nhs.uk');
 
         $this->post(route('approval.respond', $helen->token), ['status' => 'rejected', 'notes' => 'Caveat please.']);
 
-        $note = $request->notes()->first();
-        $this->assertSame('Asked for changes: Dr Helen Johal — Caveat please.', $note->note);
+        // One durable record of the decision, read by History; no second note.
+        $decision = $request->fresh()->approvalDecisions()->sole();
+        $this->assertSame('rejected', $decision->status);
+        $this->assertSame('Caveat please.', $decision->notes);
+        $this->assertSame(0, $request->notes()->where('note', 'like', 'Asked for changes:%')->count());
+
+        // Notes written in the older wordings are still recognised.
+        $note = new ChangeRequestNote(['note' => 'Asked for changes: Dr Helen Johal — Caveat please.']);
+        $note->user_id = 1;
         $this->assertFalse($note->isConversation());
 
         // Written before the wording changed, and still recognised.

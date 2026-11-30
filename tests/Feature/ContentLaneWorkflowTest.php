@@ -163,7 +163,7 @@ class ContentLaneWorkflowTest extends TestCase
 
         // The designer is the only person who can act on the feedback.
         Mail::assertSent(ContentRevisionNeeded::class, fn ($mail) => $mail->hasTo($designer->email));
-        $this->assertStringContainsString('Clinically unsafe as written.', $request->notes->first()->note);
+        $this->assertSame('Clinically unsafe as written.', $request->approvalDecisions()->sole()->notes);
     }
 
     public function test_the_requester_is_told_the_copy_is_being_revised_not_that_it_was_declined(): void
