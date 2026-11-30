@@ -42,8 +42,13 @@
         </div>
         <div id="scheduledField" class="hidden mb-2">
             <label class="block text-xs font-medium text-gray-500 mb-1">Scheduled for (required)</label>
+            {{-- Disabled unless Scheduled is chosen. A request that was once
+                 scheduled keeps its old date, and a past date fails the min
+                 check even while hidden, so the browser refused to submit any
+                 other status change without saying why. --}}
             <input type="date" name="scheduled_date" min="{{ now()->format('Y-m-d') }}"
-                value="{{ old('scheduled_date', $changeRequest->scheduled_date?->format('Y-m-d')) }}"
+                value="{{ old('scheduled_date', $changeRequest->scheduled_date?->isBefore(today()) ? null : $changeRequest->scheduled_date?->format('Y-m-d')) }}"
+                {{ $changeRequest->status === 'scheduled' ? '' : 'disabled' }}
                 class="field-input">
             @error('scheduled_date') <p class="field-error">{{ $message }}</p> @enderror
         </div>
@@ -75,7 +80,9 @@
         var showScheduled = val === 'scheduled';
         var scheduledField = document.getElementById('scheduledField');
         scheduledField.classList.toggle('hidden', !showScheduled);
-        scheduledField.querySelector('input[name="scheduled_date"]').required = showScheduled;
+        var scheduledInput = scheduledField.querySelector('input[name="scheduled_date"]');
+        scheduledInput.required = showScheduled;
+        scheduledInput.disabled = !showScheduled;
 
         // A warning, not a block: some content is published without a page of its own.
         var noUrl = document.getElementById('noPublishedUrlWarning');
