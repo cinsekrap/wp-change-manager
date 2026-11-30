@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\EmailTemplateController;
 use App\Http\Controllers\Admin\MailSettingsController;
 use App\Http\Controllers\Admin\NotificationSettingsController;
 use App\Http\Controllers\Admin\SiteController;
+use App\Http\Controllers\Admin\SiteHealthController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Api\SitemapController;
 use App\Http\Controllers\Api\UploadController;
@@ -166,6 +167,8 @@ Route::prefix('admin')->middleware(['auth', 'admin', 'mfa'])->group(function () 
     // All admins (editor + super_admin)
     Route::resource('sites', SiteController::class)->names('admin.sites');
     Route::post('/sites/{site}/refresh', [SiteController::class, 'refreshSitemap'])->name('admin.sites.refresh');
+    Route::get('/sites/{site}/health', [SiteHealthController::class, 'show'])->name('admin.sites.health');
+    Route::post('/sites/{site}/health/check', [SiteHealthController::class, 'check'])->name('admin.sites.health.check');
     Route::resource('questions', CheckQuestionController::class)->names('admin.questions');
 
     // Super admin only

@@ -22,7 +22,7 @@ class ScheduledJobsTest extends TestCase
     {
         $scheduled = implode("\n", $this->scheduledCommands());
 
-        foreach (['requests:chase', 'requests:notify-scheduled-today', 'uploads:clean', 'uploads:purge-completed'] as $command) {
+        foreach (['requests:chase', 'requests:notify-scheduled-today', 'uploads:clean', 'uploads:purge-completed', 'sites:health-check'] as $command) {
             $this->assertStringContainsString($command, $scheduled, "{$command} is not scheduled, so it never runs");
         }
     }

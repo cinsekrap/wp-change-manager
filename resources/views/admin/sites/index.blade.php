@@ -6,11 +6,13 @@
     <a href="{{ route('admin.sites.create') }}" class="btn btn-primary">Add site</a>
 </x-admin.page-header>
 
-<div class="card overflow-hidden">
+{{-- Scrolls sideways on a phone rather than cutting off the actions. --}}
+<div class="card overflow-x-auto">
     <table class="table">
         <thead class="bg-gray-50">
             <tr>
                 <th>Name</th>
+                <th>Health</th>
                 <th>Domain</th>
                 <th class="whitespace-nowrap w-16">Pages</th>
                 <th>Assignee</th>
@@ -22,6 +24,17 @@
             @forelse($sites as $site)
             <tr class="hover:bg-gray-50">
                 <td class="font-medium text-gray-900 truncate max-w-[180px]">{{ $site->name }}</td>
+                <td class="whitespace-nowrap">
+                    <a href="{{ route('admin.sites.health', $site) }}" class="inline-flex flex-wrap items-center gap-1.5 hover:opacity-80" title="Site health">
+                        @include('admin.partials.health-badge', ['site' => $site])
+                        @if($site->is_active && $site->sslExpiresSoon())
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">SSL {{ $site->ssl_expires_at->isPast() ? 'expired' : 'expires '.$site->ssl_expires_at->format('j M') }}</span>
+                        @endif
+                    </a>
+                    @if($site->is_active && $site->health_checked_at)
+                        <div class="text-xs text-gray-500 mt-0.5">checked {{ $site->health_checked_at->diffForHumans() }}</div>
+                    @endif
+                </td>
                 <td class="text-gray-600 truncate max-w-[160px]">{{ $site->domain }}</td>
                 <td class="text-gray-600 whitespace-nowrap">{{ $site->sitemap_pages_count }}</td>
                 <td class="text-gray-600 whitespace-nowrap">{{ $site->defaultAssignee?->name ?? '—' }}</td>
@@ -49,7 +62,7 @@
                 </td>
             </tr>
             @empty
-            <tr><td colspan="6" class="p-0">
+            <tr><td colspan="7" class="p-0">
                 <x-admin.empty-state message="No sites yet. Requests are made against a site, so add one to get started.">
                     <a href="{{ route('admin.sites.create') }}" class="btn btn-primary btn-sm">Add site</a>
                 </x-admin.empty-state>

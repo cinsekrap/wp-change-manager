@@ -14,7 +14,7 @@
     <span class="text-sm text-red-800">
         <strong>Scheduled tasks are not running.</strong>
         {{ $schedulerLastRun ? 'Last heartbeat ' . $schedulerLastRun->diffForHumans() . '.' : 'No heartbeat has ever been recorded.' }}
-        Daily reminders and upload cleanup will not happen — check the hosting panel's scheduled task is enabled and running <code class="text-xs">artisan schedule:run</code> every minute.
+        Daily reminders, site health checks and upload cleanup will not happen — check the hosting panel's scheduled task is enabled and running <code class="text-xs">artisan schedule:run</code> every minute.
     </span>
 </div>
 @endunless
@@ -63,9 +63,32 @@
     {{-- Needs attention: each group opens the requests list filtered to exactly it. --}}
     <section class="card card-body lg:col-span-2" aria-labelledby="attentionTitle">
         <h2 id="attentionTitle" class="card-title mb-4">Needs attention</h2>
-        @if($attention === [])
+        {{-- Sites whose pages are failing to load: shown only while there are some. --}}
+        @if($unhealthySites->isNotEmpty())
+            @php $anyFailing = $unhealthySites->contains('health_status', App\Models\Site::HEALTH_FAILING); @endphp
+            <div class="pb-3 mb-3 border-b border-gray-100" data-site-health>
+                <div class="flex items-baseline justify-between gap-3">
+                    <a href="{{ route('admin.sites.index') }}" class="text-sm font-medium text-gray-900 hover:text-primary">
+                        <span class="inline-flex items-center justify-center min-w-6 h-6 px-1.5 mr-2 rounded-full {{ $anyFailing ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800' }} text-xs font-semibold">{{ $unhealthySites->count() }}</span>Site health
+                    </a>
+                    <a href="{{ route('admin.sites.index') }}" class="text-xs font-medium text-primary hover:underline flex-shrink-0">View sites &rarr;</a>
+                </div>
+                <p class="text-xs text-gray-500 mt-1 ml-8">Pages that failed to load on the last check.</p>
+                <ul class="mt-1.5 ml-8 space-y-1">
+                    @foreach($unhealthySites as $site)
+                    @php $failedPages = count($site->latestHealthCheck?->failures ?? []); @endphp
+                    <li class="text-sm flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        @include('admin.partials.health-badge', ['site' => $site])
+                        <a href="{{ route('admin.sites.health', $site) }}" class="text-primary hover:underline">{{ $site->name }}</a>
+                        <span class="text-gray-500 text-xs">{{ $failedPages }} {{ Str::plural('page', $failedPages) }}{{ $site->health_problem_since ? ', for '.$site->health_problem_since->diffForHumans(syntax: \Carbon\CarbonInterface::DIFF_ABSOLUTE) : '' }}</span>
+                    </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+        @if($attention === [] && $unhealthySites->isEmpty())
             <p class="text-sm text-gray-500">Nothing needs attention right now.</p>
-        @else
+        @elseif($attention !== [])
             <ul class="divide-y divide-gray-100">
                 @foreach($attention as $group)
                 <li class="py-3 first:pt-0 last:pb-0">

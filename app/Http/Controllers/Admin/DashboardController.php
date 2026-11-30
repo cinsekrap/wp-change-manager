@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ChangeRequest;
+use App\Models\Site;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -191,8 +192,27 @@ class DashboardController extends Controller
 
         return array_merge(
             compact('overdue', 'myRequests', 'schedulerLastRun', 'schedulerOk'),
-            ['attention' => $this->needsAttention(), 'pipeline' => $this->contentPipeline()],
+            [
+                'attention' => $this->needsAttention(),
+                'unhealthySites' => $this->unhealthySites(),
+                'pipeline' => $this->contentPipeline(),
+            ],
         );
+    }
+
+    /**
+     * Sites with a page failing to load, worst first. Inactive sites aren't
+     * checked, so a result left over from before they were switched off is
+     * not news.
+     */
+    private function unhealthySites()
+    {
+        return Site::active()
+            ->unhealthy()
+            ->with('latestHealthCheck')
+            ->orderByRaw('case when health_status = ? then 0 else 1 end', [Site::HEALTH_FAILING])
+            ->orderBy('health_problem_since')
+            ->get();
     }
 
     /**

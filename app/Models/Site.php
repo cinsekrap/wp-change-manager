@@ -7,6 +7,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Site extends Model
 {
+    public const HEALTH_OK = 'ok';
+    public const HEALTH_PROBLEM = 'problem';
+    public const HEALTH_FAILING = 'failing';
+
+    /** A certificate this close to expiry is worth a warning. */
+    public const SSL_WARNING_DAYS = 14;
+
     protected $fillable = ['name', 'domain', 'sitemap_url', 'sitemap_refreshed_at', 'default_approvers', 'default_assignee_id', 'requires_approval', 'is_active'];
 
     protected function casts(): array
@@ -16,6 +23,10 @@ class Site extends Model
             'requires_approval' => 'boolean',
             'default_approvers' => 'array',
             'sitemap_refreshed_at' => 'datetime',
+            'health_checked_at' => 'datetime',
+            'health_full_checked_at' => 'datetime',
+            'health_problem_since' => 'datetime',
+            'ssl_expires_at' => 'datetime',
         ];
     }
 
@@ -44,5 +55,53 @@ class Site extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true);
+    }
+
+    public function healthChecks()
+    {
+        return $this->hasMany(SiteHealthCheck::class);
+    }
+
+    public function latestHealthCheck()
+    {
+        return $this->hasOne(SiteHealthCheck::class)->latestOfMany('checked_at');
+    }
+
+    /** Sites with a page that failed on their last check. */
+    public function scopeUnhealthy($query)
+    {
+        return $query->whereIn('health_status', [self::HEALTH_PROBLEM, self::HEALTH_FAILING]);
+    }
+
+    public function isUnhealthy(): bool
+    {
+        return in_array($this->health_status, [self::HEALTH_PROBLEM, self::HEALTH_FAILING], true);
+    }
+
+    public function healthLabel(): string
+    {
+        return match ($this->health_status) {
+            self::HEALTH_OK => 'OK',
+            self::HEALTH_PROBLEM => 'Problem',
+            self::HEALTH_FAILING => 'Failing',
+            default => 'Not checked yet',
+        };
+    }
+
+    /** Pill colours for the health badge, in the same shades as the other badges. */
+    public function healthBadgeClasses(): string
+    {
+        return match ($this->health_status) {
+            self::HEALTH_OK => 'bg-emerald-100 text-emerald-800',
+            self::HEALTH_PROBLEM => 'bg-amber-100 text-amber-800',
+            self::HEALTH_FAILING => 'bg-red-100 text-red-800',
+            default => 'bg-gray-100 text-gray-700',
+        };
+    }
+
+    public function sslExpiresSoon(): bool
+    {
+        return $this->ssl_expires_at !== null
+            && $this->ssl_expires_at->lte(now()->addDays(self::SSL_WARNING_DAYS));
     }
 }
