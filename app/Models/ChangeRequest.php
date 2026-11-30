@@ -198,6 +198,8 @@ class ChangeRequest extends Model
         // they asked for the change, so they have to see it — and to anyone
         // whose link was withdrawn when that rejection came in. Otherwise one
         // "no" among several "yes"es leaves the request unapprovable for good.
+        // Each of them is marked as not yet asked, so "Send for approval" emails
+        // them about the new version.
         static::updated(function (self $changeRequest) {
             if (!$changeRequest->wasChanged('draft_content') || !$changeRequest->isContentRequest()) {
                 return;
@@ -209,6 +211,7 @@ class ChangeRequest extends Model
                 $approver->update([
                     'status' => 'pending',
                     'responded_at' => null,
+                    'requested_at' => null,
                     'approved_content_hash' => null,
                     'approved_content_snapshot' => null,
                     'token' => ChangeRequestApprover::generateToken(),
@@ -219,12 +222,13 @@ class ChangeRequest extends Model
                 $approver->update([
                     'status' => 'pending',
                     'responded_at' => null,
+                    'requested_at' => null,
                     'token' => ChangeRequestApprover::generateToken(),
                 ]);
             }
 
             foreach ($changeRequest->approvers()->where('status', 'pending')->whereNull('token')->get() as $approver) {
-                $approver->update(['token' => ChangeRequestApprover::generateToken()]);
+                $approver->update(['token' => ChangeRequestApprover::generateToken(), 'requested_at' => null]);
             }
 
             if ($stale->isNotEmpty() && in_array($changeRequest->status, self::POST_REFERRED_STATUSES)) {
@@ -467,6 +471,11 @@ class ChangeRequest extends Model
             default => array_merge(self::ACCESS_ONLY_STATUSES, self::CONTENT_ONLY_STATUSES),
         };
 
+        // Waiting on the requester is reached by sending them a question, which
+        // tells them what we need. Picking it as a bare status sent a generic
+        // email asking nothing.
+        $excluded[] = 'awaiting_user';
+
         // Whatever it is on right now stays in the list even when excluded. A
         // request left in a status this lane no longer offers would otherwise
         // show a different option as selected, and Update would move it without
@@ -625,7 +634,44 @@ class ChangeRequest extends Model
 
     public function canMovePastReferred(): bool
     {
-        return $this->approval_overridden || $this->approvalsAllApproved();
+        if ($this->approval_overridden) {
+            return true;
+        }
+
+        // Content can't be approved, scheduled or go live until a clinician has
+        // signed off the copy as it stands. With nobody asked, approvals are
+        // "complete" in the change lane's sense, which here would mean no
+        // clinician ever saw it.
+        if ($this->isContentRequest()) {
+            return $this->isCopySignedOff();
+        }
+
+        return $this->approvalsAllApproved();
+    }
+
+    /**
+     * Why the request can't yet move to approved or beyond, in words that
+     * read after a status name. Null when it can.
+     */
+    public function approvalBlockReason(): ?string
+    {
+        if ($this->canMovePastReferred()) {
+            return null;
+        }
+
+        $pending = $this->approvers->where('status', 'pending')->count();
+
+        if ($pending > 0) {
+            return 'waiting on '.$pending.' '.str('approver')->plural($pending);
+        }
+
+        if ($this->isContentRequest()) {
+            return $this->approvers->isEmpty()
+                ? 'needs a clinical approver'
+                : 'needs clinical sign-off on this version';
+        }
+
+        return 'approvals not complete';
     }
 
     public function hasPendingApprovers(): bool

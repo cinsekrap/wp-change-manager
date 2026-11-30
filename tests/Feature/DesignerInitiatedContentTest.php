@@ -188,6 +188,8 @@ class DesignerInitiatedContentTest extends TestCase
     public function test_it_can_go_all_the_way_to_done_without_trying_to_email_a_requester(): void
     {
         $request = $this->bareContent();
+        // Past approval needs a sign-off; an override keeps this about email.
+        $request->updateQuietly(['approval_overridden' => true]);
 
         $this->loginAsAdmin();
 

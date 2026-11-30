@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Mail\AccessGranted;
 use App\Mail\ApprovalDeclined;
+use App\Mail\ApprovalRequested;
 use App\Mail\ContentRevisionNeeded;
 use App\Mail\GroupApprovalSatisfied;
 use App\Mail\RequestStatusChanged;
@@ -37,6 +38,13 @@ class ApprovalWorkflowService
             return;
         }
 
+        // Content is only approved once a clinician has signed off this exact
+        // copy (or the gate was overridden); every approver saying yes to an
+        // earlier version, or to no copy at all, is not that.
+        if ($changeRequest->isContentRequest() && !$changeRequest->canMovePastReferred()) {
+            return;
+        }
+
         $oldStatus = $changeRequest->status;
         $changeRequest->update(['status' => 'approved']);
 
@@ -58,6 +66,75 @@ class ApprovalWorkflowService
         if ($changeRequest->isAccessRequest()) {
             static::startTraining($changeRequest, $userId);
         }
+    }
+
+    /**
+     * Email one approver asking for their decision, and record when. Returns
+     * false when nothing was sent: no address, a withdrawn link, content with
+     * no copy to approve yet, or a send that failed.
+     */
+    public static function emailApprover(ChangeRequest $changeRequest, ChangeRequestApprover $approver): bool
+    {
+        if (!$approver->canBeEmailed()) {
+            return false;
+        }
+
+        // A clinician can't approve copy that hasn't been written. They are
+        // asked once there is some, from "Send for approval".
+        if ($changeRequest->isContentRequest() && blank($changeRequest->draft_content)) {
+            return false;
+        }
+
+        $log = EmailLog::dispatch($approver->email, new ApprovalRequested($changeRequest, $approver), $changeRequest);
+
+        if ($log?->status !== 'sent') {
+            return false;
+        }
+
+        $approver->update(['requested_at' => now()]);
+
+        return true;
+    }
+
+    /**
+     * Move a request into its approval state after approvers were asked (or
+     * added without an email), logging the change. Returns the new status, or
+     * null when it stays where it is.
+     */
+    public static function moveToApproval(ChangeRequest $changeRequest, bool $emailed, ?int $userId = null): ?string
+    {
+        $oldStatus = $changeRequest->status;
+        $postApproval = in_array($oldStatus, ChangeRequest::POST_REFERRED_STATUSES);
+
+        if ($changeRequest->isContentRequest()) {
+            // Waiting on a clinician only once one has the copy. A new approver on
+            // content that was already approved takes it back to be written and
+            // sent, since nobody has been asked yet.
+            $newStatus = match (true) {
+                $emailed && ($postApproval || in_array($oldStatus, ['suggested', 'scoped', 'in_progress'])) => 'awaiting_approval',
+                !$emailed && $postApproval => 'in_progress',
+                default => null,
+            };
+        } else {
+            $newStatus = ($postApproval || in_array($oldStatus, ['requested', 'requires_referral']))
+                ? ($emailed ? 'referred' : 'requires_referral')
+                : null;
+        }
+
+        if ($newStatus === null || $newStatus === $oldStatus) {
+            return null;
+        }
+
+        $changeRequest->update(['status' => $newStatus]);
+
+        ChangeRequestStatusLog::create([
+            'change_request_id' => $changeRequest->id,
+            'user_id' => $userId,
+            'old_status' => $oldStatus,
+            'new_status' => $newStatus,
+        ]);
+
+        return $newStatus;
     }
 
     /**

@@ -48,7 +48,8 @@ class ContentLifecycleTest extends TestCase
 
     public function test_publishing_tells_the_suggester_where_it_landed(): void
     {
-        $request = $this->contentRequest(['status' => 'scheduled']);
+        // Signed off by override; going live needs one or a clinician's approval.
+        $request = $this->contentRequest(['status' => 'scheduled', 'approval_overridden' => true]);
 
         $this->loginAsAdmin();
 
