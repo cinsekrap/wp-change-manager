@@ -747,6 +747,9 @@ class ChangeRequestController extends Controller
         // sent — but nothing goes until the designer says so.
         $hadResponses = $changeRequest->approvers()->where('status', '!=', 'pending')->exists();
 
+        // Those still reading it were sent the version before this one.
+        $stillReading = $changeRequest->approvers()->where('status', 'pending')->pluck('name');
+
         $update = ['draft_content' => $new];
         if ($structured) {
             $update['draft_fields'] = $fields;
@@ -764,6 +767,7 @@ class ChangeRequestController extends Controller
 
         return back()->with('success', match (true) {
             $unchanged => 'No changes to save.',
+            $stillReading->isNotEmpty() => 'Draft saved. '.$stillReading->join(', ', ' and ').' had the earlier version — use Send for approval so they are asked about this one.',
             $hadResponses => 'Draft saved. Use Send for approval when it is ready to go back to the approvers.',
             default => 'Draft saved.',
         });
@@ -816,7 +820,14 @@ class ChangeRequestController extends Controller
             }
         }
 
-        return back()->with('success', 'Addresses saved.');
+        // Before approval the card holds only the sites, so say what changed.
+        return redirect()
+            ->to(route('admin.requests.show', $changeRequest).'#where-it-went-live')
+            ->with('success', match (true) {
+                !empty($validated['add_site_id']) => 'Site added.',
+                !empty($validated['remove_site_id']) => 'Site removed.',
+                default => 'Addresses saved.',
+            });
     }
 
     /**
@@ -845,7 +856,8 @@ class ChangeRequestController extends Controller
 
         $changeRequest->update(['public_title' => $validated['public_title'] ?: null]);
 
-        return back()->with('success', $validated['public_title']
+        // Back to the Brief tab it was saved from, not the first tab.
+        return redirect()->to(route('admin.requests.show', $changeRequest).'#publicTitle')->with('success', $validated['public_title']
             ? 'Public title saved — this suggestion now appears on the public list.'
             : 'Public title cleared — this suggestion no longer appears publicly.');
     }

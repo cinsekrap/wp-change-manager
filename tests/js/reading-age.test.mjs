@@ -163,6 +163,31 @@ await (async () => {
 
 // --- Report ----------------------------------------------------------------
 
+// --- Fields inside a larger draft -------------------------------------------
+
+await (async () => {
+    // A textarea in a group or a repeating row: a badge, no gate of its own.
+    const dom = new JSDOM(`<!doctype html><html><body>
+        <form id="f">
+            <textarea id="whole"></textarea>
+            ${renderPartial('whole')}
+            <div><textarea name="answer" data-reading-age-live></textarea><div data-reading-age-live-badge></div></div>
+        </form>
+    </body></html>`, { runScripts: 'dangerously' });
+    await tick();
+    const { document, Event } = dom.window;
+    const input = document.querySelector('[data-reading-age-live]');
+    const badge = document.querySelector('[data-reading-age-live-badge]');
+
+    input.value = 'Too short.';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    check('a short part of the draft shows nothing rather than "not enough text"', badge.textContent.trim() === '');
+
+    input.value = SIMPLE;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    check('a long enough part is scored', /Reading age: \d+/.test(badge.textContent));
+})();
+
 let failed = 0;
 for (const [name, ok] of results) {
     if (!ok) failed++;

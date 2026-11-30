@@ -103,11 +103,27 @@
         });
     }
 
+    // A field that is one part of a larger piece of copy gets a badge but no
+    // gate of its own: the whole is gated instead. Short fields say nothing
+    // rather than "not enough text" for ever. Delegated, so a repeating row
+    // added after the page loaded is measured too.
+    function paintLive(input) {
+        const badge = input.parentElement && input.parentElement.querySelector('[data-reading-age-live-badge]');
+        if (!badge) return;
+        const age = calculateReadingAge(input.value);
+        badge.innerHTML = age === null ? '' : badgeHtml(age);
+    }
+
+    document.addEventListener('input', function (e) {
+        if (e.target.matches && e.target.matches('[data-reading-age-live]')) paintLive(e.target);
+    });
+
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('[data-reading-age-badge-for]').forEach(function (badge) {
             const input = document.getElementById(badge.dataset.readingAgeBadgeFor);
             if (input) wire(input);
         });
+        document.querySelectorAll('[data-reading-age-live]').forEach(paintLive);
     });
 })();
 </script>

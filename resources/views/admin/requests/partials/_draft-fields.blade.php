@@ -30,6 +30,7 @@
         $subs = $field['sub_fields'] ?? [];
         $id = 'f'.\Illuminate\Support\Str::slug($name);
         $value = $values[$name] ?? null;
+        $measured = ! empty($field['reading_age']);
     @endphp
 
     <div class="mb-6" data-field="{{ $name }}">
@@ -54,11 +55,13 @@
                             <div class="field {{ $loop->last ? 'mb-0' : '' }}">
                                 <label class="field-label text-xs">{{ $sn }}</label>
                                 @if(($sub['type'] ?? 'text') === 'text')
-                                    <input type="text" name="fields[{{ $name }}][{{ $i }}][{{ $sn }}]"
+                                    <input type="text" name="fields[{{ $name }}][{{ $i }}][{{ $sn }}]" data-sub="{{ $sn }}"
                                         value="{{ $row[$sn] ?? '' }}" class="field-input">
                                 @else
-                                    <textarea rows="2" name="fields[{{ $name }}][{{ $i }}][{{ $sn }}]"
+                                    <textarea rows="2" name="fields[{{ $name }}][{{ $i }}][{{ $sn }}]" data-sub="{{ $sn }}"
+                                        @if($measured) data-reading-age-live @endif
                                         class="field-input">{{ $row[$sn] ?? '' }}</textarea>
+                                    @if($measured) <div class="mt-1 text-xs text-right" data-reading-age-live-badge></div> @endif
                                 @endif
                             </div>
                         @endforeach
@@ -81,11 +84,13 @@
                     <div class="field {{ $loop->last ? 'mb-0' : '' }}">
                         <label class="field-label text-xs">{{ $sn }}</label>
                         @if(($sub['type'] ?? 'text') === 'text')
-                            <input type="text" name="fields[{{ $name }}][{{ $sn }}]"
+                            <input type="text" name="fields[{{ $name }}][{{ $sn }}]" data-sub="{{ $sn }}"
                                 value="{{ is_array($value) ? ($value[$sn] ?? '') : '' }}" class="field-input">
                         @else
-                            <textarea rows="2" name="fields[{{ $name }}][{{ $sn }}]"
+                            <textarea rows="2" name="fields[{{ $name }}][{{ $sn }}]" data-sub="{{ $sn }}"
+                                @if($measured) data-reading-age-live @endif
                                 class="field-input">{{ is_array($value) ? ($value[$sn] ?? '') : '' }}</textarea>
+                            @if($measured) <div class="mt-1 text-xs text-right" data-reading-age-live-badge></div> @endif
                         @endif
                     </div>
                 @endforeach
@@ -96,20 +101,28 @@
                 value="{{ is_array($value) ? '' : $value }}"
                 @if(! empty($field['placeholder'])) placeholder="{{ $field['placeholder'] }}" @endif
                 class="field-input">
+            @if($type === 'text') @include('admin.requests.partials._word-count') @endif
 
         @else
             <textarea id="{{ $id }}" name="fields[{{ $name }}]" rows="5"
                 @if(! empty($field['placeholder'])) placeholder="{{ $field['placeholder'] }}" @endif
+                @if($measured) data-reading-age-live @endif
                 class="field-input">{{ is_array($value) ? '' : $value }}</textarea>
-            @if(! empty($field['word_limit']))
-                <p class="mt-1 text-xs text-gray-500 text-right">Aim for about {{ $field['word_limit'] }} words.</p>
-            @endif
-            @if(! empty($field['reading_age']))
-                @include('partials.reading-age', ['field' => $id])
-            @endif
+            @include('admin.requests.partials._word-count')
+            {{-- A badge only: the save gate reads the whole draft below, since a
+                 short field never has enough words to score on its own. --}}
+            @if($measured) <div class="mt-1 text-xs text-right" data-reading-age-live-badge></div> @endif
         @endif
     </div>
 @endforeach
+
+{{-- The text clinicians approve is every field run together, so that is what
+     gets one reading age and the check on saving. --}}
+<div class="pt-4 border-t border-gray-100" data-whole-draft>
+    <p class="text-xs text-gray-500 text-right">The whole draft, as the clinical approver reads it</p>
+    <textarea id="draftWhole" hidden aria-hidden="true" tabindex="-1">{{ $changeRequest->draft_content }}</textarea>
+    @include('partials.reading-age', ['field' => 'draftWhole'])
+</div>
 
 <script>
 (function () {
@@ -139,7 +152,56 @@
 
             list.appendChild(copy);
             renumber(list);
+            // Repaint what was cloned along with the row: its badge still shows
+            // the reading age of the row it was copied from.
+            copy.querySelectorAll('[name]').forEach(function (input) {
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            });
         });
+    });
+
+    // Words so far against each field's limit.
+    function countWords(input) {
+        var counter = input.id && document.querySelector('[data-word-count-for="' + input.id + '"]');
+        if (!counter) return;
+        var count = input.value.trim() ? input.value.trim().split(/\s+/).length : 0;
+        var over = count > Number(counter.dataset.limit);
+        counter.querySelector('[data-word-count]').textContent = count;
+        counter.classList.toggle('text-amber-700', over);
+        counter.classList.toggle('font-medium', over);
+        counter.classList.toggle('text-gray-500', !over);
+    }
+
+    // The draft as ChangeRequest::renderDraftFields writes it down: each field's
+    // name over its entries, sub-fields as "name: value". That is the text the
+    // clinician approves, so it is the text the reading age is taken from.
+    function renderWhole(form) {
+        var out = [];
+        form.querySelectorAll('[data-field]').forEach(function (block) {
+            var list = block.querySelector('[data-repeat-list]');
+            var entries = list ? list.querySelectorAll('[data-repeat-row]') : [block];
+            Array.prototype.forEach.call(entries, function (entry) {
+                var parts = [];
+                entry.querySelectorAll('[name^="fields["]').forEach(function (input) {
+                    var v = input.value.trim();
+                    if (v) parts.push(input.dataset.sub ? input.dataset.sub + ': ' + v : v);
+                });
+                if (parts.length) out.push(block.dataset.field + '\n' + parts.join('\n'));
+            });
+        });
+        return out.join('\n\n');
+    }
+
+    document.addEventListener('input', function (e) {
+        var input = e.target;
+        if (!input.name || input.name.indexOf('fields[') !== 0) return;
+        countWords(input);
+
+        var whole = input.form && input.form.querySelector('#draftWhole');
+        if (whole) {
+            whole.value = renderWhole(input.form);
+            whole.dispatchEvent(new Event('input'));
+        }
     });
 
     // Removing the only row would leave nothing to clone from, so it empties.
@@ -153,8 +215,14 @@
         if (list.querySelectorAll('[data-repeat-row]').length > 1) {
             row.remove();
             renumber(list);
+            // Nothing typed, but the draft is shorter by a row.
+            var left = list.querySelector('[name]');
+            if (left) left.dispatchEvent(new Event('input', { bubbles: true }));
         } else {
-            row.querySelectorAll('[name]').forEach(function (input) { input.value = ''; });
+            row.querySelectorAll('[name]').forEach(function (input) {
+                input.value = '';
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            });
         }
     });
 })();

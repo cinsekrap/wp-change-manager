@@ -5,12 +5,17 @@
 <div class="card card-body mb-6">
     <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
         <h2 class="card-title">The brief</h2>
-        @if($changeRequest->content_type && config("content-types.{$changeRequest->content_type}"))
-            @php $type = config("content-types.{$changeRequest->content_type}"); @endphp
-            <span class="text-xs text-gray-500 border border-gray-200 rounded-full px-3 py-1 whitespace-nowrap">
-                {{ $type['label'] }} — <strong class="font-bold text-gray-700">{{ $type['tag'] }}</strong>
-            </span>
-        @endif
+        <div class="flex flex-wrap items-center gap-3">
+            @if($changeRequest->content_type && config("content-types.{$changeRequest->content_type}"))
+                @php $type = config("content-types.{$changeRequest->content_type}"); @endphp
+                <span class="text-xs text-gray-500 border border-gray-200 rounded-full px-3 py-1 whitespace-nowrap">
+                    {{ $type['label'] }} — <strong class="font-bold text-gray-700">{{ $type['tag'] }}</strong>
+                </span>
+            @else
+                <span class="text-xs text-gray-500">Job not chosen yet</span>
+            @endif
+            <a href="{{ route('admin.requests.brief.edit', $changeRequest) }}" class="btn btn-secondary btn-sm">Edit brief</a>
+        </div>
     </div>
 
     <dl class="space-y-4">

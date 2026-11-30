@@ -1,5 +1,64 @@
 {{-- Content lane: the draft copy, and where it went live. --}}
 @if($changeRequest->isContentRequest())
+@php
+    $approvers = $changeRequest->approvers;
+    $names = fn ($list) => $list->pluck('name')->join(', ', ' and ');
+    $on = fn ($approver) => $approver->responded_at ? $approver->responded_at->format('j M Y') : null;
+    $terminal = in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES);
+
+    // Locked only when every approver has signed off this exact text. A
+    // partial sign-off still binds to the copy, so editing withdraws it —
+    // but the designer must be able to act on a "no" without unlocking.
+    $signedOff = $changeRequest->isCopySignedOff();
+    $locked = $signedOff && !request()->boolean('unlock_draft');
+    $currentHash = $changeRequest->draftContentHash();
+    $approvedThis = $approvers
+        ->filter(fn ($a) => $a->status === 'approved' && $currentHash !== null && $a->approved_content_hash === $currentHash);
+    $askedForChanges = $approvers->where('status', 'rejected');
+    $pending = $approvers->where('status', 'pending');
+
+    // Out with clinicians: someone is reading this copy now, and approves
+    // whatever it says when they click.
+    $outForSignOff = !$terminal && !$signedOff && $pending->isNotEmpty();
+
+    $brief = $changeRequest->content_brief ?? [];
+    $audiences = config('content-audiences');
+    $audience = collect($brief['audience'] ?? [])->map(fn ($a) => $audiences[$a] ?? $a)->join(', ');
+@endphp
+
+{{-- What the copy is for, kept in sight while it is written. The full brief is
+     on its own tab. --}}
+@if(filled($brief['achieve'] ?? null) || filled($audience) || filled($brief['know_or_do'] ?? null))
+<details class="card mb-6 group" data-brief-summary>
+    <summary class="card-body py-3.5 flex items-center gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        <span class="text-sm font-semibold text-gray-900 shrink-0">The brief</span>
+        <span class="text-sm text-gray-500 truncate min-w-0 group-open:hidden">{{ $brief['achieve'] ?? $audience }}</span>
+    </summary>
+    <dl class="px-5 pb-5 space-y-3">
+        @if(filled($brief['achieve'] ?? null))
+            <div>
+                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">What it should achieve</dt>
+                <dd class="text-sm text-gray-700 whitespace-pre-wrap">{{ $brief['achieve'] }}</dd>
+            </div>
+        @endif
+        @if(filled($audience))
+            <div>
+                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Who it's for</dt>
+                <dd class="text-sm text-gray-700">{{ $audience }}</dd>
+            </div>
+        @endif
+        @if(filled($brief['know_or_do'] ?? null))
+            <div>
+                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">What they need to know or do</dt>
+                <dd class="text-sm text-gray-700 whitespace-pre-wrap">{{ $brief['know_or_do'] }}</dd>
+            </div>
+        @endif
+        <p><a href="#brief" class="text-sm text-primary underline">See the full brief</a></p>
+    </dl>
+</details>
+@endif
+
 <div class="card card-body mb-6">
     <h2 class="card-title mb-4">Draft copy</h2>
     @if($changeRequest->staleApprovals()->isNotEmpty())
@@ -9,42 +68,75 @@
         </div>
     @endif
 
-    @php
-        // Locked only when every approver has signed off this exact text. A
-        // partial sign-off still binds to the copy, so editing withdraws it —
-        // but the designer must be able to act on a "no" without unlocking.
-        $signedOff = $changeRequest->isCopySignedOff();
-        $locked = $signedOff && !request()->boolean('unlock_draft');
-        $currentHash = $changeRequest->draftContentHash();
-        $approvedThis = $changeRequest->approvers
-            ->filter(fn ($a) => $a->status === 'approved' && $currentHash !== null && $a->approved_content_hash === $currentHash);
-        $askedForChanges = $changeRequest->approvers->where('status', 'rejected');
-    @endphp
+    @if($outForSignOff)
+        {{-- Who has this copy in front of them, and who has already put their
+             name to it, so an edit is not made blind. --}}
+        <div class="mb-4 p-4 bg-sky-50 border border-sky-200 rounded-lg" data-sign-off-strip>
+            <p class="text-sm font-semibold text-sky-900 mb-1">Out for clinical sign-off</p>
+            <ul class="text-sm text-sky-800 space-y-0.5">
+                @foreach($pending as $approver)
+                    @php $askedAt = $approver->requested_at ?? $approver->created_at; @endphp
+                    <li>With {{ $approver->name }}{{ $askedAt ? ' since '.$askedAt->format('j M Y') : '' }}</li>
+                @endforeach
+                @foreach($approvedThis as $approver)
+                    <li>{{ $approver->name }} approved this version{{ $on($approver) ? ' on '.$on($approver) : '' }}</li>
+                @endforeach
+            </ul>
+            <p class="mt-2 text-sm text-sky-800">Saving a change here changes what they are approving, so they will need to be asked again.</p>
+        </div>
+    @endif
 
-    @if(!$signedOff && $askedForChanges->isNotEmpty() && !in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES))
+    @if(!$signedOff && $askedForChanges->isNotEmpty() && !$terminal)
         <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
             <p class="text-sm font-semibold text-amber-800 mb-1">Changes asked for</p>
-            <p class="text-sm text-amber-700 mb-2">
-                {{ $askedForChanges->pluck('name')->join(', ', ' and ') }} did not approve this version.
+            <p class="text-sm text-amber-700 mb-3">
+                {{ $names($askedForChanges) }} asked for changes to this version.
                 @if($approvedThis->isNotEmpty())
-                    {{ $approvedThis->pluck('name')->join(', ', ' and ') }} {{ $approvedThis->count() === 1 ? 'has' : 'have' }} approved it, and saving a change withdraws that approval.
+                    {{ $names($approvedThis) }} {{ $approvedThis->count() === 1 ? 'has' : 'have' }} approved it, and saving a change withdraws that approval.
                 @endif
             </p>
+            {{-- Their words, where the revision is made, rather than in a
+                 collapsed panel or the history. --}}
+            <ul class="space-y-2 mb-3">
+                @foreach($askedForChanges as $approver)
+                    <li class="p-3 bg-white border border-amber-200 rounded-lg">
+                        <p class="text-xs font-semibold text-amber-800">
+                            {{ $approver->name }}@if($on($approver)) <span class="font-normal text-amber-700">&middot; {{ $on($approver) }}</span>@endif
+                        </p>
+                        @if(filled($approver->notes))
+                            <blockquote class="mt-1 text-sm text-gray-700 whitespace-pre-wrap">{{ $approver->notes }}</blockquote>
+                        @else
+                            <p class="mt-1 text-sm text-gray-500">No notes given.</p>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
             <p class="text-sm text-amber-700">When the copy is ready, use <strong class="font-semibold">Send for approval</strong> in the sidebar — the new version goes to every approver.</p>
         </div>
     @endif
+
+    @php
+        // "Dr Helen Johal (3 Nov 2026) and Dr Cara Byrne (4 Nov 2026)"
+        $signatories = $approvedThis
+            ->map(fn ($a) => $a->name.($on($a) ? ' ('.$on($a).')' : ''))
+            ->join(', ', ' and ');
+    @endphp
 
     @if($locked)
         {{-- A sign-off is a clinician putting their name to this exact text. --}}
         <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
             <p class="text-sm font-semibold text-green-800 mb-1">Approved and locked</p>
             <p class="text-sm text-green-700">
-                @php $approval = $changeRequest->approvers->firstWhere('approved_content_hash', $changeRequest->draftContentHash()); @endphp
-                Clinically approved{{ $approval?->responded_at ? ' on ' . $approval->responded_at->format('j M Y') : '' }}. Editing this copy withdraws that approval and sends it back for re-approval.
+                Clinically approved by {{ $signatories }}.
+                Editing this copy withdraws {{ $approvedThis->count() === 1 ? 'that approval' : 'those approvals' }} and returns it to you to send for approval.
             </p>
         </div>
 
         <div class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-100 text-gray-700 whitespace-pre-wrap">{{ $changeRequest->draft_content }}</div>
+        @php $wholeAge = \App\Support\ReadingAge::grade($changeRequest->draft_content); @endphp
+        @if($wholeAge !== null)
+            <p class="mt-1 text-xs text-right {{ $wholeAge <= 11 ? 'text-green-600' : ($wholeAge <= 13 ? 'text-amber-600' : 'text-red-600') }} font-medium">Reading age: {{ $wholeAge }}</p>
+        @endif
 
         <a href="{{ route('admin.requests.show', $changeRequest) }}?unlock_draft=1#draft"
            class="btn btn-secondary mt-3">
@@ -53,13 +145,21 @@
     @else
         @if($signedOff)
             <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-                <p class="text-sm font-semibold text-amber-800 mb-1">Unlocked — the approval will be withdrawn</p>
-                <p class="text-sm text-amber-700">Saving a change here withdraws {{ $changeRequest->approvers->firstWhere('approved_content_hash', $changeRequest->draftContentHash())?->name ?? 'the approver' }}'s sign-off and returns this to Awaiting Clinical Approval. Leave without saving and nothing changes.</p>
+                <p class="text-sm font-semibold text-amber-800 mb-1">Unlocked — saving withdraws the approval</p>
+                <p class="text-sm text-amber-700">Saving a change here withdraws the sign-off from {{ $signatories }} and returns it to you to send for approval. Leave without saving and nothing changes.</p>
             </div>
         @endif
 
+        @php
+            $confirm = match (true) {
+                $changeRequest->hasBoundApproval() && $outForSignOff => 'This withdraws the clinical approval already given to this copy, and '.$names($pending).' will need to be asked again. Continue?',
+                $changeRequest->hasBoundApproval() => 'This withdraws the clinical approval already given to this copy. Continue?',
+                $outForSignOff => $names($pending).' will need to be asked again about the new version. Save anyway?',
+                default => null,
+            };
+        @endphp
         <form method="POST" action="{{ route('admin.requests.draft', $changeRequest) }}" id="draft"
-            @if($changeRequest->hasBoundApproval()) data-confirm="This withdraws the clinical approval already given to this copy. Continue?" @endif>
+            @if($confirm) data-confirm="{{ $confirm }}" @endif>
             @csrf @method('PATCH')
             @if($changeRequest->hasBoundApproval())
                 <input type="hidden" name="void_approval" value="1">
@@ -78,45 +178,96 @@
     @endif
 </div>
 
-<div class="card card-body mb-6">
-    <h2 class="card-title mb-1">Where it went live</h2>
+@php
+    // Addresses only mean something once the copy is approved and being
+    // published. Before then this is the plan: which sites it is going on.
+    $stage = in_array($changeRequest->status, ['on_hold', 'awaiting_user'], true)
+        ? $changeRequest->previous_status
+        : $changeRequest->status;
+    $sites = $changeRequest->allSites();
+    $anyRecorded = $sites->contains(fn ($site) => filled($changeRequest->publishedFor($site->id)['published_url'] ?? null));
+    $publishing = in_array($stage, ['approved', 'scheduled', 'done'], true) || $anyRecorded;
+
+    $hasRequester = filled($changeRequest->requester_email);
+    $hasWatchers = $changeRequest->watchers()->confirmed()->exists();
+    $whoIsTold = match (true) {
+        $hasRequester && $hasWatchers => 'The suggester and the people following it get these by email when it goes Live.',
+        $hasRequester => 'The suggester gets these by email when it goes Live.',
+        $hasWatchers => 'The people following it get these by email when it goes Live.',
+        default => null,
+    };
+@endphp
+
+<div class="card card-body mb-6" id="where-it-went-live">
+    <h2 class="card-title mb-1">{{ $publishing ? 'Where it went live' : 'Where it will go' }}</h2>
     <p class="text-sm text-gray-500 mb-4">
-        One address per site, recorded as you publish. The suggester gets these by email; the public queue shows only the site titles.
+        @if($publishing)
+            One address per site, recorded as you publish. {{ $whoIsTold }} The public list shows only the site names.
+        @else
+            The sites this is planned for. You record the addresses here once it is approved.
+        @endif
     </p>
 
     <form method="POST" action="{{ route('admin.requests.published', $changeRequest) }}">
         @csrf @method('PATCH')
-        <div class="space-y-4">
-            @foreach($changeRequest->allSites() as $site)
-                @php $pivot = $changeRequest->publishedFor($site->id); @endphp
-                <div class="p-4 border border-gray-200 rounded-lg">
-                    <p class="text-sm font-semibold text-gray-700 mb-2">
-                        {{ $site->name }}
-                        @if($site->id === $changeRequest->site_id)
-                            <span class="ml-2 text-xs font-normal text-gray-500">main home</span>
-                        @endif
-                    </p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <input type="url" name="published[{{ $site->id }}][url]" placeholder="https://..."
-                            value="{{ $pivot['published_url'] ?? '' }}"
-                            class="field-input">
-                        <input type="text" name="published[{{ $site->id }}][title]" placeholder="Page title"
-                            value="{{ $pivot['published_title'] ?? '' }}"
-                            class="field-input">
-                    </div>
-                    @if($site->id !== $changeRequest->site_id)
-                        <button type="submit" name="remove_site_id" value="{{ $site->id }}"
-                            class="mt-2 text-xs text-gray-500 underline hover:text-primary">Remove this site</button>
-                    @endif
-                </div>
-            @endforeach
-        </div>
+        {{-- Enter in an address field presses the first submit button in the
+             form. Without this one that is a site's Remove button. --}}
+        <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true">Save</button>
 
-        @php $unlisted = \App\Models\Site::where('is_active', true)->whereNotIn('id', $changeRequest->allSites()->pluck('id'))->orderBy('name')->get(); @endphp
+        @if($sites->isEmpty())
+            <p class="text-sm text-gray-500">No site chosen yet. Set the main home in the <a href="#brief" class="text-primary underline">brief</a>, or add a site below.</p>
+        @elseif($publishing)
+            <div class="space-y-4">
+                @foreach($sites as $site)
+                    @php $pivot = $changeRequest->publishedFor($site->id); @endphp
+                    <div class="p-4 border border-gray-200 rounded-lg">
+                        <p class="text-sm font-semibold text-gray-700 mb-2">
+                            {{ $site->name }}
+                            @if($site->id === $changeRequest->site_id)
+                                <span class="ml-2 text-xs font-normal text-gray-500">main home</span>
+                            @endif
+                        </p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input type="url" name="published[{{ $site->id }}][url]" placeholder="https://..."
+                                value="{{ $pivot['published_url'] ?? '' }}"
+                                aria-label="Address on {{ $site->name }}"
+                                class="field-input">
+                            <input type="text" name="published[{{ $site->id }}][title]" placeholder="Page title"
+                                value="{{ $pivot['published_title'] ?? '' }}"
+                                aria-label="Page title on {{ $site->name }}"
+                                class="field-input">
+                        </div>
+                        @if($site->id !== $changeRequest->site_id)
+                            <button type="submit" name="remove_site_id" value="{{ $site->id }}"
+                                class="mt-2 text-xs text-gray-500 underline hover:text-primary">Remove this site</button>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @else
+            <ul class="space-y-2">
+                @foreach($sites as $site)
+                    <li class="flex items-center justify-between gap-3 p-3 border border-gray-200 rounded-lg">
+                        <span class="text-sm font-semibold text-gray-700">
+                            {{ $site->name }}
+                            @if($site->id === $changeRequest->site_id)
+                                <span class="ml-2 text-xs font-normal text-gray-500">main home</span>
+                            @endif
+                        </span>
+                        @if($site->id !== $changeRequest->site_id)
+                            <button type="submit" name="remove_site_id" value="{{ $site->id }}"
+                                class="text-xs text-gray-500 underline hover:text-primary">Remove</button>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+
+        @php $unlisted = \App\Models\Site::where('is_active', true)->whereNotIn('id', $sites->pluck('id'))->orderBy('name')->get(); @endphp
         @if($unlisted->isNotEmpty())
             <div class="mt-4 p-4 bg-gray-100 rounded-lg">
-                <label for="addSite" class="field-label">Also went live somewhere else?</label>
-                <p class="field-help">The requester's list was a suggestion — add any site this actually landed on.</p>
+                <label for="addSite" class="field-label">{{ $publishing ? 'Also went live somewhere else?' : 'Going on another site too?' }}</label>
+                <p class="field-help">Add any site this {{ $publishing ? 'actually landed on' : 'should also go on' }}.</p>
                 <div class="flex flex-wrap gap-2">
                     <select name="add_site_id" id="addSite" class="field-input">
                         <option value="">Choose a site...</option>
@@ -129,7 +280,9 @@
             </div>
         @endif
 
-        <button type="submit" class="btn btn-primary mt-4">Save addresses</button>
+        @if($publishing && $sites->isNotEmpty())
+            <button type="submit" class="btn btn-primary mt-4">Save addresses</button>
+        @endif
     </form>
 </div>
 @endif

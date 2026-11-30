@@ -63,7 +63,7 @@ class ContentApprovalBindingTest extends TestCase
         $this->assertNotNull($approver->token);
     }
 
-    public function test_voiding_an_approval_returns_the_request_for_re_approval(): void
+    public function test_voiding_an_approval_returns_the_request_to_the_designer(): void
     {
         $request = $this->contentRequest();
         $this->approve($request);
@@ -71,7 +71,7 @@ class ContentApprovalBindingTest extends TestCase
 
         $request->update(['draft_content' => 'Materially different copy.']);
 
-        $this->assertSame('awaiting_approval', $request->fresh()->status);
+        $this->assertSame('in_progress', $request->fresh()->status);
     }
 
     public function test_an_untouched_approval_survives_unrelated_edits(): void

@@ -86,6 +86,68 @@ await (async () => {
     check('but empties it', p.sent().includes('fields[Questions and Answers][0][Question]='));
 })();
 
+// --- Writing aids ----------------------------------------------------------
+
+async function buildDraft() {
+    const dom = new JSDOM(`<!doctype html><html><body>
+        <form>
+          <div data-field="Summary">
+            <textarea id="fsummary" name="fields[Summary]"></textarea>
+            <p data-word-count-for="fsummary" data-limit="3" class="text-gray-500"><span data-word-count>0</span> / ~3 words</p>
+          </div>
+          <div data-field="Questions and Answers">
+            <div data-repeat-list="Questions and Answers">
+              <div data-repeat-row>
+                <input name="fields[Questions and Answers][0][Question]" data-sub="Question" value="Q0">
+                <textarea name="fields[Questions and Answers][0][Answer]" data-sub="Answer">A0</textarea>
+                <button type="button" data-repeat-remove>Remove</button>
+              </div>
+            </div>
+            <button type="button" data-repeat-add="Questions and Answers">Add another</button>
+          </div>
+          <textarea id="draftWhole" hidden></textarea>
+        </form>
+        <script>${script}<\/script>
+    </body></html>`, { runScripts: 'dangerously', url: 'https://acme-change.test/' });
+
+    await tick();
+    const { document, Event } = dom.window;
+    return {
+        document,
+        type(selector, text) {
+            const input = document.querySelector(selector);
+            input.value = text;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        },
+        whole: () => document.getElementById('draftWhole').value,
+        counter: () => document.querySelector('[data-word-count-for="fsummary"]'),
+    };
+}
+
+await (async () => {
+    const p = await buildDraft();
+    p.type('#fsummary', 'One two');
+    check('the word count follows the typing', p.counter().textContent.trim().startsWith('2 /'));
+    check('under the limit is not flagged', !p.counter().classList.contains('text-amber-700'));
+    p.type('#fsummary', 'One two three four five');
+    check('over the limit is flagged', p.counter().classList.contains('text-amber-700'));
+})();
+
+await (async () => {
+    // The text clinicians approve, as ChangeRequest::renderDraftFields writes it.
+    const p = await buildDraft();
+    p.type('#fsummary', 'Bring your letter.');
+    check('the whole draft is every field under its name',
+        p.whole() === 'Summary\nBring your letter.\n\nQuestions and Answers\nQuestion: Q0\nAnswer: A0');
+
+    p.document.querySelector('[data-repeat-add]').click();
+    p.type('[name="fields[Questions and Answers][1][Question]"]', 'Q1');
+    check('a new row joins the whole draft', p.whole().endsWith('Questions and Answers\nQuestion: Q1'));
+
+    p.document.querySelectorAll('[data-repeat-remove]')[1].click();
+    check('a removed row leaves it', !p.whole().includes('Q1'));
+})();
+
 let failed = 0;
 for (const [name, ok] of results) {
     if (!ok) failed++;
