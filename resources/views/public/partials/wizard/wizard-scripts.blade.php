@@ -282,6 +282,13 @@
             if (existingValue) input.value = existingValue;
             container.appendChild(input);
         }
+
+        const field = container.querySelector('.content-area');
+        const owner = container.closest('.line-item');
+        if (label && field && owner && owner.dataset.itemId) {
+            field.id = `${owner.dataset.itemId}-area`;
+            label.htmlFor = field.id;
+        }
     }
 
     function refreshAllContentAreaFields() {
@@ -299,6 +306,7 @@
     function buildStructuredForm() {
         const accordion = document.getElementById('areaAccordion');
         accordion.innerHTML = '';
+        Object.values(structuredUploadedFiles).forEach(discardUploads);
         structuredUploadedFiles = {};
 
         const areas = getContentAreas();
@@ -356,6 +364,7 @@
             const panel = wrapper.querySelector('.area-accordion-panel');
             if (panel) panel.innerHTML = '';
         }
+        discardUploads(structuredUploadedFiles[idx]);
         delete structuredUploadedFiles[idx];
     }
 
@@ -462,6 +471,10 @@
         const fieldsContainer = card.querySelector('.area-form-fields');
         fieldsContainer.innerHTML = '';
         const idx = parseInt(card.dataset.areaIndex);
+        // Switching action redraws the fields, file list included, so files
+        // uploaded under the old action would otherwise be sent unseen.
+        discardUploads(structuredUploadedFiles[idx]);
+        delete structuredUploadedFiles[idx];
         const inputClass = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
         const areaObj = typeof area === 'string'
             ? { name: area, type: 'textarea', required: false, help: '', placeholder: '', options: [], word_limit: null, sub_fields: [], repeatable: false, reading_age: true }
@@ -493,8 +506,8 @@
         if (action === 'change') {
             // Change: "current content" box + typed field for new content
             if (areaObj.type === 'group') {
-                fieldHtml += `<div class="mb-3 p-3 bg-red-50 border-2 border-red-200 rounded-lg">`;
-                fieldHtml += `<label class="block text-xs font-medium text-red-700 mb-1">What's currently on the page?</label>`;
+                fieldHtml += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
+                fieldHtml += `<label class="block text-xs font-medium text-gray-700 mb-1">What's currently on the page?</label>`;
                 fieldHtml += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Describe what's currently on the page..."></textarea>`;
                 fieldHtml += `</div>`;
                 fieldHtml += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg space-y-3">`;
@@ -511,8 +524,8 @@
                 });
                 fieldHtml += `</div>`;
             } else {
-                fieldHtml += `<div class="mb-3 p-3 bg-red-50 border-2 border-red-200 rounded-lg">`;
-                fieldHtml += `<label class="block text-xs font-medium text-red-700 mb-1">What's currently on the page?</label>`;
+                fieldHtml += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
+                fieldHtml += `<label class="block text-xs font-medium text-gray-700 mb-1">What's currently on the page?</label>`;
                 fieldHtml += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Paste or describe what's currently on the page..."></textarea>`;
                 fieldHtml += `</div>`;
                 fieldHtml += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg">`;
@@ -657,8 +670,8 @@
             </div>`;
 
             if (action === 'change') {
-                html += `<div class="mb-3 p-3 bg-red-50 border-2 border-red-200 rounded-lg">`;
-                html += `<label class="block text-xs font-medium text-red-700 mb-1">What's currently on the page?</label>`;
+                html += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
+                html += `<label class="block text-xs font-medium text-gray-700 mb-1">What's currently on the page?</label>`;
                 html += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Describe what's currently on the page..."></textarea>`;
                 html += `</div>`;
                 html += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg space-y-3">`;
@@ -751,7 +764,7 @@
                 break;
             case 'file':
                 html += `<input type="file" class="sf-file-input text-sm file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" multiple accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.mp4,.mov,.webm,.avi">`;
-                html += `<div class="sf-file-list mt-3 space-y-3"></div>`;
+                html += `<div class="sf-file-list mt-3 space-y-3" aria-live="polite"></div>`;
                 break;
         }
 
@@ -805,12 +818,61 @@
         }, 5000);
     }
 
+    // ---- Uploads shared by every uploader ----
+
+    // One "Uploading…" row for every uploader. Its .upload-pending class is
+    // also how validation knows to hold Next and Submit until files land.
+    function uploadingRowHtml(name) {
+        return `<div class="upload-pending flex items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
+                <span class="text-sm text-gray-700 truncate mr-2">${esc(name)}</span>
+                <span class="text-xs text-gray-500 flex-shrink-0">Uploading…</span>
+            </div>`;
+    }
+
+    function addUploadingRow(list, name) {
+        list.insertAdjacentHTML('beforeend', uploadingRowHtml(name));
+        return list.lastElementChild;
+    }
+
+    function hasPendingUploads(scope) {
+        return !!(scope || document).querySelector('.upload-pending');
+    }
+
+    // Accept JSON so a validation failure comes back as a 422 with a reason,
+    // rather than an HTML redirect we can only call "failed".
+    async function postUpload(file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+            const res = await fetch('{{ route("api.upload") }}', {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+                body: formData,
+            });
+            const data = await res.json();
+            return data.success ? { data } : { error: data.message || `${file.name} could not be uploaded.` };
+        } catch (e) {
+            return { error: `${file.name} could not be uploaded.` };
+        }
+    }
+
+    // Removes temp uploads the request no longer needs. Best effort: the
+    // server clears abandoned temp files anyway.
+    function discardUploads(files) {
+        (files || []).forEach(f => {
+            fetch(`/api/upload/${f.filename}`, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrfToken } }).catch(() => {});
+        });
+    }
+
     async function handleStructuredFileUpload(input, areaIndex) {
         if (!structuredUploadedFiles[areaIndex]) structuredUploadedFiles[areaIndex] = [];
+        const bucket = structuredUploadedFiles[areaIndex];
         const fileList = input.closest('.structured-field').querySelector('.sf-file-list');
+        const files = [...input.files];
+        input.value = '';
 
-        for (const file of input.files) {
-            if (structuredUploadedFiles[areaIndex].length >= 5) {
+        for (const file of files) {
+            if (bucket.length >= 5) {
                 showFileError(input, 'Maximum 5 files per field.');
                 break;
             }
@@ -820,70 +882,63 @@
                 continue;
             }
 
-            const formData = new FormData();
-            formData.append('file', file);
+            const pendingRow = addUploadingRow(fileList, file.name);
+            checkStepValid();
+            const { data, error } = await postUpload(file);
+            pendingRow.remove();
 
-            try {
-                const res = await fetch('{{ route("api.upload") }}', {
-                    method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': csrfToken },
-                    body: formData,
-                });
-
-                const data = await res.json();
-
-                if (data.success) {
-                    data.title = '';
-                    data.description = '';
-                    structuredUploadedFiles[areaIndex].push(data);
-                    const fileEl = document.createElement('div');
-                    fileEl.className = 'bg-gray-50 rounded-lg p-3 border border-gray-200';
-                    fileEl.dataset.filename = data.filename;
-                    fileEl.innerHTML = `<div class="flex items-center justify-between mb-2">` +
-                        `<span class="text-sm text-gray-700 truncate mr-2 font-medium">${esc(data.original_name)}</span>` +
-                        `<button type="button" class="text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0">Remove</button>` +
-                        `</div>` +
-                        `<div class="space-y-2">` +
-                        `<input type="text" placeholder="Document title (required)" class="sf-file-title w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary">` +
-                        `<textarea placeholder="Description (required)" rows="2" class="sf-file-desc w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary"></textarea>` +
-                        `</div>`;
-
-                    fileEl.querySelector('.sf-file-title').addEventListener('input', function() {
-                        const f = structuredUploadedFiles[areaIndex].find(f => f.filename === data.filename);
-                        if (f) f.title = this.value;
-                        checkStepValid();
-                    });
-                    fileEl.querySelector('.sf-file-desc').addEventListener('input', function() {
-                        const f = structuredUploadedFiles[areaIndex].find(f => f.filename === data.filename);
-                        if (f) f.description = this.value;
-                        checkStepValid();
-                    });
-                    fileEl.querySelector('button').addEventListener('click', async () => {
-                        await fetch(`/api/upload/${data.filename}`, {
-                            method: 'DELETE',
-                            headers: { 'X-CSRF-TOKEN': csrfToken },
-                        });
-                        structuredUploadedFiles[areaIndex] = structuredUploadedFiles[areaIndex].filter(f => f.filename !== data.filename);
-                        fileEl.remove();
-                        checkStepValid();
-                    });
-
-                    fileList.appendChild(fileEl);
-                    checkStepValid();
-                } else {
-                    showFileError(input, data.message || 'This file could not be uploaded.');
-                }
-            } catch (err) {
-                showFileError(input, 'Upload failed: ' + err.message);
+            // The section was unticked or redrawn while this was uploading.
+            if (data && (structuredUploadedFiles[areaIndex] !== bucket || !fileList.isConnected)) {
+                discardUploads([data]);
+                return;
             }
-        }
+            if (!data) {
+                showFileError(input, error);
+                checkStepValid();
+                continue;
+            }
 
-        input.value = '';
+            data.title = '';
+            data.description = '';
+            bucket.push(data);
+            const fileEl = document.createElement('div');
+            fileEl.className = 'bg-gray-50 rounded-lg p-3 border border-gray-200';
+            fileEl.dataset.filename = data.filename;
+            fileEl.innerHTML = `<div class="flex items-center justify-between mb-2">` +
+                `<span class="text-sm text-gray-700 truncate mr-2 font-medium">${esc(data.original_name)}</span>` +
+                `<button type="button" class="text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(data.original_name)}">Remove</button>` +
+                `</div>` +
+                `<div class="space-y-2">` +
+                `<input type="text" placeholder="Document title (required)" aria-label="Title for ${esc(data.original_name)}" class="sf-file-title w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary">` +
+                `<textarea placeholder="Description (required)" aria-label="Description for ${esc(data.original_name)}" rows="2" class="sf-file-desc w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary"></textarea>` +
+                `</div>`;
+
+            fileEl.querySelector('.sf-file-title').addEventListener('input', function() {
+                data.title = this.value;
+                checkStepValid();
+            });
+            fileEl.querySelector('.sf-file-desc').addEventListener('input', function() {
+                data.description = this.value;
+                checkStepValid();
+            });
+            fileEl.querySelector('button').addEventListener('click', () => {
+                discardUploads([data]);
+                const i = bucket.indexOf(data);
+                if (i !== -1) bucket.splice(i, 1);
+                fileEl.remove();
+                checkStepValid();
+            });
+
+            fileList.appendChild(fileEl);
+            checkStepValid();
+        }
     }
 
     /**
      * Decide whether to show the generic or structured flow on step 3.
      */
+    let structuredFormFor = null; // the content type the structured form was built for
+
     function updateStep3Flow() {
         const genericFlow = document.getElementById('genericFlow');
         const structuredFlow = document.getElementById('structuredFlow');
@@ -893,7 +948,13 @@
             genericFlow.classList.add('hidden');
             structuredFlow.classList.remove('hidden');
             subtitle.textContent = 'Select the content areas you\'d like to change.';
-            buildStructuredForm();
+            // Only rebuild for a different content type. Rebuilding on every
+            // visit wiped the answers whenever someone came back via Back or
+            // the review step's Edit.
+            if (structuredFormFor !== getCurrentCptSlug()) {
+                buildStructuredForm();
+                structuredFormFor = getCurrentCptSlug();
+            }
         } else {
             genericFlow.classList.remove('hidden');
             structuredFlow.classList.add('hidden');
@@ -1064,9 +1125,17 @@
     let siteData = { pages: [], cpts: [] };
     let selectedPage = null;
     let selectedCpt = null;
-    let uploadedFiles = {}; // keyed by item index
+    // Keyed by each line item's stable id (data-item-id), never its position:
+    // removing an item renumbers the rest, and position-keyed files moved with it.
+    let uploadedFiles = {};
+    let lineItemSeq = 0;
     let siteLoadError = null;
+    let siteLoading = false;
+    let siteLoadSeq = 0; // the latest site load; older ones are dropped
     let lane = null; // 'change' | 'content', chosen at step 2
+    let problemsShownFor = null; // the step whose validation messages are on screen
+    let problemSeq = 0;
+    const INVALID_CLASS = 'aria-[invalid=true]:border-red-500';
 
     // Both lanes are six steps, so the progress bar needs no special-casing.
     // A step maps to the panels it shows; the content lane folds the check
@@ -1092,56 +1161,96 @@
     const stepLabel = document.getElementById('stepLabel');
     const stepTitle = document.getElementById('stepTitle');
 
+    const reviewBtn = document.getElementById('reviewBtn');
+
+    // Set by the review step's Edit buttons: shows "Back to review" until the
+    // review step is reached again.
+    let returnToReview = false;
+    // True while "Back to review" walks forward through the remaining steps.
+    // The governance gate and reading-age warning pause the walk; their
+    // continue buttons resume it.
+    let fastForward = false;
+
     // Initialize
     loadState();
     addLineItem();
-    updateUI();
+    updateUI({ moveFocus: false });
 
     // Event listeners
     prevBtn.addEventListener('click', () => { if (currentStep > 1) { currentStep--; updateUI(); } });
     nextBtn.addEventListener('click', () => {
-        if (!validateStep(currentStep) || currentStep >= totalSteps) return;
+        fastForward = false;
+        advance();
+    });
+    reviewBtn.addEventListener('click', () => {
+        fastForward = true;
+        resumeFastForward();
+    });
+    submitBtn.addEventListener('click', submitForm);
+    document.getElementById('addItemBtn').addEventListener('click', addLineItem);
+
+    // Move on one step, or say why not. Returns true if the step changed.
+    function advance() {
+        if (currentStep >= totalSteps) return false;
+        if (!reportProblems(currentStep)) {
+            fastForward = false;
+            return false;
+        }
         // Governance acknowledgement on leaving step 2 (page selection)
         if (currentStep === 2 && !governancePassed) {
             showGovernanceGate();
-            return;
+            return false;
         }
         // Reading age warnings on leaving step 3: absolute (too high) and/or
         // changes that raise the reading age. Both share one panel + bypass.
-        if (currentStep === 3 && !readingAgeBypass) {
-            const offending = checkReadingAgeFields();
-            const increased = checkReadingAgeIncreaseFields();
-            if (offending.length > 0 || increased.length > 0) {
-                const highSection = document.getElementById('readingAgeHighSection');
-                if (offending.length > 0) {
-                    document.getElementById('readingAgeWarningList').innerHTML =
-                        offending.map(f => `<li>${esc(f.name)} (reading age: ${f.age})</li>`).join('');
-                    highSection.classList.remove('hidden');
-                } else {
-                    highSection.classList.add('hidden');
-                }
-
-                const increaseSection = document.getElementById('readingAgeIncreaseSection');
-                if (increased.length > 0) {
-                    document.getElementById('readingAgeIncreaseList').innerHTML =
-                        increased.map(f => `<li>${esc(f.name)} (reading age ${f.from} &rarr; ${f.to})</li>`).join('');
-                    increaseSection.classList.remove('hidden');
-                } else {
-                    increaseSection.classList.add('hidden');
-                }
-
-                document.getElementById('navButtonGroup').classList.add('hidden');
-                document.getElementById('readingAgeWarning').classList.remove('hidden');
-                return;
-            }
+        if (currentStep === 3 && !readingAgeBypass && showReadingAgeWarning()) {
+            return false;
         }
         readingAgeBypass = false;
         currentStep++;
         updateUI();
         saveState();
-    });
-    submitBtn.addEventListener('click', submitForm);
-    document.getElementById('addItemBtn').addEventListener('click', addLineItem);
+        return true;
+    }
+
+    function resumeFastForward() {
+        while (fastForward && currentStep < totalSteps) {
+            if (!advance()) return;
+        }
+        fastForward = false;
+    }
+
+    function showReadingAgeWarning() {
+        const offending = checkReadingAgeFields();
+        const increased = checkReadingAgeIncreaseFields();
+        if (offending.length === 0 && increased.length === 0) return false;
+
+        const highSection = document.getElementById('readingAgeHighSection');
+        if (offending.length > 0) {
+            document.getElementById('readingAgeWarningList').innerHTML =
+                offending.map(f => `<li>${esc(f.name)} (reading age: ${f.age})</li>`).join('');
+            highSection.classList.remove('hidden');
+        } else {
+            highSection.classList.add('hidden');
+        }
+
+        const increaseSection = document.getElementById('readingAgeIncreaseSection');
+        if (increased.length > 0) {
+            document.getElementById('readingAgeIncreaseList').innerHTML =
+                increased.map(f => `<li>${esc(f.name)} (reading age ${f.from} &rarr; ${f.to})</li>`).join('');
+            increaseSection.classList.remove('hidden');
+        } else {
+            increaseSection.classList.add('hidden');
+        }
+
+        document.getElementById('navButtonGroup').classList.add('hidden');
+        const warning = document.getElementById('readingAgeWarning');
+        warning.classList.remove('hidden');
+        // The buttons that had focus are now hidden; keep keyboard users in place.
+        warning.setAttribute('tabindex', '-1');
+        warning.focus();
+        return true;
+    }
 
     // Governance acknowledgement gate (leaving step 2)
     const governanceGate = document.getElementById('governanceGate');
@@ -1166,6 +1275,8 @@
         govContinue.disabled = true;
         document.getElementById('navButtonGroup').classList.add('hidden');
         governanceGate.classList.remove('hidden');
+        // The buttons that had focus are now hidden; keep keyboard users in place.
+        govActiveGroup.querySelector('.gov-check')?.focus();
     }
 
     governanceGate.querySelectorAll('.gov-check').forEach(c => c.addEventListener('change', refreshGovContinue));
@@ -1177,11 +1288,14 @@
         currentStep++;
         updateUI();
         saveState();
+        resumeFastForward();
     });
 
     govBack.addEventListener('click', () => {
+        fastForward = false;
         governanceGate.classList.add('hidden');
         document.getElementById('navButtonGroup').classList.remove('hidden');
+        nextBtn.focus();
     });
 
     // Reading age: "Continue anyway" bypass
@@ -1194,6 +1308,7 @@
             currentStep++;
             updateUI();
             saveState();
+            resumeFastForward();
         });
     }
 
@@ -1271,39 +1386,102 @@
         }
     }
 
-    // Searchable site dropdown
+    // Searchable site dropdown: an ARIA combobox. Type to filter, arrow keys
+    // to move through the list, Enter to choose, Escape to close.
     const siteSearchInput = document.getElementById('siteSearch');
     const siteOptionsEl = document.getElementById('siteOptions');
+    const siteNoMatch = document.getElementById('siteNoMatch');
+    const siteStatus = document.getElementById('siteStatus');
     const siteHidden = document.getElementById('siteSelect');
-    const allSiteOptions = document.querySelectorAll('.site-option');
+    const allSiteOptions = [...document.querySelectorAll('.site-option')];
+    let activeSiteOption = null;
 
-    siteSearchInput.addEventListener('focus', () => {
-        siteOptionsEl.classList.remove('hidden');
+    function visibleSiteOptions() {
+        return allSiteOptions.filter(o => !o.classList.contains('hidden'));
+    }
+
+    function openSiteOptions() {
         filterSiteOptions();
-    });
+        siteSearchInput.setAttribute('aria-expanded', 'true');
+    }
+
+    function closeSiteOptions() {
+        siteOptionsEl.classList.add('hidden');
+        siteNoMatch.classList.add('hidden');
+        siteSearchInput.setAttribute('aria-expanded', 'false');
+        setActiveSiteOption(null);
+    }
+
+    function setActiveSiteOption(opt) {
+        activeSiteOption = opt;
+        allSiteOptions.forEach(o => o.classList.toggle('bg-primary/10', o === opt));
+        if (opt) {
+            siteSearchInput.setAttribute('aria-activedescendant', opt.id);
+            if (opt.scrollIntoView) opt.scrollIntoView({ block: 'nearest' });
+        } else {
+            siteSearchInput.removeAttribute('aria-activedescendant');
+        }
+    }
+
+    function chooseSite(opt) {
+        const changed = siteHidden.value !== opt.dataset.value;
+        siteHidden.value = opt.dataset.value;
+        siteSearchInput.value = opt.dataset.label;
+        allSiteOptions.forEach(o => o.setAttribute('aria-selected', o === opt ? 'true' : 'false'));
+        closeSiteOptions();
+        // A page from the previous site would otherwise ride along unseen.
+        if (changed) selectedPage = null;
+        loadSitePages(opt.dataset.value);
+        checkStepValid();
+    }
+
+    siteSearchInput.addEventListener('focus', openSiteOptions);
 
     siteSearchInput.addEventListener('input', () => {
         // If user edits text after selecting, clear the selection
         siteHidden.value = '';
-        siteOptionsEl.classList.remove('hidden');
-        filterSiteOptions();
+        allSiteOptions.forEach(o => o.setAttribute('aria-selected', 'false'));
+        openSiteOptions();
         checkStepValid();
+    });
+
+    siteSearchInput.addEventListener('keydown', (e) => {
+        const options = visibleSiteOptions();
+        const at = options.indexOf(activeSiteOption);
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (siteSearchInput.getAttribute('aria-expanded') !== 'true') openSiteOptions();
+            if (!options.length) return;
+            const next = e.key === 'ArrowDown'
+                ? (at + 1) % options.length
+                : (at <= 0 ? options.length - 1 : at - 1);
+            setActiveSiteOption(options[next]);
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            // Enter on a typed name works when it narrows to one site.
+            const pick = activeSiteOption && options.includes(activeSiteOption)
+                ? activeSiteOption
+                : (options.length === 1 ? options[0] : null);
+            if (pick) chooseSite(pick);
+            else if (siteSearchInput.getAttribute('aria-expanded') !== 'true') openSiteOptions();
+        } else if (e.key === 'Escape') {
+            if (siteSearchInput.getAttribute('aria-expanded') === 'true') {
+                e.preventDefault();
+                closeSiteOptions();
+            }
+        } else if (e.key === 'Tab') {
+            closeSiteOptions();
+        }
     });
 
     document.addEventListener('click', (e) => {
         if (!document.getElementById('siteDropdown').contains(e.target)) {
-            siteOptionsEl.classList.add('hidden');
+            closeSiteOptions();
         }
     });
 
     allSiteOptions.forEach(opt => {
-        opt.addEventListener('click', () => {
-            siteHidden.value = opt.dataset.value;
-            siteSearchInput.value = opt.dataset.label;
-            siteOptionsEl.classList.add('hidden');
-            loadSitePages(opt.dataset.value);
-            checkStepValid();
-        });
+        opt.addEventListener('click', () => chooseSite(opt));
     });
 
     function filterSiteOptions() {
@@ -1312,6 +1490,13 @@
             const match = opt.dataset.label.toLowerCase().includes(q);
             opt.classList.toggle('hidden', !match);
         });
+        const count = visibleSiteOptions().length;
+        siteOptionsEl.classList.toggle('hidden', count === 0);
+        siteNoMatch.classList.toggle('hidden', count > 0);
+        if (!visibleSiteOptions().includes(activeSiteOption)) setActiveSiteOption(null);
+        siteStatus.textContent = count === 0
+            ? 'No websites match.'
+            : `${count} ${count === 1 ? 'website' : 'websites'} available. Use the up and down arrows to choose.`;
     }
 
     // ---- Lane selection and the content lane ----
@@ -1333,8 +1518,7 @@
         document.getElementById('laneContentPreview').classList.toggle('hidden', next !== 'content');
         if (next === 'content') {
             selectedPage = null;
-            document.querySelectorAll('.page-option.selected').forEach(el =>
-                el.classList.remove('selected', 'bg-primary/10', 'border-primary'));
+            markSelectedPage();
         }
         governancePassed = false;
         checkStepValid();
@@ -1343,6 +1527,10 @@
 
     document.querySelectorAll('.lane-option').forEach(el => {
         el.addEventListener('click', () => setLane(el.dataset.lane));
+        // Arrow keys move between the (visually hidden) radios without a click.
+        el.querySelector('input[name="wizard_lane"]')?.addEventListener('change', function () {
+            if (this.checked && lane !== el.dataset.lane) setLane(el.dataset.lane);
+        });
     });
 
     document.getElementById('step2ChangeSite').addEventListener('click', () => {
@@ -1436,27 +1624,24 @@
     // anything else worth reading first.
     let briefFiles = [];
 
-    let briefUploading = []; // names of files still in flight
+    let briefUploading = []; // { name } for each file still in flight
 
     function renderBriefFiles() {
         const list = document.getElementById('briefFileList');
         list.innerHTML = briefFiles.map(f => `
             <div class="flex items-center justify-between bg-gray-100 rounded-lg px-3 py-2" data-filename="${esc(f.filename)}">
                 <span class="text-sm text-gray-700 truncate mr-2">${esc(f.original_name)}</span>
-                <button type="button" class="brief-file-remove text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0">Remove</button>
-            </div>`).join('') + briefUploading.map(name => `
-            <div class="flex items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
-                <span class="text-sm text-gray-700 truncate mr-2">${esc(name)}</span>
-                <span class="text-xs text-gray-500 flex-shrink-0">Uploading…</span>
-            </div>`).join('');
+                <button type="button" class="brief-file-remove text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(f.original_name)}">Remove</button>
+            </div>`).join('') + briefUploading.map(u => uploadingRowHtml(u.name)).join('');
         list.querySelectorAll('.brief-file-remove').forEach(btn => {
-            btn.addEventListener('click', async () => {
+            btn.addEventListener('click', () => {
                 const name = btn.closest('[data-filename]').dataset.filename;
+                discardUploads(briefFiles.filter(f => f.filename === name));
                 briefFiles = briefFiles.filter(f => f.filename !== name);
-                try { await fetch(`/api/upload/${name}`, { method: 'DELETE', headers: { 'X-CSRF-TOKEN': csrfToken } }); } catch (e) {}
                 renderBriefFiles();
             });
         });
+        checkStepValid();
     }
 
     function briefFileError(msg) {
@@ -1471,26 +1656,13 @@
             if (briefFiles.length >= 5) { briefFileError('Five files is the maximum.'); return; }
             if (file.size > 128 * 1024 * 1024) { briefFileError(`${file.name} exceeds the 128MB limit.`); continue; }
 
-            const formData = new FormData();
-            formData.append('file', file);
-            briefUploading.push(file.name);
+            const pending = { name: file.name };
+            briefUploading.push(pending);
             renderBriefFiles();
-            try {
-                // Accept JSON so a validation failure comes back as a 422 with a
-                // reason, rather than an HTML redirect we can only call "failed".
-                const res = await fetch('{{ route("api.upload") }}', {
-                    method: 'POST', headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' }, body: formData,
-                });
-                const data = await res.json();
-                if (data.success) {
-                    briefFiles.push(data);
-                } else {
-                    briefFileError(data.message || `${file.name} could not be uploaded.`);
-                }
-            } catch (e) {
-                briefFileError(`${file.name} could not be uploaded.`);
-            }
-            briefUploading = briefUploading.filter(n => n !== file.name);
+            const { data, error } = await postUpload(file);
+            if (data) briefFiles.push(data);
+            else briefFileError(error);
+            briefUploading = briefUploading.filter(u => u !== pending);
             renderBriefFiles();
         }
     }
@@ -1583,15 +1755,21 @@
     document.getElementById('deadlineDate').addEventListener('input', checkStepValid);
     document.getElementById('deadlineReason').addEventListener('input', checkStepValid);
 
-    function updateUI() {
+    function updateUI({ moveFocus = true } = {}) {
         const panels = (lanePanels[lane] || lanePanels.change)[currentStep] || [];
         steps.forEach((step) => {
             step.classList.toggle('hidden', !panels.includes(step.dataset.panel));
         });
 
+        // Messages belong to the step that raised them.
+        clearProblems();
+
         prevBtn.classList.toggle('hidden', currentStep === 1);
         nextBtn.classList.toggle('hidden', currentStep === totalSteps);
         submitBtn.classList.toggle('hidden', currentStep !== totalSteps);
+
+        if (currentStep === totalSteps) returnToReview = false;
+        reviewBtn.classList.toggle('hidden', !returnToReview || currentStep === 1);
 
         progressBar.style.width = ((currentStep / totalSteps) * 100) + '%';
         stepLabel.textContent = `Step ${currentStep} of ${totalSteps}`;
@@ -1625,178 +1803,338 @@
 
         checkStepValid();
         window.scrollTo({ top: 0, behavior: 'smooth' });
+
+        // Start screen readers and keyboard users at the top of the new step,
+        // rather than on a button that may now be hidden.
+        if (moveFocus) {
+            const heading = document.querySelector(`.wizard-step[data-panel="${panels[0]}"] h2`);
+            if (heading) {
+                heading.setAttribute('tabindex', '-1');
+                heading.classList.add('focus:outline-none');
+                heading.focus({ preventScroll: true });
+            }
+        }
+    }
+
+    // The panel → step map differs by lane, so links back into the wizard
+    // (the review step's Edit buttons) name a panel, not a step number.
+    function stepForPanel(panel) {
+        const map = lanePanels[lane] || lanePanels.change;
+        const step = Object.keys(map).find(s => map[s].includes(panel));
+        return step ? parseInt(step) : 1;
+    }
+
+    // ---- Step validation ----
+    // Every rule that can hold a step back lives in the *Problems functions
+    // below, and each one says what to fix. validateStep() is "no problems";
+    // Next reports them inline. Add new rules there, not in a separate check.
+
+    function stepProblems(step) {
+        const problems = [];
+        const add = (field, message, opts = {}) => problems.push({
+            field,
+            message,
+            anchor: opts.anchor || field,
+            inline: opts.inline !== false,
+        });
+        if (lane === 'content') contentStepProblems(step, add);
+        else changeStepProblems(step, add);
+        return problems;
     }
 
     function validateStep(step) {
-        if (lane === 'content') return validateContentStep(step);
-        return validateChangeStep(step);
+        return stepProblems(step).length === 0;
     }
 
-    function validateContentStep(step) {
+    function siteStepProblems(add) {
+        const dropdown = document.getElementById('siteDropdown');
+        if (siteLoading) {
+            add(siteSearchInput, "Still loading this website's pages. Try again in a moment.", { anchor: dropdown });
+        } else if (document.getElementById('siteSelect').value === '') {
+            add(siteSearchInput, 'Choose a website from the list', { anchor: dropdown });
+        } else if (siteLoadError) {
+            // The site error box already says this, so don't repeat it inline.
+            add(siteSearchInput, siteLoadError, { inline: false });
+        }
+    }
+
+    function laneProblems(add) {
+        if (lane === null) {
+            const first = document.querySelector('input[name="wizard_lane"]');
+            add(first, "Choose what you're working on", { anchor: first.closest('.grid') });
+        }
+    }
+
+    function contentStepProblems(step, add) {
         switch (step) {
             case 1:
-                return document.getElementById('siteSelect').value !== '' && !siteLoadError;
+                siteStepProblems(add);
+                break;
             case 2:
-                return lane !== null;
+                laneProblems(add);
+                break;
             case 3: {
-                if (!document.getElementById('briefAchieve').value.trim()) return false;
-                if (!document.getElementById('briefKnowOrDo').value.trim()) return false;
-                if (document.querySelectorAll('.brief-audience:checked').length === 0) return false;
+                const achieve = document.getElementById('briefAchieve');
+                if (!achieve.value.trim()) add(achieve, 'Say what this is trying to achieve');
+                if (document.querySelectorAll('.brief-audience:checked').length === 0) {
+                    add(document.querySelector('.brief-audience'), "Choose who it's for", { anchor: document.getElementById('briefAudience') });
+                }
+                const knowOrDo = document.getElementById('briefKnowOrDo');
+                if (!knowOrDo.value.trim()) add(knowOrDo, 'Say what you want them to know or do');
                 const exists = document.querySelector('input[name="brief_exists"]:checked');
-                if (!exists) return false;
-                if (exists.value === 'yes' && !document.getElementById('briefExistsDetail').value.trim()) return false;
-                return true;
+                if (!exists) {
+                    add(document.querySelector('input[name="brief_exists"]'), 'Say whether something like this already exists', { anchor: document.getElementById('briefExistsGroup') });
+                } else if (exists.value === 'yes' && !document.getElementById('briefExistsDetail').value.trim()) {
+                    add(document.getElementById('briefExistsDetail'), 'Say where it is. A link or a description is fine.');
+                }
+                const briefList = document.getElementById('briefFileList');
+                if (hasPendingUploads(briefList)) {
+                    add(document.getElementById('briefFileInput'), 'Wait for your files to finish uploading', { anchor: briefList });
+                }
+                break;
             }
             case 4:
-                return document.querySelector('input[name="content_type"]:checked') !== null;
+                if (!document.querySelector('input[name="content_type"]:checked')) {
+                    add(document.querySelector('input[name="content_type"]'), 'Choose what kind of content this is', { anchor: document.getElementById('contentTypeOptions') });
+                }
+                break;
             case 5:
                 // Content folds the check questions in with the requester's details.
-                return validateChangeStep(4) && validateChangeStep(5);
-            case 6:
-                return true;
+                changeStepProblems(4, add);
+                changeStepProblems(5, add);
+                break;
         }
-        return true;
     }
 
-    function validateChangeStep(step) {
-        switch(step) {
+    function changeStepProblems(step, add) {
+        switch (step) {
             case 1:
-                return document.getElementById('siteSelect').value !== '' && !siteLoadError;
-            case 2:
-                if (lane === null) return false;
-                if (lane === 'content') return true;
-                if (isCurrentCptBlocked() || isCurrentCptSelfService()) return false;
-                return selectedPage !== null;
+                siteStepProblems(add);
+                break;
+            case 2: {
+                laneProblems(add);
+                if (lane !== 'change') break;
+                const list = document.getElementById('pageList');
+                if (isCurrentCptBlocked()) {
+                    const box = document.getElementById('blockedCptMessage');
+                    box.setAttribute('tabindex', '-1');
+                    add(box, "Requests can't be made for this type of page. " + (getModeMessage() || ''), { inline: false });
+                } else if (isCurrentCptSelfService()) {
+                    add(document.getElementById('ssReason'), "This type of page isn't changed through requests. Use the access form instead.", { inline: false });
+                } else if (selectedPage === null) {
+                    const first = list.querySelector('input[name="wizard_page"]') || document.getElementById('pageSearch');
+                    add(first, 'Choose the page you want to change', { anchor: list });
+                }
+                break;
+            }
             case 3:
-                if (hasRichContentAreas()) {
-                    return validateStructuredForm();
-                }
-                // Generic flow
-                const items = document.querySelectorAll('.line-item');
-                if (items.length === 0) return false;
-                for (const item of items) {
-                    const actionType = item.querySelector('.action-type:checked');
-                    const desc = item.querySelector('.item-description').value.trim();
-                    if (!actionType || !desc) return false;
-                    // A change must show how it differs from the current content.
-                    if (actionType.value === 'change') {
-                        const current = item.querySelector('.item-current').value.trim();
-                        if (!current || current === desc) return false;
-                    }
-                }
-                return true;
-            case 4:
-                // Deadline question
+                if (hasRichContentAreas()) structuredProblems(add);
+                else lineItemProblems(add);
+                break;
+            case 4: {
                 const deadlineChoice = document.querySelector('input[name="has_deadline"]:checked');
-                if (!deadlineChoice) return false;
-                if (deadlineChoice.value === 'yes') {
-                    if (!document.getElementById('deadlineDate').value) return false;
-                    if (!document.getElementById('deadlineReason').value.trim()) return false;
+                if (!deadlineChoice) {
+                    add(document.getElementById('hasDeadlineYes'), 'Say whether this is needed by a specific date', { anchor: document.getElementById('hasDeadlineGroup') });
+                } else if (deadlineChoice.value === 'yes') {
+                    const date = document.getElementById('deadlineDate');
+                    const reason = document.getElementById('deadlineReason');
+                    if (!date.value) add(date, "Enter the date it's needed by");
+                    if (!reason.value.trim()) add(reason, 'Say why this date matters');
                 }
-                // Check questions
-                const required = document.querySelectorAll('.question-group[data-required="1"]');
-                for (const group of required) {
+                document.querySelectorAll('.question-group[data-required="1"]').forEach(group => {
                     const qId = group.dataset.questionId;
-                    const checked = group.querySelector(`input[name="check_q_${qId}"]:checked`);
-                    if (!checked) return false;
-                }
-                return true;
-            case 5:
-                const name = document.getElementById('requesterName').value.trim();
-                const email = document.getElementById('requesterEmail').value.trim();
-                return name !== '' && email !== '' && email.includes('@');
-            default:
-                return true;
+                    if (!group.querySelector(`input[name="check_q_${qId}"]:checked`)) {
+                        add(group.querySelector('input[type="radio"]'), 'Choose an answer', { anchor: group.querySelector('.question-options') });
+                    }
+                });
+                break;
+            }
+            case 5: {
+                const name = document.getElementById('requesterName');
+                const email = document.getElementById('requesterEmail');
+                if (!name.value.trim()) add(name, 'Enter your name');
+                if (!email.value.trim()) add(email, 'Enter your email address');
+                else if (!email.value.includes('@')) add(email, 'Enter a full email address, like name@example.com');
+                break;
+            }
         }
     }
 
-    function validateStructuredForm() {
-        // At least one area must be checked
-        const checkedBoxes = document.querySelectorAll('#areaAccordion .area-checkbox:checked');
-        if (checkedBoxes.length === 0) return false;
-
-        // Each checked area must have a card with an action selected
-        const fields = document.querySelectorAll('#areaAccordion .structured-field');
-        if (fields.length === 0) return false;
-
-        for (const field of fields) {
-            const action = field.dataset.actionType;
-            if (!action) return false; // no action selected
-
-            const isRequired = field.dataset.areaRequired === '1';
-            const type = field.dataset.areaType;
-
-            // A single-field change must show how it differs from the current content
-            if (action === 'change' && type !== 'group' && type !== 'file' && type !== 'checkbox') {
-                const cur = field.querySelector('.area-form-fields .sf-current');
-                const inp = field.querySelector('.area-form-fields .sf-input');
-                if (inp && inp.value.trim()) {
-                    if (!cur || !cur.value.trim() || cur.value.trim() === inp.value.trim()) return false;
-                }
+    function lineItemProblems(add) {
+        const items = document.querySelectorAll('.line-item');
+        if (items.length === 0) {
+            add(document.getElementById('addItemBtn'), 'Add at least one change');
+            return;
+        }
+        for (const item of items) {
+            const actionType = item.querySelector('.action-type:checked');
+            const descEl = item.querySelector('.item-description');
+            const desc = descEl.value.trim();
+            if (!actionType) {
+                add(item.querySelector('.action-type'), 'Choose add, change or delete', { anchor: item.querySelector('.action-type-group') });
+                if (!desc) add(descEl, 'Describe the change you need');
+            } else if (actionType.value === 'change') {
+                // A change must show how it differs from the current content.
+                const currentEl = item.querySelector('.item-current');
+                const current = currentEl.value.trim();
+                if (!current) add(currentEl, 'Add the current wording so we can show the change');
+                if (!desc) add(descEl, 'Add the new wording');
+                else if (current && current === desc) add(descEl, 'The new wording is the same as the current wording');
+            } else if (!desc) {
+                add(descEl, actionType.value === 'delete' ? 'Say what should be removed' : 'Describe what should be added');
             }
-            const idx = parseInt(field.dataset.areaIndex);
+            const fileList = item.querySelector('.file-list');
+            if (hasPendingUploads(fileList)) {
+                add(item.querySelector('.file-input'), 'Wait for your files to finish uploading', { anchor: fileList });
+            }
+        }
+    }
 
-            if (action === 'delete') {
-                // Delete: "what to remove" is required
-                const input = field.querySelector('.area-form-fields .sf-input');
-                if (!input || !input.value.trim()) return false;
+    function structuredProblems(add) {
+        const accordion = document.getElementById('areaAccordion');
+        if (accordion.querySelectorAll('.area-checkbox:checked').length === 0) {
+            add(accordion.querySelector('.area-checkbox'), 'Tick at least one section you want to change', { anchor: accordion });
+            return;
+        }
+
+        for (const field of accordion.querySelectorAll('.structured-field')) {
+            const action = field.dataset.actionType;
+            if (!action) {
+                const firstBtn = field.querySelector('.area-action-btn');
+                add(firstBtn, 'Choose add, change or delete', { anchor: firstBtn?.parentElement });
                 continue;
             }
 
-            // Add or Change
+            const fieldsEl = field.querySelector('.area-form-fields');
+            const isRequired = field.dataset.areaRequired === '1';
+            const type = field.dataset.areaType;
+            const idx = parseInt(field.dataset.areaIndex);
+            const input = fieldsEl.querySelector('.sf-input');
+            const wordLimit = field.dataset.wordLimit ? parseInt(field.dataset.wordLimit) : null;
+            const overLimit = () => wordLimit && input && input.value.trim() && countWords(input.value) > wordLimit;
+
+            // A single-field change must show how it differs from the current content
+            if (action === 'change' && type !== 'group' && type !== 'file' && type !== 'checkbox') {
+                const cur = fieldsEl.querySelector('.sf-current');
+                if (input && input.value.trim()) {
+                    if (!cur || !cur.value.trim()) add(cur || input, 'Add the current wording so we can show the change');
+                    else if (cur.value.trim() === input.value.trim()) add(input, 'The new wording is the same as the current wording');
+                }
+            }
+
+            const fileList = fieldsEl.querySelector('.sf-file-list');
+            if (fileList && hasPendingUploads(fileList)) {
+                add(fieldsEl.querySelector('.sf-file-input'), 'Wait for your files to finish uploading', { anchor: fileList });
+            }
+
+            if (action === 'delete') {
+                if (!input || !input.value.trim()) add(input, 'Say what should be removed');
+                continue;
+            }
+
             if (type === 'group') {
-                // Check for repeatable group instances
-                const instances = field.querySelectorAll('.area-form-fields .sf-group-instance');
-                if (instances.length > 0) {
-                    // Repeatable group: at least one instance must have content if required
-                    if (isRequired) {
-                        let hasAnyInstanceContent = false;
-                        instances.forEach(inst => {
-                            const groupInputs = inst.querySelectorAll('.sf-group-input');
-                            groupInputs.forEach(gi => { if (gi.value.trim()) hasAnyInstanceContent = true; });
-                        });
-                        if (!hasAnyInstanceContent) return false;
-                    }
-                } else {
-                    // Non-repeatable group
-                    if (isRequired) {
-                        const groupInputs = field.querySelectorAll('.area-form-fields .sf-group-input');
-                        let hasAnyValue = false;
-                        groupInputs.forEach(gi => { if (gi.value.trim()) hasAnyValue = true; });
-                        if (!hasAnyValue) return false;
-                    }
+                if (!isRequired) continue;
+                // Repeatable or not, at least one sub-field needs content.
+                const groupInputs = [...fieldsEl.querySelectorAll('.sf-group-input')];
+                if (!groupInputs.some(gi => gi.value.trim()) && groupInputs.length) {
+                    add(groupInputs[0], 'Fill in at least one of these fields', { anchor: groupInputs[groupInputs.length - 1] });
                 }
                 continue;
             }
 
             if (!isRequired) {
-                const wordLimit = field.dataset.wordLimit ? parseInt(field.dataset.wordLimit) : null;
-                if (wordLimit) {
-                    const input = field.querySelector('.area-form-fields .sf-input');
-                    if (input && input.value.trim() && countWords(input.value) > wordLimit) return false;
-                }
+                if (overLimit()) add(input, `Keep this to ${wordLimit} words or fewer`);
                 continue;
             }
 
             if (type === 'file') {
-                if (!structuredUploadedFiles[idx] || structuredUploadedFiles[idx].length === 0) return false;
-                if (structuredUploadedFiles[idx].some(f => !f.title || !f.title.trim() || !f.description || !f.description.trim())) return false;
-            } else if (type === 'checkbox') {
-                continue;
-            } else {
-                const input = field.querySelector('.area-form-fields .sf-input');
-                if (!input || !input.value.trim()) return false;
-
-                const wordLimit = field.dataset.wordLimit ? parseInt(field.dataset.wordLimit) : null;
-                if (wordLimit && countWords(input.value) > wordLimit) return false;
+                const uploaded = structuredUploadedFiles[idx] || [];
+                if (uploaded.length === 0) {
+                    if (!fileList || !hasPendingUploads(fileList)) {
+                        add(fieldsEl.querySelector('.sf-file-input'), 'Upload at least one file', { anchor: fileList });
+                    }
+                } else {
+                    uploaded.forEach(f => {
+                        const row = fileList && [...fileList.querySelectorAll('[data-filename]')].find(el => el.dataset.filename === f.filename);
+                        if (!row) {
+                            add(fieldsEl.querySelector('.sf-file-input'), 'Give each file a title and a description', { anchor: fileList });
+                            return;
+                        }
+                        if (!f.title || !f.title.trim()) add(row.querySelector('.sf-file-title'), 'Add a title for this file');
+                        if (!f.description || !f.description.trim()) add(row.querySelector('.sf-file-desc'), 'Add a description for this file');
+                    });
+                }
+            } else if (type !== 'checkbox') {
+                if (!input || !input.value.trim()) add(input, action === 'change' ? 'Add the new wording' : 'Fill in this section');
+                else if (overLimit()) add(input, `Keep this to ${wordLimit} words or fewer`);
             }
         }
-        return true;
     }
 
+    // ---- Showing problems ----
+
+    function clearProblems() {
+        document.querySelectorAll('.wizard-error').forEach(el => el.remove());
+        document.querySelectorAll('[data-wizard-invalid]').forEach(el => {
+            el.removeAttribute('aria-invalid');
+            const ids = (el.getAttribute('aria-describedby') || '').split(' ')
+                .filter(id => id && !id.startsWith('wizard-error-'));
+            if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+            else el.removeAttribute('aria-describedby');
+            delete el.dataset.wizardInvalid;
+        });
+        problemsShownFor = null;
+    }
+
+    function renderProblems(problems, step) {
+        clearProblems();
+        problems.forEach(p => {
+            if (!p.field) return;
+            p.field.dataset.wizardInvalid = '1';
+            p.field.setAttribute('aria-invalid', 'true');
+            p.field.classList.add(INVALID_CLASS);
+            if (!p.inline || !p.anchor) return;
+            const msg = document.createElement('p');
+            msg.id = 'wizard-error-' + (++problemSeq);
+            msg.className = 'wizard-error field-error text-sm';
+            msg.textContent = p.message;
+            p.anchor.insertAdjacentElement('afterend', msg);
+            const ids = (p.field.getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+            p.field.setAttribute('aria-describedby', [...ids, msg.id].join(' '));
+        });
+        if (problems.length) problemsShownFor = step;
+    }
+
+    function announce(text) {
+        const el = document.getElementById('wizardAnnounce');
+        if (!el) return;
+        // Clear first so the same message is read again on a second click.
+        el.textContent = '';
+        setTimeout(() => { el.textContent = text; }, 50);
+    }
+
+    // Shows what's stopping the step, focuses the first thing to fix and
+    // announces it. Returns true when the step is fine.
+    function reportProblems(step) {
+        const problems = stepProblems(step);
+        renderProblems(problems, step);
+        if (problems.length === 0) return true;
+
+        const first = problems[0];
+        announce(problems.length === 1
+            ? first.message
+            : `${problems.length} things to fix on this step. First: ${first.message}`);
+        if (first.field) {
+            first.field.focus();
+            if (first.field.scrollIntoView) first.field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+        return false;
+    }
+
+    // Called whenever an answer changes. Once messages are showing, keep them
+    // in step with the answers so each one goes away as soon as it's fixed.
     function checkStepValid() {
-        const valid = validateStep(currentStep);
-        nextBtn.disabled = !valid;
+        if (problemsShownFor === currentStep) renderProblems(stepProblems(currentStep), currentStep);
     }
 
     function addLineItem() {
@@ -1804,23 +2142,42 @@
         const template = document.getElementById('lineItemTemplate');
         const clone = template.content.cloneNode(true);
         const item = clone.querySelector('.line-item');
-        const index = container.children.length;
+        // A stable id that never changes, unlike the item's position. Uploads
+        // and radio names hang off it; renumbering only touches the label.
+        const id = 'item-' + (++lineItemSeq);
 
-        item.dataset.itemIndex = index;
-        item.querySelector('.item-number').textContent = `Change #${index + 1}`;
+        item.dataset.itemId = id;
+        item.querySelector('.item-number').textContent = `Change #${container.children.length + 1}`;
 
         // Set unique radio group name
         item.querySelectorAll('.action-type').forEach(radio => {
-            radio.name = `action_type_${index}`;
+            radio.name = `action_type_${id}`;
         });
 
         // Build content area field (dropdown or free text)
         buildContentAreaField(item.querySelector('.content-area-container'), '');
 
+        // Tie each label to its control so screen readers name the fields.
+        const link = (label, control, suffix) => {
+            if (!label || !control) return;
+            control.id = `${id}-${suffix}`;
+            label.htmlFor = control.id;
+        };
+        link(item.querySelector('.item-current-container label'), item.querySelector('.item-current'), 'current');
+        link(item.querySelector('.item-description-label').closest('label'), item.querySelector('.item-description'), 'description');
+        link(item.querySelector('.file-input').previousElementSibling, item.querySelector('.file-input'), 'files');
+
         // Remove button
         item.querySelector('.remove-item').addEventListener('click', function() {
             if (container.children.length <= 1) return;
-            const doRemove = () => { item.remove(); renumberItems(); checkStepValid(); };
+            const doRemove = () => {
+                // Its files go with it, from the server's temp store too.
+                discardUploads(uploadedFiles[id]);
+                delete uploadedFiles[id];
+                item.remove();
+                renumberItems();
+                checkStepValid();
+            };
             if (item.querySelector('.item-description').value.trim()) {
                 armConfirm(this, 'Remove this change?', doRemove);
                 return;
@@ -1830,7 +2187,7 @@
 
         // File upload
         const fileInput = item.querySelector('.file-input');
-        fileInput.addEventListener('change', function() { handleFileUpload(this, index); });
+        fileInput.addEventListener('change', function() { handleFileUpload(this, id); });
 
         // Change diff: current-content box, auto-seed, and live preview
         const currentContainer = item.querySelector('.item-current-container');
@@ -1884,20 +2241,19 @@
 
     function renumberItems() {
         document.querySelectorAll('.line-item').forEach((item, i) => {
-            item.dataset.itemIndex = i;
             item.querySelector('.item-number').textContent = `Change #${i + 1}`;
-            item.querySelectorAll('.action-type').forEach(radio => {
-                radio.name = `action_type_${i}`;
-            });
         });
     }
 
-    async function handleFileUpload(input, itemIndex) {
-        if (!uploadedFiles[itemIndex]) uploadedFiles[itemIndex] = [];
-        const fileList = input.closest('.line-item').querySelector('.file-list');
+    async function handleFileUpload(input, itemId) {
+        if (!uploadedFiles[itemId]) uploadedFiles[itemId] = [];
+        const item = input.closest('.line-item');
+        const fileList = item.querySelector('.file-list');
+        const files = [...input.files];
+        input.value = '';
 
-        for (const file of input.files) {
-            if (uploadedFiles[itemIndex].length >= 5) {
+        for (const file of files) {
+            if ((uploadedFiles[itemId] || []).length >= 5) {
                 showFileError(input, 'Maximum 5 files per change item.');
                 break;
             }
@@ -1907,55 +2263,53 @@
                 continue;
             }
 
-            const formData = new FormData();
-            formData.append('file', file);
+            const pendingRow = addUploadingRow(fileList, file.name);
+            checkStepValid();
+            const { data, error } = await postUpload(file);
+            pendingRow.remove();
 
-            try {
-                const res = await fetch('{{ route("api.upload") }}', {
-                    method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': csrfToken },
-                    body: formData,
-                });
-
-                const data = await res.json();
-
-                if (data.success) {
-                    uploadedFiles[itemIndex].push(data);
-                    const fileEl = document.createElement('div');
-                    fileEl.className = 'flex items-center justify-between bg-gray-50 px-3 py-1.5 rounded text-sm';
-                    fileEl.dataset.filename = data.filename;
-                    fileEl.innerHTML = `<span class="text-gray-700 truncate mr-2">${esc(data.original_name)}</span>` +
-                        `<button type="button" class="text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0">Remove</button>`;
-
-                    fileEl.querySelector('button').addEventListener('click', async () => {
-                        await fetch(`/api/upload/${data.filename}`, {
-                            method: 'DELETE',
-                            headers: { 'X-CSRF-TOKEN': csrfToken },
-                        });
-                        uploadedFiles[itemIndex] = uploadedFiles[itemIndex].filter(f => f.filename !== data.filename);
-                        fileEl.remove();
-                    });
-
-                    fileList.appendChild(fileEl);
-                } else {
-                    showFileError(input, data.message || 'This file could not be uploaded.');
-                }
-            } catch (err) {
-                showFileError(input, 'Upload failed: ' + err.message);
+            // The item was removed while this was uploading.
+            if (!item.isConnected) {
+                if (data) discardUploads([data]);
+                return;
             }
-        }
+            if (!data) {
+                showFileError(input, error);
+                checkStepValid();
+                continue;
+            }
 
-        input.value = '';
+            uploadedFiles[itemId].push(data);
+            const fileEl = document.createElement('div');
+            fileEl.className = 'flex items-center justify-between bg-gray-50 px-3 py-1.5 rounded text-sm';
+            fileEl.dataset.filename = data.filename;
+            fileEl.innerHTML = `<span class="text-gray-700 truncate mr-2">${esc(data.original_name)}</span>` +
+                `<button type="button" class="text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(data.original_name)}">Remove</button>`;
+
+            fileEl.querySelector('button').addEventListener('click', () => {
+                discardUploads([data]);
+                uploadedFiles[itemId] = (uploadedFiles[itemId] || []).filter(f => f.filename !== data.filename);
+                fileEl.remove();
+            });
+
+            fileList.appendChild(fileEl);
+            checkStepValid();
+        }
     }
 
-    async function loadSitePages(siteId, silent = false) {
+    async function loadSitePages(siteId) {
         const overlay = document.getElementById('loadingOverlay');
-        if (!silent) overlay.classList.remove('hidden');
+        const seq = ++siteLoadSeq;
+        // No minimum wait, and no overlay at all unless loading is slow:
+        // cached pages come back in a blink.
+        const overlayTimer = setTimeout(() => overlay.classList.remove('hidden'), 400);
         siteLoadError = null;
+        siteLoading = true;
 
-        const minDelay = silent
-            ? Promise.resolve()
-            : new Promise(resolve => setTimeout(resolve, 3000));
+        const fail = (message) => {
+            siteLoadError = message;
+            showSiteError(message);
+        };
 
         try {
             // Check status first
@@ -1965,55 +2319,65 @@
             const status = await statusRes.json();
 
             if (!status.has_data || status.needs_refresh) {
-                const refreshRes = await fetch(`/api/sitemap/refresh/${siteId}`, {
-                    method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': csrfToken },
-                });
-                const refreshData = await refreshRes.json();
-
-                if (!refreshData.success) {
-                    siteLoadError = refreshData.message || 'Could not load site data. Please contact the marketing team.';
-                    await minDelay;
-                    overlay.classList.add('hidden');
-                    showSiteError(siteLoadError);
-                    checkStepValid();
-                    return;
+                const refreshed = await refreshSitemap(siteId);
+                if (!refreshed.success && !status.has_data) {
+                    if (seq === siteLoadSeq) fail(refreshed.message || 'Could not load site data. Please contact the marketing team.');
+                } else if (!refreshed.success) {
+                    // One slow or broken site shouldn't stop anyone: the pages
+                    // already held are good enough to choose from.
+                    console.warn(`Sitemap refresh failed for site ${siteId}; using cached pages.`, refreshed.message || '');
                 }
             }
 
-            // Fetch pages
-            const pagesRes = await fetch(`/api/pages/${siteId}`, {
-                headers: { 'X-CSRF-TOKEN': csrfToken },
-            });
-            siteData = await pagesRes.json();
+            if (!siteLoadError) {
+                const pagesRes = await fetch(`/api/pages/${siteId}`, {
+                    headers: { 'X-CSRF-TOKEN': csrfToken },
+                });
+                const data = await pagesRes.json();
+                // A later choice of site has taken over; drop this one.
+                if (seq !== siteLoadSeq) return;
+                siteData = data;
 
-            if (!siteData.pages || siteData.pages.length === 0) {
-                siteLoadError = 'No pages found for this site. The sitemap may not be configured correctly. Please contact the marketing team.';
-                await minDelay;
-                overlay.classList.add('hidden');
-                showSiteError(siteLoadError);
-                checkStepValid();
-                return;
+                if (!siteData.pages || siteData.pages.length === 0) {
+                    fail('No pages found for this site. The sitemap may not be configured correctly. Please contact the marketing team.');
+                } else {
+                    hideSiteError();
+                    renderCptTabs();
+                    renderPages();
+                }
             }
-
-            hideSiteError();
-            renderCptTabs();
-            renderPages();
         } catch (err) {
             console.error('Failed to load pages:', err);
-            siteLoadError = 'Something went wrong loading site data. Please try again or contact the marketing team.';
-            showSiteError(siteLoadError);
+            if (seq === siteLoadSeq) fail('Something went wrong loading site data. Please try again or contact the marketing team.');
+        } finally {
+            clearTimeout(overlayTimer);
+            if (seq === siteLoadSeq) {
+                overlay.classList.add('hidden');
+                siteLoading = false;
+            }
         }
 
-        await minDelay;
-        overlay.classList.add('hidden');
+        if (seq !== siteLoadSeq) return;
         checkStepValid();
 
         // Auto-advance to step 2 after successful site load
-        if (!silent && !siteLoadError && currentStep === 1) {
+        if (!siteLoadError && currentStep === 1) {
             currentStep = 2;
             updateUI();
             saveState();
+        }
+    }
+
+    // Never throws: a timeout or an HTML error page counts as a failed refresh.
+    async function refreshSitemap(siteId) {
+        try {
+            const res = await fetch(`/api/sitemap/refresh/${siteId}`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' },
+            });
+            return await res.json();
+        } catch (e) {
+            return { success: false, message: e.message };
         }
     }
 
@@ -2022,6 +2386,7 @@
         if (!el) {
             el = document.createElement('div');
             el.id = 'siteError';
+            el.setAttribute('role', 'alert');
             el.className = 'mt-4 p-4 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg';
             document.getElementById('siteSelect').parentNode.appendChild(el);
         }
@@ -2034,28 +2399,27 @@
         if (el) el.classList.add('hidden');
     }
 
+    function cptTabClass(active) {
+        return `cpt-tab px-3 py-1.5 rounded-full text-sm font-medium ${active ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`;
+    }
+
     function renderCptTabs() {
         const container = document.getElementById('cptTabs');
         container.innerHTML = '';
         selectedCpt = null;
 
-        const allBtn = document.createElement('button');
-        allBtn.type = 'button';
-        allBtn.className = 'cpt-tab px-3 py-1.5 rounded-full text-sm font-medium bg-primary text-white';
-        allBtn.textContent = 'All';
-        allBtn.dataset.cpt = '';
-        allBtn.addEventListener('click', () => selectCpt(null));
-        container.appendChild(allBtn);
-
-        (siteData.cpts || []).forEach(cpt => {
+        const addTab = (cpt, label) => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'cpt-tab px-3 py-1.5 rounded-full text-sm font-medium bg-gray-200 text-gray-700 hover:bg-gray-300';
-            btn.textContent = cpt.charAt(0).toUpperCase() + cpt.slice(1);
-            btn.dataset.cpt = cpt;
+            btn.className = cptTabClass(cpt === null);
+            btn.textContent = label;
+            btn.dataset.cpt = cpt || '';
+            btn.setAttribute('aria-pressed', cpt === null ? 'true' : 'false');
             btn.addEventListener('click', () => selectCpt(cpt));
             container.appendChild(btn);
-        });
+        };
+        addTab(null, 'All');
+        (siteData.cpts || []).forEach(cpt => addTab(cpt, cpt.charAt(0).toUpperCase() + cpt.slice(1)));
     }
 
     function selectCpt(cpt) {
@@ -2068,19 +2432,37 @@
         }
         document.querySelectorAll('.cpt-tab').forEach(tab => {
             const isActive = tab.dataset.cpt === (cpt || '');
-            tab.className = `cpt-tab px-3 py-1.5 rounded-full text-sm font-medium ${isActive ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`;
+            tab.className = cptTabClass(isActive);
+            tab.setAttribute('aria-pressed', isActive ? 'true' : 'false');
         });
         renderPages();
         updateBlockedState();
     }
 
+    const PAGE_SELECTED_CLASSES = ['selected', 'bg-primary/10', 'border-l-4', 'border-primary'];
+
+    // Keeps the highlighted row and the checked radio in line with selectedPage.
+    function markSelectedPage() {
+        document.querySelectorAll('#pageList .page-option').forEach(el => {
+            const on = !!selectedPage && parseInt(el.dataset.pageId) === selectedPage.id;
+            PAGE_SELECTED_CLASSES.forEach(c => el.classList.toggle(c, on));
+            const radio = el.querySelector('input[name="wizard_page"]');
+            if (radio) radio.checked = on;
+        });
+    }
+
+    // Each page is a native radio inside its row, so the list works with Tab,
+    // the arrow keys and screen readers without any extra key handling.
     function renderPages() {
         const container = document.getElementById('pageList');
+        const status = document.getElementById('pageListStatus');
         const search = document.getElementById('pageSearch').value.toLowerCase();
 
         let pages = siteData.pages || [];
         if (selectedCpt) pages = pages.filter(p => p.cpt_slug === selectedCpt);
         if (search) pages = pages.filter(p => (p.page_title || '').toLowerCase().includes(search) || (p.url || '').toLowerCase().includes(search));
+
+        if (status) status.textContent = pages.length === 0 ? 'No pages found.' : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'} listed.`;
 
         if (pages.length === 0) {
             container.innerHTML = '<div class="p-4 text-center text-sm text-gray-500">No pages found.</div>';
@@ -2088,27 +2470,25 @@
         }
 
         container.innerHTML = pages.map(p => `
-            <div class="page-option p-3 cursor-pointer hover:bg-gray-50 ${selectedPage && selectedPage.id === p.id ? 'selected bg-primary/10 border-l-4 border-primary' : ''}"
+            <label class="page-option block p-3 cursor-pointer hover:bg-gray-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-primary"
                  data-page-id="${p.id}" data-url="${esc(p.url)}" data-title="${esc(p.page_title || '')}" data-cpt="${esc(p.cpt_slug)}">
-                <div class="text-sm font-medium text-gray-900">${esc(p.page_title || '(No title)')}</div>
-                <div class="text-xs text-gray-500 truncate">${esc(p.url)}</div>
-            </div>
+                <input type="radio" name="wizard_page" value="${p.id}" class="sr-only">
+                <span class="block text-sm font-medium text-gray-900">${esc(p.page_title || '(No title)')}</span>
+                <span class="block text-xs text-gray-500 truncate">${esc(p.url)}</span>
+            </label>
         `).join('');
+        markSelectedPage();
 
         container.querySelectorAll('.page-option').forEach(el => {
-            el.addEventListener('click', function() {
-                container.querySelectorAll('.page-option').forEach(o => {
-                    o.classList.remove('selected', 'bg-primary/10', 'border-l-4', 'border-primary');
-                });
-                this.classList.add('selected', 'bg-primary/10', 'border-l-4', 'border-primary');
-
+            el.querySelector('input[name="wizard_page"]').addEventListener('change', function() {
+                if (!this.checked) return;
                 selectedPage = {
-                    id: parseInt(this.dataset.pageId),
-                    url: this.dataset.url,
-                    title: this.dataset.title,
-                    cpt_slug: this.dataset.cpt,
+                    id: parseInt(el.dataset.pageId),
+                    url: el.dataset.url,
+                    title: el.dataset.title,
+                    cpt_slug: el.dataset.cpt,
                 };
-
+                markSelectedPage();
                 refreshAllContentAreaFields();
                 updateBlockedState();
             });
@@ -2119,20 +2499,48 @@
         renderPages();
     }
 
+    // "2026-12-15" → "15 December 2026". Built by hand so it reads the same
+    // in every browser locale.
+    function formatDate(iso) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+        if (!m) return iso || '';
+        const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+            'August', 'September', 'October', 'November', 'December'];
+        return `${parseInt(m[3], 10)} ${months[parseInt(m[2], 10) - 1]} ${m[1]}`;
+    }
+
+    function questionText(group) {
+        const el = group.querySelector('.question-text');
+        return (el ? el.textContent : group.querySelector('p').textContent).trim().replace(/\s*\*$/, '');
+    }
+
+    function reviewFileList(files) {
+        if (!files || files.length === 0) return '';
+        return `<ul class="mt-1 text-xs text-gray-500 space-y-0.5">${files.map(f =>
+            `<li class="flex items-center gap-1"><svg class="w-3 h-3 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg><span class="truncate">${esc(f.original_name)}</span></li>`
+        ).join('')}</ul>`;
+    }
+
+    // Edit buttons name the panel they lead to; stepForPanel turns that into
+    // the right step for the lane.
+    function reviewCard(title, panel, body) {
+        return `<div class="border border-gray-200 rounded-lg p-4 space-y-2">
+                <div class="flex justify-between">
+                    <h3 class="text-sm font-semibold text-gray-700">${esc(title)}</h3>
+                    <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-panel="${panel}" aria-label="Edit ${esc(title)}">Edit</button>
+                </div>
+                ${body}
+            </div>`;
+    }
+
     function buildReview() {
         const container = document.getElementById('reviewContent');
         const siteName = document.getElementById('siteSearch').value || '';
         const isStructured = lane === 'change' && hasRichContentAreas();
 
-        let html = `
-            <div class="border border-gray-200 rounded-lg p-4 space-y-2">
-                <div class="flex justify-between">
-                    <h3 class="text-sm font-semibold text-gray-700">Website & Page</h3>
-                    <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-goto="1">Edit</button>
-                </div>
+        let html = reviewCard('Website & Page', 'page', `
                 <p class="text-sm text-gray-900">${esc(siteName)}</p>
-                <p class="text-sm text-gray-600">${lane === 'content' ? 'New content' : (selectedPage ? esc(selectedPage.title) + ' — ' + esc(selectedPage.url) : '')}</p>
-            </div>`;
+                <p class="text-sm text-gray-600">${lane === 'content' ? 'New content' : (selectedPage ? esc(selectedPage.title) + ' — ' + esc(selectedPage.url) : '')}</p>`);
 
         // The content lane has no line items — a blank one sits in the DOM from
         // init, and rendering it produced an empty "Changes (1)" card whose Edit
@@ -2142,12 +2550,7 @@
         } else if (isStructured) {
             // Structured form review
             const structuredItems = getStructuredItems();
-            html += `<div class="border border-gray-200 rounded-lg p-4 space-y-3">
-                <div class="flex justify-between">
-                    <h3 class="text-sm font-semibold text-gray-700">Content Changes (${structuredItems.length})</h3>
-                    <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-goto="3">Edit</button>
-                </div>`;
-
+            let body = '';
             structuredItems.forEach(item => {
                 const fileCount = (item.files || []).length;
                 const actionBadge = item.action_type === 'add'
@@ -2155,43 +2558,37 @@
                     : item.action_type === 'delete'
                         ? 'bg-red-100 text-red-800'
                         : 'bg-gray-100 text-gray-700';
-                html += `<div class="pl-3 border-l-2 border-gray-200">
+                body += `<div class="pl-3 border-l-2 border-gray-200">
                     <span class="text-xs font-medium px-2 py-0.5 rounded-full ${actionBadge}">${esc(item.action_type)}</span>
                     <span class="text-xs font-medium text-gray-500 ml-1">${esc(item.content_area)}</span>
                     ${item.current_content ? `<p class="text-xs text-gray-400 mt-1">Current: ${esc((item.current_content || '').substring(0, 100))}${(item.current_content || '').length > 100 ? '...' : ''}</p>` : ''}
                     <p class="text-sm text-gray-700 mt-1">${esc((item.description || '').substring(0, 200))}${(item.description || '').length > 200 ? '...' : ''}</p>
-                    ${fileCount > 0 ? `<div class="mt-2 space-y-1">${(item.files || []).map(f => `<div class="text-xs text-gray-500"><span class="font-medium text-gray-600">${esc(f.title || f.original_name)}</span> — ${esc((f.description || '').substring(0, 80))}${(f.description || '').length > 80 ? '...' : ''}</div>`).join('')}</div>` : ''}
+                    ${fileCount > 0 ? `<div class="mt-2 space-y-1">${(item.files || []).map(f => `<div class="text-xs text-gray-500"><span class="font-medium text-gray-600">${esc(f.title || f.original_name)}</span> <span class="text-gray-400">(${esc(f.original_name)})</span> — ${esc((f.description || '').substring(0, 80))}${(f.description || '').length > 80 ? '...' : ''}</div>`).join('')}</div>` : ''}
                 </div>`;
             });
-            html += `</div>`;
+            html += reviewCard(`Content Changes (${structuredItems.length})`, 'changes', `<div class="space-y-3">${body}</div>`);
         } else {
             // Generic line items review
             const items = document.querySelectorAll('.line-item');
-            html += `<div class="border border-gray-200 rounded-lg p-4 space-y-3">
-                <div class="flex justify-between">
-                    <h3 class="text-sm font-semibold text-gray-700">Changes (${items.length})</h3>
-                    <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-goto="3">Edit</button>
-                </div>`;
-
-            items.forEach((item, i) => {
+            let body = '';
+            items.forEach(item => {
                 const action = item.querySelector('.action-type:checked')?.value || '';
                 const area = item.querySelector('.content-area').value;
                 const desc = item.querySelector('.item-description').value;
                 const current = item.querySelector('.item-current')?.value || '';
-                const fileCount = (uploadedFiles[item.dataset.itemIndex] || []).length;
 
-                const body = (action === 'change' && current)
+                const text = (action === 'change' && current)
                     ? `<p class="text-sm text-gray-800 mt-1 whitespace-pre-wrap leading-relaxed">${wordDiffHtml(current, desc)}</p>`
                     : `<p class="text-sm text-gray-700 mt-1">${esc(desc.substring(0, 200))}${desc.length > 200 ? '...' : ''}</p>`;
 
-                html += `<div class="pl-3 border-l-2 border-gray-200">
+                body += `<div class="pl-3 border-l-2 border-gray-200">
                     <span class="text-xs font-medium px-2 py-0.5 rounded-full ${action === 'add' ? 'bg-green-100 text-green-800' : action === 'delete' ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-700'}">${esc(action)}</span>
                     ${area ? `<span class="text-xs text-gray-500 ml-1">${esc(area)}</span>` : ''}
-                    ${body}
-                    ${fileCount > 0 ? `<p class="text-xs text-gray-400 mt-1">${fileCount} file(s) attached</p>` : ''}
+                    ${text}
+                    ${reviewFileList(uploadedFiles[item.dataset.itemId])}
                 </div>`;
             });
-            html += `</div>`;
+            html += reviewCard(`Changes (${items.length})`, 'changes', `<div class="space-y-3">${body}</div>`);
         }
 
         if (lane === 'content') {
@@ -2205,91 +2602,76 @@
             const extraSites = [...document.querySelectorAll('.additional-site:checked')]
                 .map(cb => cb.parentElement.querySelector('span').textContent.trim());
 
-            html += `<div class="border border-gray-200 rounded-lg p-4 space-y-2">
-                <div class="flex justify-between">
-                    <h3 class="text-sm font-semibold text-gray-700">The brief</h3>
-                    <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-goto="3">Edit</button>
-                </div>
+            html += reviewCard('The brief', 'brief', `
                 <p class="text-sm text-gray-900">${esc(brief.achieve)}</p>
                 <p class="text-sm text-gray-600"><strong>For:</strong> ${esc(audienceLabels.join(', '))}</p>
                 <p class="text-sm text-gray-600"><strong>They should know or do:</strong> ${esc(brief.know_or_do)}</p>
                 ${brief.measure ? `<p class="text-sm text-gray-600"><strong>Success looks like:</strong> ${esc(brief.measure)}</p>` : ''}
                 ${brief.already_exists === 'yes' ? `<p class="text-sm text-gray-600"><strong>Something similar exists:</strong> ${esc(brief.already_exists_detail || '')}</p>` : ''}
-            </div>
-            <div class="border border-gray-200 rounded-lg p-4 space-y-2">
-                <div class="flex justify-between">
-                    <h3 class="text-sm font-semibold text-gray-700">What it is, and where it lives</h3>
-                    <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-goto="4">Edit</button>
-                </div>
+                ${briefFiles.length ? `<div class="text-sm text-gray-600"><strong>Files:</strong>${reviewFileList(briefFiles)}</div>` : ''}`);
+            html += reviewCard('What it is, and where it lives', 'where', `
                 <p class="text-sm text-gray-900">${esc(typeLabel)}</p>
                 <p class="text-sm text-gray-600"><strong>Main home:</strong> ${esc(selectedSiteName())}</p>
-                ${extraSites.length ? `<p class="text-sm text-gray-600"><strong>Also on:</strong> ${esc(extraSites.join(', '))}</p>` : ''}
-            </div>`;
+                ${extraSites.length ? `<p class="text-sm text-gray-600"><strong>Also on:</strong> ${esc(extraSites.join(', '))}</p>` : ''}`);
         }
 
         // Deadline
         const dlChoice = document.querySelector('input[name="has_deadline"]:checked');
         if (dlChoice) {
-            const hasDeadline = dlChoice.value === 'yes';
-            html += `<div class="border border-gray-200 rounded-lg p-4 space-y-2">
-                <div class="flex justify-between">
-                    <h3 class="text-sm font-semibold text-gray-700">Deadline</h3>
-                    <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-goto="4">Edit</button>
-                </div>`;
-            if (hasDeadline) {
-                html += `<p class="text-sm text-gray-900 font-medium">${esc(document.getElementById('deadlineDate').value)}</p>`;
-                html += `<p class="text-sm text-gray-600">${esc(document.getElementById('deadlineReason').value)}</p>`;
-            } else {
-                html += `<p class="text-sm text-gray-500">No specific deadline</p>`;
-            }
-            html += `</div>`;
+            const body = dlChoice.value === 'yes'
+                ? `<p class="text-sm text-gray-900 font-medium">${esc(formatDate(document.getElementById('deadlineDate').value))}</p>
+                   <p class="text-sm text-gray-600">${esc(document.getElementById('deadlineReason').value)}</p>`
+                : `<p class="text-sm text-gray-500">No specific deadline</p>`;
+            html += reviewCard('Deadline', 'questions', body);
         }
 
         // Check answers
         const questions = document.querySelectorAll('.question-group');
         if (questions.length > 0) {
-            html += `<div class="border border-gray-200 rounded-lg p-4 space-y-2">
-                <div class="flex justify-between">
-                    <h3 class="text-sm font-semibold text-gray-700">Check Answers</h3>
-                    <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-goto="4">Edit</button>
-                </div>`;
+            let body = '';
             questions.forEach(group => {
-                const qText = group.querySelector('p').textContent.trim();
                 const checked = group.querySelector('input[type="radio"]:checked');
-                html += `<p class="text-sm"><span class="text-gray-500">${esc(qText)}</span> <strong class="text-gray-900 ml-1">${checked ? esc(checked.value) : '—'}</strong></p>`;
+                body += `<p class="text-sm"><span class="text-gray-500">${esc(questionText(group))}</span> <strong class="text-gray-900 ml-1">${checked ? esc(checked.value) : '—'}</strong></p>`;
             });
-            html += `</div>`;
+            html += reviewCard('Check Answers', 'questions', body);
         }
 
         // Contact details
-        html += `<div class="border border-gray-200 rounded-lg p-4 space-y-2">
-            <div class="flex justify-between">
-                <h3 class="text-sm font-semibold text-gray-700">Your Details</h3>
-                <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-goto="5">Edit</button>
-            </div>
+        const priority = document.querySelector('input[name="priority"]:checked')?.value || 'normal';
+        html += reviewCard('Your Details', 'details', `
             <p class="text-sm text-gray-900">${esc(document.getElementById('requesterName').value)}</p>
             <p class="text-sm text-gray-600">${esc(document.getElementById('requesterEmail').value)}</p>
             ${document.getElementById('requesterPhone').value ? `<p class="text-sm text-gray-600">${esc(document.getElementById('requesterPhone').value)}</p>` : ''}
             ${document.getElementById('requesterRole').value ? `<p class="text-sm text-gray-600">${esc(document.getElementById('requesterRole').value)}</p>` : ''}
-            <p class="text-sm text-gray-600">Priority: <strong>${esc((document.querySelector('input[name="priority"]:checked')?.value || 'normal').charAt(0).toUpperCase() + (document.querySelector('input[name="priority"]:checked')?.value || 'normal').slice(1))}</strong></p>
-        </div>`;
+            <p class="text-sm text-gray-600">Priority: <strong>${esc(priority.charAt(0).toUpperCase() + priority.slice(1))}</strong></p>`);
 
         container.innerHTML = html;
 
-        // Edit buttons
+        // Edit buttons: jump to the step, and offer "Back to review" from there.
         container.querySelectorAll('.edit-step').forEach(btn => {
             btn.addEventListener('click', () => {
-                currentStep = parseInt(btn.dataset.goto);
+                currentStep = stepForPanel(btn.dataset.panel);
+                returnToReview = true;
                 updateUI();
             });
         });
     }
 
     async function submitForm() {
+        const submitError = document.getElementById('submitError');
+        submitError.classList.add('hidden');
+        submitError.classList.remove('bg-amber-50', 'border-amber-200', 'text-amber-700');
+
+        // A file still uploading would otherwise be left out without a word.
+        if (hasPendingUploads(document.getElementById('wizardForm'))) {
+            submitError.textContent = 'Some files are still uploading. Wait for them to finish, then submit.';
+            submitError.classList.remove('hidden');
+            announce(submitError.textContent);
+            return;
+        }
+
         submitBtn.disabled = true;
         submitBtn.textContent = 'Submitting...';
-        document.getElementById('submitError').classList.add('hidden');
-        document.getElementById('submitError').classList.remove('bg-amber-50', 'border-amber-200', 'text-amber-700');
 
         const isNew = lane === 'content';
         const isStructured = lane === 'change' && hasRichContentAreas();
@@ -2303,14 +2685,14 @@
             items = getStructuredItems();
         } else {
             document.querySelectorAll('.line-item').forEach(item => {
-                const idx = item.dataset.itemIndex;
+                const id = item.dataset.itemId;
                 const itemAction = item.querySelector('.action-type:checked').value;
                 items.push({
                     action_type: itemAction,
                     content_area: item.querySelector('.content-area').value || null,
                     description: item.querySelector('.item-description').value,
                     current_content: itemAction === 'change' ? (item.querySelector('.item-current').value || null) : null,
-                    files: (uploadedFiles[idx] || []).map(f => ({
+                    files: (uploadedFiles[id] || []).map(f => ({
                         filename: f.filename,
                         original_name: f.original_name,
                         mime_type: f.mime_type,
@@ -2323,7 +2705,7 @@
         const checkAnswers = [];
         document.querySelectorAll('.question-group').forEach(group => {
             const qId = group.dataset.questionId;
-            const qText = group.querySelector('p').textContent.trim().replace(/\s*\*$/, '');
+            const qText = questionText(group);
             const checked = group.querySelector('input[type="radio"]:checked');
             if (checked) {
                 checkAnswers.push({ question_id: parseInt(qId), question_text: qText, answer: checked.value, pass: checked.dataset.pass === '1' });

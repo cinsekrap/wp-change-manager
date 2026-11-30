@@ -4,10 +4,10 @@
     <p class="text-sm text-gray-500 mb-6">Two things left: the job this content does, and where it needs to appear.</p>
 
     <div class="pb-6 mb-6 border-b border-gray-100">
-        <span class="field-label">What kind of content is this? <span class="text-red-500">*</span></span>
+        <span id="contentTypeLabel" class="field-label">What kind of content is this? <span class="text-red-500">*</span></span>
         <p class="text-xs text-gray-500 mb-3">Not what it looks like — what job it does for the person reading it.</p>
 
-        <div class="space-y-2">
+        <div id="contentTypeOptions" class="space-y-2" role="radiogroup" aria-labelledby="contentTypeLabel">
             @foreach ($contentTypes as $key => $type)
                 <label class="content-type-option flex items-start gap-3 p-4 border border-gray-300 rounded-lg cursor-pointer">
                     <input type="radio" name="content_type" value="{{ $key }}" class="mt-1 h-4 w-4 text-primary border-gray-300">

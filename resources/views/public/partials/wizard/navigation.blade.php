@@ -4,14 +4,24 @@
         &larr; Back
     </button>
     <div class="sm:ml-auto" id="navButtonGroup">
-        <button type="button" id="nextBtn" class="btn btn-primary w-full sm:w-auto" disabled>
-            Next &rarr;
-        </button>
-        <button type="button" id="submitBtn" class="btn btn-primary hidden w-full sm:w-auto">
-            Submit Request
-        </button>
+        <div class="flex flex-col-reverse sm:flex-row gap-3">
+            {{-- Shown after "Edit" on the review step, so one fix doesn't mean clicking Next through everything again. --}}
+            <button type="button" id="reviewBtn" class="btn btn-secondary hidden w-full sm:w-auto">
+                Back to review
+            </button>
+            {{-- Next stays enabled: clicking it says what's missing rather than greying out silently. --}}
+            <button type="button" id="nextBtn" class="btn btn-primary w-full sm:w-auto">
+                Next &rarr;
+            </button>
+            <button type="button" id="submitBtn" class="btn btn-primary hidden w-full sm:w-auto">
+                Submit Request
+            </button>
+        </div>
     </div>
 </div>
+
+{{-- Announces what's stopping the wizard moving on; the inline messages say it visibly. --}}
+<p id="wizardAnnounce" class="sr-only" role="status" aria-live="polite"></p>
 
 {{-- Governance acknowledgement (shown when advancing past step 2 / page selection) --}}
 <div id="governanceGate" class="hidden mt-4 p-4 bg-white border border-gray-200 border-l-4 border-l-primary rounded-lg">
