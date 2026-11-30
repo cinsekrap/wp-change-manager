@@ -25,7 +25,7 @@ class ChangeRequestNote extends Model
     private const SYSTEM_PREFIXES = [
         'Item #', 'Priority changed from ', 'Assigned to ', 'Unassigned', 'Bulk assigned to ', 'Bulk unassigned',
         'Approval override cleared', 'Added approver: ', 'Removed approver: ', 'Added default approvers',
-        'Sent for approval', 'Approval gate overridden', 'Training email ', 'Training confirmed by ',
+        'Sent for approval', 'Approval email resent to ', 'Approval gate overridden', 'Training email ', 'Training confirmed by ',
         'Clinical approval not given', 'Clarification response received', 'Automated chase',
     ];
 

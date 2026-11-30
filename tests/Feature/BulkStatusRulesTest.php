@@ -80,7 +80,14 @@ class BulkStatusRulesTest extends TestCase
 
     public function test_bulk_publishing_content_sends_the_live_email(): void
     {
-        $content = $this->request('content', 'approved');
+        $content = $this->request('content', 'approved', ['draft_content' => 'Signed-off copy.']);
+        // Content only goes live with clinical sign-off on this exact copy.
+        ChangeRequestApprover::create([
+            'change_request_id' => $content->id, 'name' => 'Dr Ann', 'email' => 'ann@example.com',
+            'status' => 'approved', 'responded_at' => now(),
+            'approved_content_hash' => $content->draftContentHash(),
+            'approved_content_snapshot' => $content->draft_content,
+        ]);
 
         $this->bulk([$content->id], 'done')->assertOk()->assertJson(['updated' => 1]);
 

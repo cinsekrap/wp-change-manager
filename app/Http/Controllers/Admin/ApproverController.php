@@ -4,10 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Mail\ApprovalOverridden;
-use App\Mail\ApprovalRequested;
 use App\Models\ChangeRequest;
 use App\Models\ChangeRequestApprover;
-use App\Models\ChangeRequestStatusLog;
 use App\Models\EmailLog;
 use App\Services\ApprovalWorkflowService;
 use App\Services\AuditService;
@@ -39,7 +37,7 @@ class ApproverController extends Controller
             $clinical = \App\Models\ClinicalApprover::findOrFail($validated['clinical_approver_id']);
 
             if ($changeRequest->approvers()->where('email', $clinical->email)->exists()) {
-                return back()->with('info', "{$clinical->name} has already been asked to approve this.");
+                return back()->with('error', "{$clinical->name} has already been asked to approve this.");
             }
 
             $approver = $changeRequest->approvers()->create([
@@ -62,10 +60,10 @@ class ApproverController extends Controller
             ]);
         }
 
-        // Send approval request email if approver has an email
-        if ($approver->email && $approver->token) {
-            EmailLog::dispatch($approver->email, new ApprovalRequested($changeRequest, $approver), $changeRequest);
-        }
+        // Adding someone with an email asks them there and then, and the request
+        // moves into its approval state. "Send for approval" is only for people
+        // not yet asked about this version.
+        $emailed = ApprovalWorkflowService::emailApprover($changeRequest, $approver);
 
         if ($changeRequest->approval_overridden) {
             $changeRequest->update([
@@ -79,47 +77,55 @@ class ApproverController extends Controller
             ]);
         }
 
+        $who = $approver->name.($approver->email ? " <{$approver->email}>" : '');
+
         $changeRequest->notes()->create([
             'user_id' => auth()->id(),
-            'note' => 'Added approver: ' . $request->name . ($request->group ? " (group: {$request->group})" : ''),
+            'note' => 'Added approver: '.$who
+                .($approver->group ? " (group: {$approver->group})" : '')
+                .($emailed ? ' — approval email sent.' : ''),
         ]);
 
         AuditService::log(
             action: 'approver_added',
             model: $changeRequest,
-            description: "Approver added to {$changeRequest->reference}: {$request->name}",
-            newValues: ['approver_name' => $request->name, 'approver_email' => $request->email],
+            description: "Approver added to {$changeRequest->reference}: {$approver->name}",
+            newValues: ['approver_name' => $approver->name, 'approver_email' => $approver->email, 'emailed' => $emailed],
         );
 
-        // Pull back to "requires_referral" if currently past it
-        if (in_array($changeRequest->status, ChangeRequest::POST_REFERRED_STATUSES)) {
-            $oldStatus = $changeRequest->status;
-            // Content goes back to its own approval state, not the change lane's.
-            $backTo = $changeRequest->isContentRequest() ? 'awaiting_approval' : 'requires_referral';
-            $changeRequest->update(['status' => $backTo]);
+        $newStatus = ApprovalWorkflowService::moveToApproval($changeRequest, $emailed, auth()->id());
 
-            ChangeRequestStatusLog::create([
-                'change_request_id' => $changeRequest->id,
-                'user_id' => auth()->id(),
-                'old_status' => $oldStatus,
-                'new_status' => $backTo,
-            ]);
+        $message = match (true) {
+            $emailed => "{$approver->name} has been emailed for approval.",
+            !$approver->email => "{$approver->name} added. They have no email, so follow up with them yourself and record their answer here.",
+            $changeRequest->isContentRequest() && blank($changeRequest->draft_content) => "{$approver->name} added. They'll be emailed when you send the copy for approval.",
+            default => "{$approver->name} added, but the approval email could not be sent. Try \"Send for approval\" again.",
+        };
 
-            return back()->with('success', 'Approver added. Status moved back to '.ChangeRequest::statusLabel($backTo).' pending approval.');
+        if ($newStatus) {
+            $message .= ' Status moved to '.ChangeRequest::statusLabel($newStatus, $changeRequest->request_type).'.';
         }
 
-        return back()->with('success', 'Approver added.');
+        return back()->with('success', $message);
     }
 
     public function updateApprover(Request $request, ChangeRequest $changeRequest, ChangeRequestApprover $approver)
     {
         abort_unless($approver->change_request_id === $changeRequest->id, 404);
 
+        // A response can't come before they were asked or after now. A free
+        // date let a backdated entry make the dashboard's response time
+        // negative. Minute precision, as the form posts it.
+        $addedAt = $approver->created_at->copy()->startOfMinute();
+
         $request->validate([
             'status' => 'required|in:approved,rejected',
             'notes' => 'nullable|string|max:1000',
-            'responded_at' => 'required|date',
+            'responded_at' => ['required', 'date', 'before_or_equal:now', 'after_or_equal:'.$addedAt->toDateTimeString()],
             'share_details' => 'nullable|boolean',
+        ], [
+            'responded_at.before_or_equal' => 'The response date can\'t be in the future.',
+            'responded_at.after_or_equal' => 'The response date can\'t be before '.$approver->name.' was added ('.$addedAt->format('j M Y H:i').').',
         ]);
 
         $oldApproverStatus = $approver->status;
@@ -152,16 +158,23 @@ class ApproverController extends Controller
             ApprovalWorkflowService::handleGroupSatisfied($changeRequest, $approver);
         }
 
-        // Auto-advance to "approved" if all approvers have approved
+        // Auto-advance once everyone has approved. advanceToApproved decides
+        // which statuses can move, including content waiting on a clinician.
         $changeRequest->refresh();
-        if ($changeRequest->approvalsAllApproved() && in_array($changeRequest->status, ['requires_referral', 'referred'])) {
+        if ($changeRequest->approvalsAllApproved()) {
+            $before = $changeRequest->status;
             ApprovalWorkflowService::advanceToApproved($changeRequest, auth()->id());
 
-            return back()->with('success', 'Approval recorded. All approvers approved — status moved to Approved.');
+            if ($changeRequest->status !== $before) {
+                return back()->with('success', 'Approval recorded. All approvers approved — status moved to '
+                    .ChangeRequest::statusLabel($changeRequest->status, $changeRequest->request_type).'.');
+            }
         }
 
-        // Auto-decline if an approver rejected and request is at referred
-        if ($request->status === 'rejected' && in_array($changeRequest->status, ['referred', 'awaiting_approval'])) {
+        // A recorded "no" declines a change request that was out for approval
+        // (by email or by hand) and returns content to the designer. The form
+        // says which before it is pressed.
+        if ($request->status === 'rejected' && in_array($changeRequest->status, ['requires_referral', 'referred', 'awaiting_approval'])) {
             ApprovalWorkflowService::handleRejection(
                 $changeRequest,
                 $approver,
@@ -217,10 +230,13 @@ class ApproverController extends Controller
             if ($changeRequest->approvers->isEmpty()) {
                 return back()->with('error', 'Choose a clinical approver before sending this for approval.');
             }
+
+            if (blank($changeRequest->draft_content)) {
+                return back()->with('error', 'Write the copy before sending it for approval.');
+            }
         }
 
-        $site = $changeRequest->site;
-        $defaultApprovers = $site->default_approvers ?? [];
+        $defaultApprovers = $changeRequest->site?->default_approvers ?? [];
 
         // Auto-add site's default approvers if none exist yet
         if (!$changeRequest->isContentRequest() && $changeRequest->approvers->isEmpty() && !empty($defaultApprovers)) {
@@ -241,35 +257,20 @@ class ApproverController extends Controller
 
         $changeRequest->refresh();
 
-        // Send emails to all pending approvers that have email + token
-        $sent = 0;
-        foreach ($changeRequest->approvers->where('status', 'pending') as $approver) {
-            if ($approver->email && $approver->token) {
-                EmailLog::dispatch($approver->email, new ApprovalRequested($changeRequest, $approver), $changeRequest);
-                $sent++;
-            }
+        // Only people not yet asked about this version. Anyone already emailed
+        // is chased with "Resend email" on their own row, never in bulk.
+        $toEmail = $changeRequest->approvers->filter(fn ($a) => $a->awaitingEmail());
+        $manual = $changeRequest->approvers->filter(fn ($a) => $a->isPending() && blank($a->email));
+
+        if ($toEmail->isEmpty() && $manual->isEmpty()) {
+            return back()->with('error', 'Everyone has already been emailed about this version. Use "Resend email" to remind someone.');
         }
 
-        // Update status. Content requests have their own approval state — pushing
-        // one into the change lane's "referred" would misdescribe where it is.
+        $emailed = $toEmail->filter(fn ($a) => ApprovalWorkflowService::emailApprover($changeRequest, $a));
+        $sent = $emailed->count();
+
         $oldStatus = $changeRequest->status;
-
-        if ($changeRequest->isContentRequest()) {
-            $newStatus = $sent > 0 ? 'awaiting_approval' : $oldStatus;
-        } else {
-            $newStatus = $sent > 0 ? 'referred' : 'requires_referral';
-        }
-
-        $changeRequest->update(['status' => $newStatus]);
-
-        if ($newStatus !== $oldStatus) {
-            ChangeRequestStatusLog::create([
-                'change_request_id' => $changeRequest->id,
-                'user_id' => auth()->id(),
-                'old_status' => $oldStatus,
-                'new_status' => $newStatus,
-            ]);
-        }
+        $newStatus = ApprovalWorkflowService::moveToApproval($changeRequest, $sent > 0, auth()->id()) ?? $oldStatus;
 
         AuditService::log(
             action: 'sent_for_approval',
@@ -282,13 +283,52 @@ class ApproverController extends Controller
         $changeRequest->notes()->create([
             'user_id' => auth()->id(),
             'note' => $sent > 0
-                ? "Sent for approval. {$sent} " . str('email')->plural($sent) . " sent."
+                ? 'Sent for approval to '.$emailed->pluck('name')->implode(', ').'.'
                 : 'Sent for approval (manual follow-up required — no approver emails configured).',
         ]);
 
+        $moved = $newStatus !== $oldStatus
+            ? ' Status moved to '.ChangeRequest::statusLabel($newStatus, $changeRequest->request_type).'.'
+            : '';
+
         return back()->with('success', $sent > 0
-            ? "Approval emails sent to {$sent} " . str('approver')->plural($sent) . ". Status moved to Referred."
-            : 'Approvers added. Manual follow-up required — no approver emails configured.');
+            ? "Approval emails sent to {$sent} " . str('approver')->plural($sent) . '.' . $moved
+            : 'No approver has an email, so follow up with them yourself and record their answers here.' . $moved);
+    }
+
+    /**
+     * Email a pending approver again. The one way to chase someone already
+     * asked, so a reminder is always a deliberate, logged act.
+     */
+    public function resendApproval(ChangeRequest $changeRequest, ChangeRequestApprover $approver)
+    {
+        abort_unless($approver->change_request_id === $changeRequest->id, 404);
+
+        if (in_array($changeRequest->status, ChangeRequest::TERMINAL_STATUSES)) {
+            return back()->with('error', 'This request is '.ChangeRequest::statusLabel($changeRequest->status, $changeRequest->request_type).', so nobody needs reminding.');
+        }
+
+        if (!$approver->canBeEmailed()) {
+            return back()->with('error', "{$approver->name} isn't waiting on an approval email, so there is nothing to resend.");
+        }
+
+        if (!ApprovalWorkflowService::emailApprover($changeRequest, $approver)) {
+            return back()->with('error', "The email to {$approver->name} could not be sent.");
+        }
+
+        $changeRequest->notes()->create([
+            'user_id' => auth()->id(),
+            'note' => "Approval email resent to {$approver->name} <{$approver->email}>.",
+        ]);
+
+        AuditService::log(
+            action: 'approval_resent',
+            model: $changeRequest,
+            description: "Approval email resent on {$changeRequest->reference} to {$approver->name}",
+            newValues: ['approver_name' => $approver->name, 'approver_email' => $approver->email],
+        );
+
+        return back()->with('success', "Approval email sent to {$approver->name} again.");
     }
 
     public function overrideApprovals(ChangeRequest $changeRequest)
@@ -299,7 +339,12 @@ class ApproverController extends Controller
             return back()->with('info', 'Approval gate has already been overridden.');
         }
 
-        if (!$changeRequest->hasPendingApprovers()) {
+        // Content with no clinician's sign-off on this copy is gated even with
+        // nobody pending, so the override is how a deliberate exception is
+        // recorded rather than worked around.
+        $contentNeedsSignOff = $changeRequest->isContentRequest() && !$changeRequest->canMovePastReferred();
+
+        if (!$changeRequest->hasPendingApprovers() && !$contentNeedsSignOff) {
             return back()->with('info', 'There are no pending approvers to override.');
         }
 
@@ -332,8 +377,8 @@ class ApproverController extends Controller
             }
         }
 
-        // Auto-advance to approved if currently at requires_referral or referred
-        if (in_array($changeRequest->status, ['requires_referral', 'referred'])) {
+        // Auto-advance to approved if it was waiting on approval
+        if (in_array($changeRequest->status, ['requires_referral', 'referred', 'awaiting_approval'])) {
             $oldStatus = $changeRequest->status;
             ApprovalWorkflowService::advanceToApproved($changeRequest, auth()->id());
 

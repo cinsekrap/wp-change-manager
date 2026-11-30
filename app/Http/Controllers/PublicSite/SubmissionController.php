@@ -267,6 +267,7 @@ class SubmissionController extends Controller
         foreach ($createdApprovers as $approver) {
             if ($approver->email && $approver->token) {
                 EmailLog::dispatch($approver->email, new ApprovalRequested($changeRequest, $approver), $changeRequest);
+                $approver->update(['requested_at' => now()]);
             }
         }
 

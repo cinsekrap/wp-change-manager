@@ -258,9 +258,11 @@ class ChangeRequestController extends Controller
         $newStatus = $request->status;
 
         if ($oldStatus !== $newStatus) {
-            // Block moving past "referred" if approvals are outstanding
+            // Block moving past "referred" if approvals are outstanding, or for
+            // content, until a clinician has signed off this copy
             if (in_array($newStatus, ChangeRequest::POST_REFERRED_STATUSES) && !$changeRequest->canMovePastReferred()) {
-                return back()->with('error', 'Cannot move to "' . ucfirst($newStatus) . '" — there are outstanding approvals.');
+                return back()->with('error', 'Cannot move to "'.ChangeRequest::statusLabel($newStatus, $changeRequest->request_type).'" — '
+                    .$changeRequest->approvalBlockReason().'.');
             }
 
             $updateData = ['status' => $newStatus];

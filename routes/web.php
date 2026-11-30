@@ -146,6 +146,7 @@ Route::prefix('admin')->middleware(['auth', 'admin', 'mfa'])->group(function () 
     Route::post('/requests/{changeRequest}/approvers', [ApproverController::class, 'addApprover'])->name('admin.requests.approvers.add');
     Route::patch('/requests/{changeRequest}/approvers/{approver}', [ApproverController::class, 'updateApprover'])->name('admin.requests.approvers.update');
     Route::delete('/requests/{changeRequest}/approvers/{approver}', [ApproverController::class, 'removeApprover'])->name('admin.requests.approvers.remove');
+    Route::post('/requests/{changeRequest}/approvers/{approver}/resend', [ApproverController::class, 'resendApproval'])->name('admin.requests.approvers.resend');
     Route::patch('/requests/{changeRequest}/items/{item}/status', [ChangeRequestController::class, 'updateItemStatus'])->name('admin.requests.items.status');
     Route::post('/requests/{changeRequest}/send-for-approval', [ApproverController::class, 'sendForApproval'])->name('admin.requests.send-approval');
     Route::post('/requests/{changeRequest}/training/send', [ChangeRequestController::class, 'sendTrainingEmail'])->name('admin.requests.training.send');

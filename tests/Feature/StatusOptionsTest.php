@@ -59,7 +59,7 @@ class StatusOptionsTest extends TestCase
         }
         // Approved and done are shared; scheduled is a deliberate inclusion —
         // content can be held for a publication date.
-        foreach (['approved', 'scheduled', 'on_hold', 'awaiting_user', 'done', 'declined', 'cancelled'] as $status) {
+        foreach (['approved', 'scheduled', 'on_hold', 'done', 'declined', 'cancelled'] as $status) {
             $this->assertContains($status, $options);
         }
         foreach (ChangeRequest::ACCESS_ONLY_STATUSES as $status) {
@@ -130,7 +130,8 @@ class StatusOptionsTest extends TestCase
             ->unique();
 
         // A status no lane offers can never be reached through the UI, which
-        // makes it dead weight in STATUSES.
-        $this->assertSame([], array_values(array_diff(ChangeRequest::STATUSES, $offered->all())));
+        // makes it dead weight in STATUSES. Waiting on the requester is reached
+        // by sending them a question instead.
+        $this->assertSame([], array_values(array_diff(ChangeRequest::STATUSES, $offered->all(), ['awaiting_user'])));
     }
 }

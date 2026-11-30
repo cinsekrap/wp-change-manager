@@ -183,6 +183,7 @@ class ClosedRequestApprovalTest extends TestCase
             'email' => 'h.johal@example.nhs.uk',
             'status' => 'approved',
             'responded_at' => now(),
+            'approved_content_hash' => $request->draftContentHash(),
         ]);
 
         $this->loginAsAdmin();
