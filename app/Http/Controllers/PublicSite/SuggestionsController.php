@@ -7,6 +7,7 @@ use App\Models\ChangeRequest;
 use App\Models\ChangeRequestWatcher;
 use App\Models\EmailLog;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
 class SuggestionsController extends Controller
 {
@@ -42,10 +43,12 @@ class SuggestionsController extends Controller
     {
         $search = trim((string) $request->query('q', ''));
 
-        // The list is about work in flight. Published content stays out of it, but
-        // remains searchable below — it is the likeliest thing to be duplicated.
+        // The list is about work in flight, so published content stays out of it
+        // until someone searches. Then it belongs in: it is the likeliest thing
+        // to be duplicated, and the brief's "already exists?" check links here
+        // with the title of what it found.
         $entries = $this->publicQuery()
-            ->where('status', '!=', 'done')
+            ->when($search === '', fn ($q) => $q->where('status', '!=', 'done'))
             ->when($search !== '', fn ($q) => $q->where('public_title', 'like', '%'.$search.'%'))
             ->orderByDesc('created_at')
             ->paginate(20)
@@ -80,7 +83,7 @@ class SuggestionsController extends Controller
             ->map(fn ($cr) => [
                 'reference' => $cr->reference,
                 'title' => $cr->public_title,
-                'status' => ChangeRequest::statusLabel($cr->status),
+                'status' => ChangeRequest::statusLabel($cr->status, 'content'),
                 'sites' => $cr->allSites()->pluck('name')->all(),
             ]);
 
@@ -89,9 +92,17 @@ class SuggestionsController extends Controller
 
     public function watch(Request $request, string $reference)
     {
-        $validated = $request->validate(['email' => 'required|email|max:255']);
-
         $changeRequest = $this->publicQuery()->where('reference', $reference)->firstOrFail();
+
+        // Every card has its own form, so a bad address is reported against the
+        // card it was typed into rather than under all of them.
+        $validator = Validator::make($request->only('email'), ['email' => 'required|email|max:255']);
+        if ($validator->fails()) {
+            return back()
+                ->withErrors($validator, 'watch')
+                ->withInput($request->only('email') + ['watch_reference' => $reference]);
+        }
+        $validated = $validator->validated();
 
         $watcher = ChangeRequestWatcher::firstOrNew([
             'change_request_id' => $changeRequest->id,
@@ -104,7 +115,7 @@ class SuggestionsController extends Controller
         $answer = 'Almost there — check your email and confirm you want these updates.';
 
         if ($watcher->confirmed_at) {
-            return back()->with('success', $answer);
+            return back()->with('success', $answer)->with('watched', $reference);
         }
 
         // An unconfirmed watcher keeps the token it was already sent. Reissuing
@@ -119,7 +130,7 @@ class SuggestionsController extends Controller
 
         EmailLog::dispatch($watcher->email, new \App\Mail\WatchConfirmation($changeRequest, $watcher), $changeRequest);
 
-        return back()->with('success', $answer);
+        return back()->with('success', $answer)->with('watched', $reference);
     }
 
     /**

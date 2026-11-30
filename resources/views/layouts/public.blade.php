@@ -9,17 +9,27 @@
 </head>
 <body class="bg-gray-50 min-h-screen flex flex-col">
     <header class="bg-white border-b border-gray-200">
-        <div class="max-w-3xl mx-auto px-4 py-5 flex flex-wrap items-center justify-between gap-4">
-            <a href="{{ route('wizard') }}" class="block">
-                <span class="block text-xl font-semibold tracking-tight text-gray-900">{{ config('app.name') }}</span>
-                <span class="block mt-0.5 text-sm text-gray-500">Website Change Request Tool</span>
-            </a>
-            <div class="flex flex-wrap items-center gap-2">
-                <a href="{{ route('wizard') }}" class="btn btn-primary">Submit a request</a>
-                <a href="{{ route('tracking') }}" class="btn btn-secondary">Track a request</a>
-                <a href="{{ route(auth()->check() ? 'admin.dashboard' : 'login') }}" class="btn btn-quiet px-2">{{ auth()->check() ? 'Admin' : 'Sign in' }}</a>
+        @hasSection('minimal-header')
+            {{-- Pages reached from a personal link in an email (approving,
+                 training, replying). The person is here to do one thing, so
+                 there is nothing to wander off to. --}}
+            <div class="max-w-3xl mx-auto px-4 py-3 sm:py-4">
+                <span class="block text-base sm:text-lg font-semibold tracking-tight text-gray-900">{{ config('app.name') }}</span>
             </div>
-        </div>
+        @else
+            {{-- One row on a phone: the strapline drops and the actions shorten. --}}
+            <div class="max-w-3xl mx-auto px-4 py-3 sm:py-5 flex items-center justify-between gap-3 sm:gap-4">
+                <a href="{{ route('wizard') }}" class="block min-w-0">
+                    <span class="block text-base sm:text-xl font-semibold tracking-tight text-gray-900 truncate">{{ config('app.name') }}</span>
+                    <span class="hidden sm:block mt-0.5 text-sm text-gray-500">Website change request tool</span>
+                </a>
+                <nav class="flex items-center gap-1.5 sm:gap-2 shrink-0" aria-label="Main">
+                    <a href="{{ route('wizard') }}" class="btn btn-primary px-3 sm:px-4"><span class="sm:hidden">New request</span><span class="hidden sm:inline">Submit a request</span></a>
+                    <a href="{{ route('tracking') }}" class="btn btn-secondary px-3 sm:px-4"><span class="sm:hidden">Track</span><span class="hidden sm:inline">Track a request</span></a>
+                    <a href="{{ route(auth()->check() ? 'admin.dashboard' : 'login') }}" class="btn btn-quiet px-1 sm:px-2">{{ auth()->check() ? 'Admin' : 'Sign in' }}</a>
+                </nav>
+            </div>
+        @endif
     </header>
 
     <main class="flex-1 w-full max-w-3xl mx-auto py-8 px-4">

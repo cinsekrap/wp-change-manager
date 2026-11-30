@@ -172,6 +172,12 @@ class EmailTemplateController extends Controller
             }
         }
 
+        // The change-lane approval email, even when the latest request is content:
+        // content has its own template and preview.
+        if ($template === 'approval-requested' && $sample->request_type === 'content') {
+            $sample->request_type = 'change';
+        }
+
         // Force on-hold attributes in memory so the preview always has a reason
         if ($template === 'request-on-hold') {
             $sample->status = 'on_hold';
@@ -193,6 +199,7 @@ class EmailTemplateController extends Controller
             'clarification-response' => new ClarificationResponded($sample, 'The second number is the right one — I have updated the wording too.', 1),
             'new-request-alert' => new NewRequestAlert($sample),
             'approval-requested' => new ApprovalRequested($sample, $sampleApprover),
+            'content-approval-requested' => new ApprovalRequested($sample, $sampleApprover),
             'approval-overridden' => new ApprovalOverridden($sample, $sampleApprover),
             'approval-declined' => new ApprovalDeclined($sample, $sampleApprover),
             'request-chase' => new RequestChase($sample),

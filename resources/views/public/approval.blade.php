@@ -1,9 +1,26 @@
 @extends('layouts.public')
-@section('title', 'Approval Request')
+@php
+    $isContent = $changeRequest->isContentRequest();
+    $requestSubject = $changeRequest->isAccessRequest()
+        ? 'Access: '.($changeRequest->cptType->name ?? $changeRequest->cpt_slug)
+        : $changeRequest->subjectDescription();
+@endphp
+@section('title', $isContent ? 'Clinical review' : 'Approval request')
+@section('minimal-header', true)
 
 @section('content')
-<div class="card p-8">
-    <h1 class="text-2xl font-bold text-gray-900 mb-6">{{ $changeRequest->isAccessRequest() ? 'Access Request Approval' : 'Approval Request' }}</h1>
+<div class="card p-5 sm:p-8">
+    <p class="group-label mb-1">{{ $isContent ? 'Clinical review' : ($changeRequest->isAccessRequest() ? 'Access request approval' : 'Approval request') }}</p>
+    <h1 class="text-2xl font-bold text-gray-900 mb-6">{{ $requestSubject }}</h1>
+
+    {{-- The copy moved on between this page loading and the approval arriving.
+         Approving would have bound the clinician's name to text they never saw. --}}
+    @if(!empty($copyChanged))
+        <div class="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-lg" role="alert">
+            <p class="text-sm font-semibold text-amber-900">This copy changed while you were reading — here is the latest version.</p>
+            <p class="text-sm text-amber-800 mt-1">Your approval has not been recorded. Please read the copy below again before you respond.</p>
+        </div>
+    @endif
 
     {{-- Request summary card --}}
     <div class="bg-gray-50 rounded-lg p-6 mb-6">
@@ -12,10 +29,13 @@
                 <p class="text-xs text-gray-500 uppercase tracking-wide">Reference</p>
                 <p class="text-lg font-bold text-gray-900 font-mono">{{ $changeRequest->reference }}</p>
             </div>
+            {{-- Content lists every site it is for just below, so not here as well. --}}
+            @unless($isContent)
             <div>
                 <p class="text-xs text-gray-500 uppercase tracking-wide">Site</p>
                 <p class="text-sm text-gray-800 font-semibold">{{ $changeRequest->site?->name ?? 'Not yet decided' }}</p>
             </div>
+            @endunless
             @if($changeRequest->isAccessRequest())
             <div>
                 <p class="text-xs text-gray-500 uppercase tracking-wide">Access to</p>
@@ -277,21 +297,29 @@
 
         {{-- Approve notes (optional) --}}
         <div id="approveNotes" class="mb-6">
-            <label for="approveNotesField" class="block text-sm font-semibold text-gray-700 mb-2">Notes <span class="font-normal text-gray-400">(optional)</span></label>
+            <label for="approveNotesField" class="block text-sm font-semibold text-gray-700 mb-2">Notes <span class="font-normal text-gray-500">(optional)</span></label>
             <textarea
                 id="approveNotesField"
                 rows="3"
                 maxlength="1000"
                 class="field-input shadow-sm p-3"
                 placeholder="Add any comments about your approval..."
-            >{{ old('notes') }}</textarea>
+            >{{ old('notes', $previousNotes ?? '') }}</textarea>
         </div>
 
         @error('status')
             <p class="mb-4 text-sm text-red-600">{{ $message }}</p>
         @enderror
 
-        {{-- Step 1: Approve / Reject buttons --}}
+        {{-- The text this page showed. An approval only counts if it still
+             matches the draft when it arrives. --}}
+        @if($isContent)
+            <input type="hidden" name="content_hash" value="{{ $changeRequest->draftContentHash() }}">
+        @endif
+
+        {{-- Step 1: decision buttons. On content, saying no sends the copy back to
+             the designer rather than ending the request, so it is worded and
+             coloured as a request for changes, not a rejection. --}}
         <div id="decisionButtons" class="flex flex-col sm:flex-row gap-4">
             <button
                 type="{{ $anyReadingAgeIncrease ? 'button' : 'submit' }}"
@@ -301,6 +329,15 @@
             >
                 Approve
             </button>
+            @if($isContent)
+            <button
+                type="button"
+                id="rejectBtn"
+                class="flex-1 bg-amber-500 hover:bg-amber-600 text-amber-950 font-bold py-4 px-6 rounded-lg text-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
+            >
+                Ask for changes
+            </button>
+            @else
             <button
                 type="button"
                 id="rejectBtn"
@@ -308,10 +345,41 @@
             >
                 Reject
             </button>
+            @endif
         </div>
 
-        {{-- Step 2: Rejection details (hidden until Reject is clicked) --}}
+        {{-- Step 2: what needs to change / why it is rejected (hidden until asked) --}}
         <div id="rejectPanel" class="hidden">
+            @if($isContent)
+            <div class="p-5 bg-amber-50 border border-amber-200 rounded-lg space-y-4">
+                <div>
+                    <p class="text-sm font-semibold text-amber-900 mb-1">Your notes go to the content designer, who will revise the copy and ask you again.</p>
+                    <p class="text-xs text-amber-800">Nothing is published until the copy has been approved.</p>
+                </div>
+
+                <div>
+                    <label for="rejectReason" class="block text-sm font-semibold text-gray-700 mb-1">What needs to change? <span class="text-amber-700">*</span></label>
+                    <textarea
+                        id="rejectReason"
+                        rows="4"
+                        maxlength="1000"
+                        class="w-full rounded-lg border-gray-300 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm p-3 border"
+                        placeholder="For example, which sentence is not clinically accurate, and what it should say instead"
+                    ></textarea>
+                    <p id="rejectReasonError" class="field-error hidden">Please say what needs to change.</p>
+                </div>
+
+                <div class="flex gap-3 pt-2">
+                    <button
+                        type="submit"
+                        name="status"
+                        value="rejected"
+                        id="confirmRejectBtn"
+                        class="flex-1 bg-amber-500 hover:bg-amber-600 text-amber-950 font-bold py-3 px-6 rounded-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
+                    >
+                        Send to the content designer
+                    </button>
+            @else
             <div class="p-5 bg-red-50 border border-red-200 rounded-lg space-y-4">
                 <div>
                     <p class="text-sm font-semibold text-red-800 mb-1">Rejecting this request will decline it.</p>
@@ -343,8 +411,9 @@
                         id="confirmRejectBtn"
                         class="flex-1 bg-status-error hover:bg-red-800 text-white font-bold py-3 px-6 rounded-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
                     >
-                        Confirm Rejection
+                        Confirm rejection
                     </button>
+            @endif
                     <button
                         type="button"
                         id="cancelRejectBtn"

@@ -1,9 +1,10 @@
 @extends('layouts.public')
-@section('title', 'Training Confirmation')
+@section('title', 'Training confirmation')
+@section('minimal-header', true)
 
 @section('content')
 <div class="card p-8">
-    <h1 class="text-2xl font-bold text-gray-900 mb-6">Training Confirmation</h1>
+    <h1 class="text-2xl font-bold text-gray-900 mb-6">Training confirmation</h1>
 
     {{-- Request summary card --}}
     <div class="bg-gray-50 rounded-lg p-6 mb-6">
@@ -61,7 +62,7 @@
 
             <button type="submit" id="confirmSubmit" disabled
                 class="w-full bg-status-success hover:bg-green-700 text-white font-bold py-4 px-6 rounded-lg text-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-50 disabled:cursor-not-allowed">
-                Confirm Training Complete
+                Confirm training complete
             </button>
         </div>
     </form>

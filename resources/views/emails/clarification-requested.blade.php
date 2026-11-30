@@ -1,6 +1,6 @@
 @extends('emails.layout')
 
-@section('subject', "Change Request {$reference} — We need some more information")
+@section('subject', $emailSubject ?? config('app.name'))
 
 @section('content')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#EFF6FF;border-left:4px solid #2563EB;border-radius:4px;">
@@ -57,7 +57,7 @@
         <tr>
             <td style="border-radius:8px;background-color:#0f766e;">
                 <a href="{{ $respondUrl }}" target="_blank" style="display:inline-block;padding:12px 32px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:8px;">
-                    Respond to This Request
+                    Respond to this request
                 </a>
             </td>
         </tr>

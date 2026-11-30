@@ -1,10 +1,10 @@
 @extends('emails.layout')
 
-@section('subject', "Approval Requested: {$reference}")
+@section('subject', $emailSubject ?? config('app.name'))
 
 @section('content')
     <h2 style="margin:0 0 16px;color:#44403c;font-size:20px;font-weight:700;">
-        Your approval is needed
+        {{ $isContentRequest ? 'Please check this copy is clinically safe' : 'Your approval is needed' }}
     </h2>
 
     <p style="margin:0 0 16px;">
@@ -21,8 +21,8 @@
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $reference }}</td>
         </tr>
         <tr>
-            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Site</td>
-            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $siteName }}</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">{{ $siteNames && str_contains($siteNames, ',') ? 'Sites' : 'Site' }}</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $siteNames ?: $siteName }}</td>
         </tr>
         @if($isAccessRequest)
         <tr>
@@ -37,10 +37,16 @@
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Requested by</td>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $requesterName }}</td>
         </tr>
+        @elseif($isContentRequest)
+        {{-- No item count: content is one piece of copy, read in full on the page. --}}
+        <tr>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Content</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $pageTitle }}</td>
+        </tr>
         @else
         <tr>
-            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">{{ ($isContentRequest ?? false) ? 'Content' : 'Page' }}</td>
-            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ (!($isContentRequest ?? false) && $isNewPage) ? 'New page: ' : '' }}{{ $pageTitle }}</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Page</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $isNewPage ? 'New page: ' : '' }}{{ $pageTitle }}</td>
         </tr>
         <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Requested by</td>
@@ -70,7 +76,7 @@
         <tr>
             <td style="border-radius:8px;background-color:#0f766e;">
                 <a href="{{ $approvalUrl }}" target="_blank" style="display:inline-block;padding:12px 32px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:8px;">
-                    Review &amp; Respond
+                    {{ $isContentRequest ? 'Read the copy' : 'Review and respond' }}
                 </a>
             </td>
         </tr>
@@ -79,6 +85,8 @@
     <p style="margin:0 0 8px;font-size:13px;color:#78716c;">
         @if($isAccessRequest)
             <strong>What does approval mean?</strong> By approving, you're confirming that you're happy for {{ $recipientName }} to be given access to manage this content directly. They'll need to complete training and confirm they're competent before access is set up. If you have concerns, you can reject the request with a note explaining why.
+        @elseif($isContentRequest)
+            <strong>What does approval mean?</strong> By approving, you're confirming that this copy is clinically safe and accurate as written. Your approval is recorded against that exact wording. If anything needs changing, choose "Ask for changes" — your notes go to the content designer, who will revise the copy and ask you again.
         @else
             <strong>What does approval mean?</strong> By approving, you're confirming that you're happy for the marketing team to make the requested changes to the website. If you have concerns or need changes to the request, you can reject it with a note explaining why.
         @endif

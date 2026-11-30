@@ -11,6 +11,8 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class WatchConfirmation extends Mailable
 {
+    use Concerns\NamesTheRequest;
+
     public function __construct(
         public ChangeRequest $changeRequest,
         public ChangeRequestWatcher $watcher,
@@ -40,6 +42,10 @@ class WatchConfirmation extends Mailable
         );
     }
 
+    /**
+     * No {subject}: this request is loaded through the public queue's column
+     * allowlist, and the public title is the only name it is allowed to use.
+     */
     private function placeholderValues(): array
     {
         return [

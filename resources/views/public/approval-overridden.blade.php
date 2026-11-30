@@ -1,5 +1,6 @@
 @extends('layouts.public')
-@section('title', 'Approval No Longer Required')
+@section('title', 'Approval no longer needed')
+@section('minimal-header', true)
 
 @section('content')
 <div class="card p-8 text-center">
@@ -9,10 +10,10 @@
         </svg>
     </div>
 
-    <h1 class="page-title mb-2">Approval No Longer Required</h1>
-    <p class="text-gray-600 mb-6">Hi {{ $approver->name }}, {{ $changeRequest->approvalOverriddenByUser->name ?? 'the marketing team' }} has progressed this change request ({{ $changeRequest->reference }}), so your approval is no longer needed.</p>
+    <h1 class="page-title mb-2">Approval no longer needed</h1>
+    <p class="text-gray-600 mb-6">Hi {{ $approver->name }}, {{ $changeRequest->approvalOverriddenByUser->name ?? 'the marketing team' }} has moved {{ $changeRequest->subjectDescription() }} ({{ $changeRequest->reference }}) on, so your approval is no longer needed.</p>
 
-    <p class="text-sm text-gray-400">You can close this page.</p>
+    <p class="text-sm text-gray-500">You can close this page.</p>
 
     @include('public.partials.approval-queue')
 </div>

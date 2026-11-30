@@ -1,5 +1,6 @@
 @extends('layouts.public')
-@section('title', 'Request Closed')
+@section('title', 'Request closed')
+@section('minimal-header', true)
 
 @section('content')
 <div class="card p-8 text-center">
@@ -9,11 +10,11 @@
         </svg>
     </div>
 
-    <h1 class="page-title mb-2">This Request Has Been Closed</h1>
+    <h1 class="page-title mb-2">This request has been closed</h1>
     <p class="text-gray-600 mb-6">
         The access request {{ $changeRequest->reference }} has been {{ $changeRequest->status }}, so no training confirmation is needed.
     </p>
 
-    <p class="text-sm text-gray-400">If you think this is a mistake, please contact the marketing team. You can close this page.</p>
+    <p class="text-sm text-gray-500">If you think this is a mistake, please contact the marketing team. You can close this page.</p>
 </div>
 @endsection

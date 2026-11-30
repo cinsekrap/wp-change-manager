@@ -1,6 +1,6 @@
 @extends('emails.layout')
 
-@section('subject', "Training Confirmed: {$reference}")
+@section('subject', $emailSubject ?? config('app.name'))
 
 @section('content')
     <h2 style="margin:0 0 16px;color:#44403c;font-size:20px;font-weight:700;">
@@ -39,7 +39,7 @@
         <tr>
             <td style="border-radius:8px;background-color:#0f766e;">
                 <a href="{{ $adminUrl }}" target="_blank" style="display:inline-block;padding:12px 32px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:8px;">
-                    View Request
+                    View request
                 </a>
             </td>
         </tr>

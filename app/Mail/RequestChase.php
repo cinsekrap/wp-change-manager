@@ -10,6 +10,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class RequestChase extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -37,7 +38,7 @@ class RequestChase extends Mailable
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'pageTitle' => $this->changeRequest->subjectDescription(),
-                'status' => ucfirst(str_replace('_', ' ', $this->changeRequest->status)),
+                'status' => $this->statusLabelFor($this->changeRequest->status),
                 'staleHours' => (int) $this->changeRequest->updated_at->diffInHours(now()),
                 'requesterName' => $this->changeRequest->requester_name,
                 'requesterEmail' => $this->changeRequest->requester_email,
@@ -52,9 +53,10 @@ class RequestChase extends Mailable
     {
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $this->changeRequest->subjectDescription(),
-            'status' => ucfirst(str_replace('_', ' ', $this->changeRequest->status)),
+            'status' => $this->statusLabelFor($this->changeRequest->status),
             'stale_hours' => (string) (int) $this->changeRequest->updated_at->diffInHours(now()),
             'requester_name' => $this->changeRequest->requester_name,
             'requester_email' => $this->changeRequest->requester_email,

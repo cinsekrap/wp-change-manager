@@ -1,10 +1,10 @@
 @extends('emails.layout')
 
-@section('subject', "Changes needed: {$reference}")
+@section('subject', $emailSubject ?? config('app.name'))
 
 @section('content')
     <div style="background:#FEF3C7;border-left:4px solid #F39204;padding:16px 20px;margin:0 0 24px;">
-        <h2 style="margin:0 0 4px;color:#92400E;font-size:20px;font-weight:700;">Changes needed before approval</h2>
+        <h2 style="margin:0 0 4px;color:#92400E;font-size:20px;font-weight:700;">{{ $approverName }} asked for changes</h2>
         <p style="margin:0;color:#57534e;font-size:14px;">{{ $changeRequest->subjectDescription() }} &middot; {{ $reference }}</p>
     </div>
 

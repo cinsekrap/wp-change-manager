@@ -1,6 +1,6 @@
 @extends('emails.layout')
 
-@section('subject', "Approval No Longer Required: {$reference}")
+@section('subject', $emailSubject ?? config('app.name'))
 
 @section('content')
     <h2 style="margin:0 0 16px;color:#44403c;font-size:20px;font-weight:700;">

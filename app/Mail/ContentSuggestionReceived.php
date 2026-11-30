@@ -10,6 +10,8 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class ContentSuggestionReceived extends Mailable
 {
+    use Concerns\NamesTheRequest;
+
     public function __construct(
         public ChangeRequest $changeRequest,
     ) {
@@ -69,6 +71,7 @@ class ContentSuggestionReceived extends Mailable
     {
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'content_type' => $this->contentTypeLabel(),
             'site_titles' => implode(', ', $this->publishedSites()),

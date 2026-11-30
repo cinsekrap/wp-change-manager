@@ -1,6 +1,6 @@
 @extends('emails.layout')
 
-@section('subject', "Content suggestion {$reference} — received")
+@section('subject', $emailSubject ?? config('app.name'))
 
 @section('content')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#f5f5f4;border-left:4px solid #0f766e;border-radius:4px;">

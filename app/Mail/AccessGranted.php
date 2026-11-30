@@ -10,6 +10,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class AccessGranted extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -49,6 +50,7 @@ class AccessGranted extends Mailable
     {
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'cpt_name' => $this->changeRequest->cptType->name ?? $this->changeRequest->cpt_slug,
             'recipient_name' => $this->changeRequest->access_recipient_name ?? '',

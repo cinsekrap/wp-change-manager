@@ -1,6 +1,6 @@
 @extends('emails.layout')
 
-@section('subject', "Response received: {$reference}")
+@section('subject', $emailSubject ?? config('app.name'))
 
 @section('content')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#ECFDF5;border-left:4px solid #059669;border-radius:4px;">
@@ -46,7 +46,7 @@
         <tr>
             <td style="border-radius:8px;background-color:#0f766e;">
                 <a href="{{ $adminUrl }}" target="_blank" style="display:inline-block;padding:12px 32px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:8px;">
-                    View Request
+                    View request
                 </a>
             </td>
         </tr>

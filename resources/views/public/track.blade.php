@@ -1,9 +1,9 @@
 @extends('layouts.public')
-@section('title', 'Track Your Request')
+@section('title', 'Track your request')
 
 @section('content')
 <div class="card p-8 max-w-lg mx-auto">
-    <h1 class="page-title mb-2">Track Your Request</h1>
+    <h1 class="page-title mb-2">Track your request</h1>
     <p class="text-gray-600 mb-6">Enter your reference number and email to check the status of your request.</p>
 
     @if (session('error'))
