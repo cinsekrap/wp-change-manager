@@ -46,7 +46,6 @@ class DesignerInitiatedContentTest extends TestCase
 
         // The menu lives in the layout, so it has to be on every admin page —
         // not just the one it was added to.
-        // It sits under Content, alongside Funding.
         foreach ([route('admin.dashboard'), route('admin.requests.index')] as $url) {
             $this->get($url)
                 ->assertSuccessful()
@@ -74,7 +73,7 @@ class DesignerInitiatedContentTest extends TestCase
 
         $this->assertSame('content', $request->request_type);
         // The same gate as a suggestion from the public form: nothing is committed
-        // until it is agreed and funded, whoever raised it.
+        // until it is agreed, whoever raised it.
         $this->assertSame('suggested', $request->status);
         $this->assertNull($request->requester_email);
         $this->assertNull($request->site_id);

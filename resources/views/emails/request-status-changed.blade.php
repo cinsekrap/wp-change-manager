@@ -183,8 +183,8 @@
         } elseif ($isContentRequest ?? false) {
             // The content lane has its own shape; the change-lane steps left every
             // dot grey, so an email announcing progress showed none.
-            $steps = ['suggested', 'awaiting_funding', 'in_progress', 'awaiting_approval', 'approved', 'done'];
-            $stepLabels = ['Suggested', 'Funding', 'Being written', 'Approval', 'Approved', 'Live'];
+            $steps = ['suggested', 'scoped', 'in_progress', 'awaiting_approval', 'approved', 'done'];
+            $stepLabels = ['Suggested', 'Sized up', 'Being written', 'Approval', 'Approved', 'Live'];
         } else {
             $steps = ['requested', 'referred', 'approved', 'scheduled', 'done'];
             $stepLabels = ['Submitted', 'Referred', 'Approved', 'Scheduled', 'Complete'];
@@ -196,7 +196,6 @@
             // they have already passed rather than resetting the bar to zero.
             $currentIndex = match ($rawStatus) {
                 'requires_referral' => 0,
-                'scoped' => 0,
                 'on_hold', 'awaiting_user' => max(0, ($currentIndex = array_search($changeRequest->previous_status ?? '', $steps)) === false ? 0 : $currentIndex),
                 'scheduled' => array_search('approved', $steps) ?: 0,
                 default => -1,

@@ -69,7 +69,7 @@ class ContentLaneWorkflowTest extends TestCase
 
         $request = ChangeRequest::where('request_type', 'content')->firstOrFail();
 
-        // It must stay a suggestion: nothing has been scoped, funded or written.
+        // It must stay a suggestion: nothing has been scoped or written.
         $this->assertSame('suggested', $request->status);
         $this->assertCount(0, $request->approvers, 'Approvers were emailed about copy that does not exist yet.');
     }
@@ -157,7 +157,7 @@ class ContentLaneWorkflowTest extends TestCase
         $request->refresh();
 
         // A clinician saying "not as written" is asking for a rewrite, not for
-        // the page to be abandoned. The brief, funding and hours all survive.
+        // the page to be abandoned. The brief and the work done so far survive.
         $this->assertSame('in_progress', $request->status);
         $this->assertNull($request->rejection_reason, 'A request still being written must not carry a decline reason.');
 

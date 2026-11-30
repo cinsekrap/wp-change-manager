@@ -8,6 +8,10 @@ Design: https://claude.ai/code/artifact/3c8ff3ad-85f7-4f3d-9f19-09897b126e64
 
 Work through the phases in order. Each is independently shippable and leaves `main` releasable.
 
+> **Since removed (2026-11-30):** funding approval — the `awaiting_funding` status, funding rounds,
+> funding approvers and estimated hours. Content goes from `scoped` straight to `in_progress`. References
+> to funding below are historical.
+
 ## Progress
 
 - [x] Phase 1 — Schema and model foundations

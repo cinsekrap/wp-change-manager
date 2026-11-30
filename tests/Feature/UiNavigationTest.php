@@ -43,7 +43,7 @@ class UiNavigationTest extends TestCase
         $this->assertStringContainsString('Sites', $menu);
         $this->assertStringContainsString('Check questions', $menu);
 
-        foreach (['Admins', 'Clinical approvers', 'Funding approvers', 'Sign-in', 'Audit log', 'Import / export'] as $restricted) {
+        foreach (['Admins', 'Clinical approvers', 'Sign-in', 'Audit log', 'Import / export'] as $restricted) {
             $this->assertStringNotContainsString($restricted, $menu,
                 "An editor can see '{$restricted}'");
         }
@@ -66,7 +66,7 @@ class UiNavigationTest extends TestCase
 
         foreach ([
             'admin.sites.index', 'admin.cpts.index', 'admin.questions.index',
-            'admin.users.index', 'admin.clinical-approvers.index', 'admin.funding-approvers.index',
+            'admin.users.index', 'admin.clinical-approvers.index',
             'admin.settings.mail', 'admin.settings.notifications', 'admin.settings.entra',
             'admin.settings.updates', 'admin.audit-log', 'admin.settings.config',
         ] as $route) {
@@ -81,7 +81,7 @@ class UiNavigationTest extends TestCase
 
         // A comment that loses a brace renders as visible text rather than
         // failing, so nothing catches it except looking at the page.
-        foreach (['admin.dashboard', 'admin.requests.index', 'admin.funding'] as $route) {
+        foreach (['admin.dashboard', 'admin.requests.index', 'admin.requests.content.create'] as $route) {
             $html = $this->get(route($route))->assertSuccessful()->getContent();
 
             foreach (['{{--', '{--', '--}}', '{{ route(', '{ route('] as $leak) {

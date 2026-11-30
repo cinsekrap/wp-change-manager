@@ -27,7 +27,7 @@ class SuggestionsTest extends TestCase
             'site_id' => $site->id,
             'page_url' => 'new-content',
             'cpt_slug' => 'content',
-            'status' => 'awaiting_funding',
+            'status' => 'scoped',
             'requester_name' => 'Priya Sharma',
             'requester_email' => 'priya.sharma@example.com',
             'content_type' => 'service_explainer',
@@ -80,7 +80,7 @@ class SuggestionsTest extends TestCase
             ->assertSuccessful()
             ->assertSee('What happens at your first community nursing appointment')
             ->assertSee($request->reference)
-            ->assertSee('Awaiting Funding')
+            ->assertSee('Sized Up')
             // Site titles, not addresses.
             ->assertSee('HCRG Care Group')
             ->assertSee('Virgin Care Services');
@@ -162,7 +162,7 @@ class SuggestionsTest extends TestCase
     {
         $this->published(['status' => 'declined', 'reference' => 'CR-DECLINED']);
         $this->published(['status' => 'cancelled', 'reference' => 'CR-CANCELLED']);
-        $this->published(['status' => 'awaiting_funding', 'reference' => 'CR-LIVE']);
+        $this->published(['status' => 'scoped', 'reference' => 'CR-LIVE']);
 
         $this->get(route('suggestions'))
             ->assertSuccessful()

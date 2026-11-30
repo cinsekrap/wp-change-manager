@@ -125,7 +125,7 @@ class SubmissionController extends Controller
                 'content_type' => $validated['content_type'] ?? null,
                 'content_brief' => $validated['content_brief'] ?? null,
                 // Content starts as a suggestion: nothing is committed until it is
-                // agreed and the hours are funded.
+                // agreed.
                 'status' => ($validated['request_type'] ?? 'change') === 'content' ? 'suggested' : 'requested',
                 'priority' => $validated['priority'] ?? 'normal',
                 'requester_name' => $validated['requester_name'],
@@ -224,7 +224,7 @@ class SubmissionController extends Controller
             $checkAnswers = $changeRequest->check_answers ?? [];
             $allChecksPassed = collect($checkAnswers)->every(fn($a) => !empty($a['pass']));
             // A content suggestion must never auto-refer. There is nothing to approve
-            // yet — it has not been scoped, funded or written — and referring it would
+            // yet — it has not been scoped or written — and referring it would
             // email approvers about copy that does not exist while telling the
             // requester it will take months. Content leaves 'suggested' by hand.
             $canAutoRefer = $allChecksPassed

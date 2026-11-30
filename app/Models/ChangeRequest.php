@@ -11,7 +11,7 @@ class ChangeRequest extends Model
 {
     protected $fillable = [
         'reference', 'request_type', 'site_id', 'page_url', 'page_title', 'cpt_slug',
-        'content_type', 'content_brief', 'estimated_hours', 'public_title', 'draft_content', 'draft_fields',
+        'content_type', 'content_brief', 'public_title', 'draft_content', 'draft_fields',
         'published_url', 'published_title',
         'is_new_page', 'status', 'previous_status', 'priority', 'rejection_reason', 'hold_reason',
         'clarification_message', 'clarification_requested_at',
@@ -41,7 +41,7 @@ class ChangeRequest extends Model
         ];
     }
 
-    public const STATUSES = ['suggested', 'scoped', 'awaiting_funding', 'in_progress', 'awaiting_approval', 'requested', 'requires_referral', 'referred', 'approved', 'training', 'trained', 'scheduled', 'on_hold', 'awaiting_user', 'done', 'declined', 'cancelled'];
+    public const STATUSES = ['suggested', 'scoped', 'in_progress', 'awaiting_approval', 'requested', 'requires_referral', 'referred', 'approved', 'training', 'trained', 'scheduled', 'on_hold', 'awaiting_user', 'done', 'declined', 'cancelled'];
 
     public const POST_REFERRED_STATUSES = ['approved', 'training', 'trained', 'scheduled', 'done'];
 
@@ -60,11 +60,11 @@ class ChangeRequest extends Model
     public const REFERRAL_STATUSES = ['requested', 'requires_referral', 'referred'];
 
     /**
-     * The suggestion-and-funding half of the content lifecycle. Deliberately NOT in
+     * The suggestion-and-writing half of the content lifecycle. Deliberately NOT in
      * SLA_PAUSED_STATUSES: content is slow by design, and the reported turnaround
      * should say so rather than flatter it.
      */
-    public const CONTENT_ONLY_STATUSES = ['suggested', 'scoped', 'awaiting_funding', 'in_progress', 'awaiting_approval'];
+    public const CONTENT_ONLY_STATUSES = ['suggested', 'scoped', 'in_progress', 'awaiting_approval'];
 
     /**
      * Statuses where the ball is out of the team's court entirely, so the SLA
@@ -84,7 +84,6 @@ class ChangeRequest extends Model
         'awaiting_user' => 'Awaiting User',
         'suggested' => 'Suggested',
         'scoped' => 'Sized Up',
-        'awaiting_funding' => 'Awaiting Funding',
         'in_progress' => 'Being Written',
         'awaiting_approval' => 'Awaiting Clinical Approval',
     ];
@@ -109,7 +108,6 @@ class ChangeRequest extends Model
         'cancelled' => 'bg-gray-200 text-gray-600',
         'suggested' => 'bg-stone-100 text-stone-700',
         'scoped' => 'bg-stone-200 text-stone-700',
-        'awaiting_funding' => 'bg-amber-100 text-amber-800',
         'in_progress' => 'bg-sky-100 text-sky-800',
         'awaiting_approval' => 'bg-fuchsia-100 text-fuchsia-800',
     ];

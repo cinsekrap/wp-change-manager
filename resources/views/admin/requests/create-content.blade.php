@@ -168,15 +168,6 @@
             </div>
 
             <div>
-                <label for="estimated_hours" class="field-label">Estimated hours</label>
-                <input type="number" name="estimated_hours" id="estimated_hours" step="0.5" min="0" max="9999"
-                    value="{{ old('estimated_hours') }}" placeholder="e.g. 8"
-                    class="field-input">
-                <p class="mt-1 text-xs text-gray-400">Internal only. Leave blank until you've sized it up.</p>
-                @error('estimated_hours') <p class="field-error">{{ $message }}</p> @enderror
-            </div>
-
-            <div>
                 <label for="deadline_date" class="field-label">Needed by</label>
                 <input type="date" name="deadline_date" id="deadline_date" value="{{ old('deadline_date') }}"
                     class="field-input">

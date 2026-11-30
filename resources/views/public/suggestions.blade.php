@@ -5,7 +5,7 @@
 <div class="card card-body mb-6">
     <h2 class="text-xl font-bold text-gray-900 mb-2">Content suggestions</h2>
     <p class="text-sm text-gray-500 mb-4">
-        Everything that has been suggested, and where it has got to. New content goes through a funding decision before anyone writes it, so some of these will sit here a while — that is the process working, not a request being ignored.
+        Everything that has been suggested, and where it has got to. New content takes time to plan and write, so some of these will sit here a while — that is the process working, not a request being ignored.
     </p>
 
     <form method="GET" action="{{ route('suggestions') }}">

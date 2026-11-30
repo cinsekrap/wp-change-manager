@@ -118,9 +118,9 @@ class UiFoundationsTest extends TestCase
         $this->loginAsAdmin();
 
         foreach ([
-            'admin.dashboard', 'admin.requests.index', 'admin.funding',
+            'admin.dashboard', 'admin.requests.index',
             'admin.requests.content.create', 'admin.sites.index', 'admin.users.index',
-            'admin.clinical-approvers.index', 'admin.funding-approvers.index',
+            'admin.clinical-approvers.index',
             'admin.questions.index', 'admin.cpts.index', 'admin.audit-log',
         ] as $route) {
             $this->get(route($route))->assertSuccessful();
