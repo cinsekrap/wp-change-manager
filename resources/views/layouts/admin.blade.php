@@ -71,7 +71,10 @@
                                     Mail settings
                                 </a>
                                 <a href="{{ route('admin.settings.notifications') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.notifications*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
-                                    Notifications
+                                    Notifications and SLA
+                                </a>
+                                <a href="{{ route('admin.settings.email-log') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.email-log*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                    Email log
                                 </a>
                                 <a href="{{ route('admin.settings.entra') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.entra*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
                                     Sign-in
