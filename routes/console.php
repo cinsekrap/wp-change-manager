@@ -25,3 +25,9 @@ Schedule::command('uploads:purge-completed')->dailyAt('03:30');
 // nothing since. Hourly in working hours: each chase touches the request, so it
 // is not chased again until the configured number of hours has passed.
 Schedule::command('requests:chase')->hourly()->weekdays()->between('8:00', '18:00')->timezone('Europe/London');
+
+// Site health: hourly in the daytime, every day. The first run each morning
+// does the day's full check of every site; later runs re-check only pages that
+// failed, so a broken site is confirmed within the hour and clears itself soon
+// after it is fixed. Each run stops starting new checks after a few minutes.
+Schedule::command('sites:health-check')->hourly()->between('6:00', '18:00')->timezone('Europe/London')->withoutOverlapping(30);
