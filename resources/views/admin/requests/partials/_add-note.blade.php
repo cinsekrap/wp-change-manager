@@ -40,4 +40,36 @@
             <p class="mt-3 text-xs text-gray-500">This has no requester, so there is nobody to put a question to.</p>
         @endif
     </form>
+
+    {{-- A handover note is no use on a tab nobody opens while working, so the
+         latest few sit under the box they were written in. --}}
+    @php
+        $conversation = $changeRequest->notes->filter->isConversation();
+        $recentNotes = $conversation->sortByDesc('created_at')->take(3);
+    @endphp
+    @if($recentNotes->isNotEmpty())
+    <div class="mt-5 pt-4 border-t border-gray-100" data-recent-notes>
+        <ul class="space-y-3">
+            @foreach($recentNotes as $note)
+            <li class="text-sm">
+                <p class="text-xs text-gray-500">
+                    @if($note->isAnswer())
+                        <span class="font-medium text-gray-700">{{ $changeRequest->requester_name ?: 'The requester' }}</span> answered
+                    @elseif($note->isQuestion())
+                        <span class="font-medium text-gray-700">{{ $note->user?->name ?? 'Someone' }}</span> asked {{ $changeRequest->requester_name ?: 'the requester' }}
+                    @else
+                        <span class="font-medium text-gray-700">{{ $note->user?->name ?? 'Someone' }}</span>
+                    @endif
+                    &middot; <time datetime="{{ $note->created_at->toIso8601String() }}" title="{{ $note->created_at->format('d M Y H:i') }}">{{ $note->created_at->diffForHumans() }}</time>
+                </p>
+                <p class="text-gray-700 mt-0.5 whitespace-pre-wrap">{{ \Illuminate\Support\Str::limit($note->spokenText(), 300) }}</p>
+            </li>
+            @endforeach
+        </ul>
+        {{-- The tabs read the address only on load, so switch by clicking the tab. --}}
+        <a href="#history" onclick="var t = document.querySelector('[data-tab=&quot;history&quot;]'); if (t) { event.preventDefault(); t.click(); t.scrollIntoView({block: 'nearest'}); }" class="inline-block mt-3 text-sm text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">
+            See all{{ $conversation->count() > $recentNotes->count() ? ' '.$conversation->count().' notes and questions' : '' }} in History
+        </a>
+    </div>
+    @endif
 </div>
