@@ -202,7 +202,16 @@
                     <input type="checkbox" class="row-checkbox h-3.5 w-3.5 text-primary border-gray-300 rounded" value="{{ $req->id }}">
                 </td>
                 <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
-                    <a href="{{ route('admin.requests.show', $req) }}" class="text-primary hover:underline font-medium text-sm whitespace-nowrap">{{ $req->reference }}</a>
+                    <span class="inline-flex items-center whitespace-nowrap">
+                        <a href="{{ route('admin.requests.show', $req) }}" class="text-primary hover:underline font-medium text-sm">{{ $req->reference }}</a>
+                        @if($req->isContentRequest())
+                            {{-- Same icon as the Content menu. After the reference, so references stay aligned. --}}
+                            <span class="ml-1.5 text-gray-500" title="New content request">
+                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                                <span class="sr-only">New content request</span>
+                            </span>
+                        @endif
+                    </span>
                 </td>
                 {{-- Free-text columns are capped and cut short with an ellipsis (full text
                      on hover), so one long name cannot push the table into a sideways scroll. --}}

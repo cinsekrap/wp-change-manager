@@ -48,6 +48,30 @@ class AdminRequestsTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function test_request_list_marks_content_requests(): void
+    {
+        $this->loginAsAdmin();
+        $change = $this->createChangeRequest();
+        ChangeRequest::create([
+            'reference' => 'WCR-20260327-002',
+            'request_type' => 'content',
+            'site_id' => $change->site_id,
+            'page_url' => 'new-content',
+            'cpt_slug' => 'content',
+            'status' => 'suggested',
+            'requester_name' => 'Jane Doe',
+            'requester_email' => 'jane@example.com',
+        ]);
+
+        $html = $this->get('/admin/requests')->assertOk()->getContent();
+
+        // One marker, on the content row only.
+        $this->assertSame(1, substr_count($html, 'title="New content request"'));
+        $row = fn (string $ref) => preg_match('#<tr[^>]*>(?:(?!</tr>).)*'.preg_quote($ref).'(?:(?!</tr>).)*</tr>#s', $html, $m) ? $m[0] : '';
+        $this->assertStringContainsString('New content request', $row('WCR-20260327-002'));
+        $this->assertStringNotContainsString('New content request', $row('WCR-20260327-001'));
+    }
+
     public function test_request_detail_loads(): void
     {
         $this->loginAsAdmin();
