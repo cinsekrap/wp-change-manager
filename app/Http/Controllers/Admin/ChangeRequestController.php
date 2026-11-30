@@ -23,9 +23,36 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ChangeRequestController extends Controller
 {
+    /**
+     * Query parameters that make up a view of the list, and so are worth
+     * bringing back. Anything else (page, scope, restored) is navigation.
+     */
+    private const LIST_FILTERS = [
+        'search', 'status', 'site_id', 'priority', 'assigned_to', 'date_from', 'date_to',
+        'my_requests', 'type', 'overdue', 'approvers', 'replied', 'closed', 'sort', 'direction',
+    ];
+
     public function index(Request $request)
     {
-        $query = $this->applyFilters($request, ChangeRequest::with(['site', 'assignee'])->withCount('items')->withCount(['items as items_done_count' => function ($q) {
+        // The menu's Requests link is the only bare way in, so arriving bare means
+        // coming back to the list: bring back the last filters, and say so. Every
+        // link inside the list carries at least one parameter (All is scope=all),
+        // so choosing "everything" never bounces back to a saved view.
+        $filters = array_filter($request->only(self::LIST_FILTERS), fn ($v) => filled($v));
+
+        if ($request->query() === []) {
+            $saved = $request->session()->get('requests.list_filters');
+
+            if (is_array($saved) && $saved !== []) {
+                return redirect()->route('admin.requests.index', $saved + ['restored' => 1]);
+            }
+        } elseif ($filters === []) {
+            $request->session()->forget('requests.list_filters');
+        } else {
+            $request->session()->put('requests.list_filters', $filters);
+        }
+
+        $query = $this->applyFilters($request, ChangeRequest::with(['site', 'assignee', 'cptType'])->withCount('items')->withCount(['items as items_done_count' => function ($q) {
             $q->where('status', 'done');
         }]));
 
@@ -72,12 +99,15 @@ class ChangeRequestController extends Controller
 
     public function export(Request $request): StreamedResponse
     {
-        $query = $this->applyFilters($request, ChangeRequest::with(['site', 'additionalSites'])->withCount('items'));
+        $query = ChangeRequest::with(['site', 'additionalSites'])->withCount('items');
 
-        // Support exporting specific IDs (for bulk export)
+        // Exporting ticked rows takes exactly those rows, closed ones included;
+        // otherwise it is whatever the filters are showing.
         if ($request->filled('ids')) {
             $ids = is_array($request->ids) ? $request->ids : explode(',', $request->ids);
             $query->whereIn('id', $ids);
+        } else {
+            $this->applyFilters($request, $query);
         }
 
         $query->latest();
@@ -597,9 +627,31 @@ class ChangeRequestController extends Controller
 
     private function applyFilters(Request $request, $query)
     {
+        // Open work by default. Choosing statuses outright, or asking for closed
+        // requests, shows them; otherwise done and declined crowd out what is live.
         if ($request->filled('status')) {
             $statuses = (array) $request->status;
             $query->whereIn('status', $statuses);
+        } elseif (!$request->boolean('closed')) {
+            $query->open();
+        }
+
+        if (in_array($request->input('type'), ['change', 'content', 'access'], true)) {
+            $query->where('request_type', $request->input('type'));
+        }
+
+        if ($request->boolean('overdue')) {
+            $query->overdue();
+        }
+
+        if ($request->input('approvers') === 'waiting') {
+            $query->waitingOnApprover();
+        } elseif ($request->input('approvers') === 'slow') {
+            $query->waitingOnApprover(now()->subWeekdays(DashboardController::APPROVER_WAIT_WORKING_DAYS));
+        }
+
+        if ($request->boolean('replied')) {
+            $query->requesterReplied(now()->subDays(DashboardController::REPLIED_WITHIN_DAYS));
         }
 
         if ($request->filled('site_id')) {
@@ -617,7 +669,11 @@ class ChangeRequestController extends Controller
                 $q->where('reference', 'like', "%{$search}%")
                   ->orWhere('requester_name', 'like', "%{$search}%")
                   ->orWhere('requester_email', 'like', "%{$search}%")
-                  ->orWhere('page_url', 'like', "%{$search}%");
+                  ->orWhere('page_url', 'like', "%{$search}%")
+                  // Every content request's page_url is the same placeholder,
+                  // so content is only findable by its titles.
+                  ->orWhere('page_title', 'like', "%{$search}%")
+                  ->orWhere('public_title', 'like', "%{$search}%");
             });
         }
 

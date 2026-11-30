@@ -662,6 +662,84 @@ class ChangeRequest extends Model
         return $query->where('status', $status);
     }
 
+    /** Not done, declined or cancelled. */
+    public function scopeOpen($query)
+    {
+        return $query->whereNotIn('change_requests.status', self::TERMINAL_STATUSES);
+    }
+
+    /**
+     * Past the SLA deadline today.
+     *
+     * The deadline counts working days and time spent paused, which SQL cannot
+     * work out the same way on both drivers, so open requests are checked here
+     * and matched by id. Content is left out: it is slow by design, and the
+     * change lane's clock would mark every piece of it overdue.
+     */
+    public function scopeOverdue($query)
+    {
+        $ids = static::query()
+            ->open()
+            ->where('request_type', '!=', 'content')
+            ->get(['id', 'status', 'priority', 'created_at', 'sla_paused_hours'])
+            ->filter(fn (self $cr) => $cr->isOverSla())
+            ->pluck('id');
+
+        return $query->whereIn('change_requests.id', $ids);
+    }
+
+    /**
+     * Open and waiting on at least one approver who still holds a live link.
+     * A grouped approver stops counting once anyone in their group has answered,
+     * as in hasPendingApprovers().
+     *
+     * With $askedBefore, only requests where one of those approvers was asked
+     * before then. When they were asked is requested_at where it has been
+     * recorded, otherwise when they were added.
+     */
+    public function scopeWaitingOnApprover($query, ?Carbon $askedBefore = null)
+    {
+        $waiting = fn ($q) => $q->where('change_request_approvers.status', 'pending')
+            ->whereNotNull('change_request_approvers.token')
+            ->where(fn ($g) => $g->whereNull('change_request_approvers.group')
+                ->orWhereNotExists(fn ($answered) => $answered->selectRaw('1')
+                    ->from('change_request_approvers as answered')
+                    ->whereColumn('answered.change_request_id', 'change_request_approvers.change_request_id')
+                    ->whereColumn('answered.group', 'change_request_approvers.group')
+                    ->where('answered.status', '!=', 'pending')));
+
+        $query->open();
+
+        if ($askedBefore === null) {
+            return $query->whereHas('approvers', $waiting);
+        }
+
+        $ids = ChangeRequestApprover::query()
+            ->tap($waiting)
+            ->whereIn('change_request_id', static::query()->open()->select('id'))
+            ->get()
+            ->filter(fn (ChangeRequestApprover $a) => Carbon::parse($a->requested_at ?? $a->created_at)->lt($askedBefore))
+            ->pluck('change_request_id')
+            ->unique();
+
+        return $query->whereIn('change_requests.id', $ids);
+    }
+
+    /**
+     * The requester has answered a question since $since and the request is
+     * back with the team. The public response form logs their answer as a move
+     * out of awaiting_user with no user; a team member's move has one.
+     */
+    public function scopeRequesterReplied($query, Carbon $since)
+    {
+        return $query->open()
+            ->where('change_requests.status', '!=', 'awaiting_user')
+            ->whereHas('statusLogs', fn ($log) => $log
+                ->where('old_status', 'awaiting_user')
+                ->whereNull('user_id')
+                ->where('created_at', '>=', $since));
+    }
+
     // ---- SLA helpers ----
 
     /**

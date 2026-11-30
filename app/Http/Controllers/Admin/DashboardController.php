@@ -14,6 +14,15 @@ use Illuminate\Support\Facades\Cache;
  */
 class DashboardController extends Controller
 {
+    /** An approver not heard from in this many working days needs chasing. */
+    public const APPROVER_WAIT_WORKING_DAYS = 3;
+
+    /** How long a requester's answer to a question stays flagged. */
+    public const REPLIED_WITHIN_DAYS = 2;
+
+    /** The content stages, in order, as the pipeline card shows them. */
+    private const CONTENT_STAGES = ['suggested', 'scoped', 'in_progress', 'awaiting_approval', 'approved', 'done'];
+
     public function index(Request $request)
     {
         $request->validate([
@@ -115,16 +124,20 @@ class DashboardController extends Controller
             ->sortByDesc('total')
             ->take(8);
 
-        $byCpt = $requests->groupBy(fn ($cr) => $cr->cptType?->name ?? ucfirst($cr->cpt_slug ?? 'Unknown'))
+        // Content is not a page type: it would show up here as one big "Content"
+        // bar. It has its own pipeline card instead.
+        $byCpt = $requests->reject(fn ($cr) => $cr->isContentRequest())->groupBy(fn ($cr) => $cr->cptType?->name ?? ucfirst($cr->cpt_slug ?? 'Unknown'))
             ->map(fn ($group) => $group->count())
             ->sortDesc()
             ->take(8);
 
-        // Approval friction
+        // Approval friction. A response recorded by hand can be dated before the
+        // approver was asked, which would count as negative time; it counts as
+        // an answer on the spot instead.
         $responded = $requests->flatMap->approvers->whereNotNull('responded_at');
         $approvals = [
             'avg_response_days' => $responded->isNotEmpty()
-                ? round($responded->map(fn ($a) => $a->created_at->diffInHours($a->responded_at) / 24)->avg(), 1)
+                ? round($responded->map(fn ($a) => max(0, Carbon::parse($a->requested_at ?? $a->created_at)->diffInHours($a->responded_at, false)) / 24)->avg(), 1)
                 : null,
             'responded' => $responded->count(),
             'rejected' => $responded->where('status', 'rejected')->count(),
@@ -156,14 +169,10 @@ class DashboardController extends Controller
      */
     private function currentState(): array
     {
-        $overdue = ChangeRequest::whereNotIn('status', ChangeRequest::TERMINAL_STATUSES)
-            ->select(['id', 'status', 'priority', 'created_at'])
-            ->get()
-            ->filter(fn ($cr) => $cr->isOverSla())
-            ->count();
+        $overdue = ChangeRequest::overdue()->count();
 
         $myRequests = ChangeRequest::where('assigned_to', auth()->id())
-            ->whereNotIn('status', ChangeRequest::TERMINAL_STATUSES)
+            ->open()
             ->count();
 
         // Scheduler heartbeat, written every minute by routes/console.php.
@@ -177,6 +186,110 @@ class DashboardController extends Controller
         $schedulerLastRun = is_numeric($heartbeat) ? Carbon::createFromTimestamp((int) $heartbeat) : null;
         $schedulerOk = $schedulerLastRun !== null && $schedulerLastRun->gt(now()->subMinutes(5));
 
-        return compact('overdue', 'myRequests', 'schedulerLastRun', 'schedulerOk');
+        return array_merge(
+            compact('overdue', 'myRequests', 'schedulerLastRun', 'schedulerOk'),
+            ['attention' => $this->needsAttention(), 'pipeline' => $this->contentPipeline()],
+        );
+    }
+
+    /**
+     * The to-do list: each group is a filter on the requests list, so the count
+     * here and the list it links to cannot disagree. Empty groups are dropped.
+     */
+    private function needsAttention(): array
+    {
+        $groups = [
+            [
+                'label' => 'New and unassigned',
+                'hint' => 'Nobody has picked these up yet.',
+                'query' => ChangeRequest::open()->whereNull('assigned_to'),
+                'params' => ['assigned_to' => 'unassigned'],
+            ],
+            [
+                'label' => 'Overdue',
+                'hint' => 'Past their SLA deadline.',
+                'query' => ChangeRequest::overdue(),
+                'params' => ['overdue' => 1],
+            ],
+            [
+                'label' => 'Waiting on an approver',
+                'hint' => 'Asked more than '.self::APPROVER_WAIT_WORKING_DAYS.' working days ago with no answer.',
+                'query' => ChangeRequest::waitingOnApprover(now()->subWeekdays(self::APPROVER_WAIT_WORKING_DAYS)),
+                'params' => ['approvers' => 'slow'],
+            ],
+            [
+                'label' => 'Requester replied',
+                'hint' => 'Answered a question in the last '.self::REPLIED_WITHIN_DAYS.' days.',
+                'query' => ChangeRequest::requesterReplied(now()->subDays(self::REPLIED_WITHIN_DAYS)),
+                'params' => ['replied' => 1],
+            ],
+        ];
+
+        return collect($groups)
+            ->map(function (array $group) {
+                $count = (clone $group['query'])->count();
+
+                return [
+                    'label' => $group['label'],
+                    'hint' => $group['hint'],
+                    'count' => $count,
+                    'url' => route('admin.requests.index', $group['params']),
+                    // A few by name, oldest first, so the list reads as things to do.
+                    'examples' => $count === 0 ? collect() : $group['query']
+                        ->with('cptType')
+                        ->oldest()
+                        ->take(3)
+                        ->get(['id', 'reference', 'request_type', 'page_url', 'page_title', 'public_title', 'content_type', 'cpt_slug', 'created_at']),
+                ];
+            })
+            ->filter(fn (array $group) => $group['count'] > 0)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Content as it stands: how many pieces are at each stage, and what is
+     * sitting with clinicians.
+     */
+    private function contentPipeline(): array
+    {
+        $counts = ChangeRequest::where('request_type', 'content')
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $stages = collect(self::CONTENT_STAGES)->map(fn (string $status) => [
+            'status' => $status,
+            'label' => $status === 'done' ? 'Live' : ChangeRequest::statusLabel($status, 'content'),
+            'count' => (int) ($counts[$status] ?? 0),
+        ]);
+
+        // Content can also be scheduled, paused or waiting on its suggester. Only
+        // shown when something is there, so the usual case stays six lines.
+        $elsewhere = $counts
+            ->except(array_merge(self::CONTENT_STAGES, ChangeRequest::TERMINAL_STATUSES))
+            ->map(fn ($total, $status) => [
+                'status' => $status,
+                'label' => ChangeRequest::statusLabel($status, 'content'),
+                'count' => (int) $total,
+            ])
+            ->values();
+
+        // When each clinician still to answer was asked.
+        $askedAt = ChangeRequest::where('request_type', 'content')
+            ->waitingOnApprover()
+            ->with(['approvers' => fn ($q) => $q->where('status', 'pending')->whereNotNull('token')])
+            ->get()
+            ->map(fn (ChangeRequest $cr) => $cr->approvers
+                ->map(fn ($a) => Carbon::parse($a->requested_at ?? $a->created_at))
+                ->min());
+
+        $oldest = $askedAt->filter()->min();
+
+        return [
+            'stages' => $stages->concat($elsewhere)->all(),
+            'with_clinicians' => $askedAt->count(),
+            'oldest_days' => $oldest ? (int) $oldest->diffInDays(now()) : null,
+        ];
     }
 }

@@ -42,7 +42,7 @@
 {{-- Where things stand right now. Deliberately above and outside the date range:
      an overdue request is overdue today whatever period is being reported on. --}}
 <div class="flex flex-wrap items-center gap-3 mb-6">
-    <a href="{{ route('admin.requests.index') }}"
+    <a href="{{ route('admin.requests.index', ['overdue' => 1]) }}"
        class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium border transition-colors
               {{ $overdue > 0 ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50' }}">
         <span class="text-lg font-bold leading-none">{{ $overdue }}</span> overdue
@@ -51,15 +51,64 @@
        class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 transition-colors">
         <span class="text-lg font-bold leading-none text-primary">{{ $myRequests }}</span> assigned to me
     </a>
+    {{-- When it is not running, the banner at the top says so; once is enough. --}}
     @if($schedulerOk)
     <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200" title="Last heartbeat {{ $schedulerLastRun->diffForHumans() }}">
         <span class="w-2 h-2 rounded-full bg-emerald-500 mr-2"></span>Scheduler running
     </span>
-    @else
-    <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200">
-        <span class="w-2 h-2 rounded-full bg-red-500 mr-2"></span>Scheduler not running
-    </span>
     @endif
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+    {{-- Needs attention: each group opens the requests list filtered to exactly it. --}}
+    <section class="card card-body lg:col-span-2" aria-labelledby="attentionTitle">
+        <h2 id="attentionTitle" class="card-title mb-4">Needs attention</h2>
+        @if($attention === [])
+            <p class="text-sm text-gray-500">Nothing needs attention right now.</p>
+        @else
+            <ul class="divide-y divide-gray-100">
+                @foreach($attention as $group)
+                <li class="py-3 first:pt-0 last:pb-0">
+                    <div class="flex items-baseline justify-between gap-3">
+                        <a href="{{ $group['url'] }}" class="text-sm font-medium text-gray-900 hover:text-primary">
+                            <span class="inline-flex items-center justify-center min-w-6 h-6 px-1.5 mr-2 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">{{ $group['count'] }}</span>{{ $group['label'] }}
+                        </a>
+                        <a href="{{ $group['url'] }}" class="text-xs font-medium text-primary hover:underline flex-shrink-0">{{ $group['count'] === 1 ? 'View' : 'View all '.$group['count'] }} &rarr;</a>
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1 ml-8">{{ $group['hint'] }}</p>
+                    <ul class="mt-1.5 ml-8 space-y-0.5">
+                        @foreach($group['examples'] as $req)
+                        <li class="text-sm truncate">
+                            <a href="{{ route('admin.requests.show', $req) }}" class="text-primary hover:underline">{{ $req->reference }}</a>
+                            <span class="text-gray-600 ml-1">{{ $req->isAccessRequest() ? 'Access: '.($req->cptType->name ?? $req->cpt_slug) : $req->subjectDescription() }}</span>
+                        </li>
+                        @endforeach
+                    </ul>
+                </li>
+                @endforeach
+            </ul>
+        @endif
+    </section>
+
+    {{-- Content pipeline: where every piece of content stands now. --}}
+    <section class="card card-body" aria-labelledby="pipelineTitle">
+        <h2 id="pipelineTitle" class="card-title mb-4">Content pipeline</h2>
+        <dl class="space-y-1.5">
+            @foreach($pipeline['stages'] as $stage)
+            <div class="flex items-center justify-between text-sm">
+                <dt><a href="{{ route('admin.requests.index', ['type' => 'content', 'status' => [$stage['status']]]) }}" class="text-gray-600 hover:text-primary hover:underline">{{ $stage['label'] }}</a></dt>
+                <dd class="font-semibold {{ $stage['count'] ? 'text-gray-900' : 'text-gray-300' }}">{{ $stage['count'] }}</dd>
+            </div>
+            @endforeach
+        </dl>
+        <a href="{{ route('admin.requests.index', ['type' => 'content', 'approvers' => 'waiting']) }}"
+           class="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-sm text-gray-700 hover:text-primary">
+            <span>With clinicians: <span class="font-semibold">{{ $pipeline['with_clinicians'] }}</span></span>
+            @if($pipeline['oldest_days'] !== null)
+                <span class="text-xs text-gray-500">oldest {{ $pipeline['oldest_days'] }} {{ $pipeline['oldest_days'] === 1 ? 'day' : 'days' }}</span>
+            @endif
+        </a>
+    </section>
 </div>
 
 {{-- Everything below is for the selected period. --}}
@@ -166,7 +215,8 @@
 
     {{-- By content type --}}
     <div class="card card-body">
-        <h2 class="card-title mb-4">Requests by Content Type</h2>
+        <h2 class="card-title mb-1">Requests by Content Type</h2>
+        <p class="text-xs text-gray-500 mb-4">Page changes and access requests. New content has its own pipeline above.</p>
         @php $maxCpt = max($byCpt->max() ?: 0, 1); @endphp
         <div class="space-y-3">
             @forelse($byCpt as $cpt => $count)
@@ -204,7 +254,7 @@
                 <dd class="text-2xl font-semibold {{ $approvals['rejected'] ? 'text-red-600' : 'text-gray-700' }} mt-1">{{ $approvals['rejected'] }}</dd>
             </div>
         </dl>
-        <p class="text-xs text-gray-500 mt-3">Response time is measured from when the approver was added to when they responded.</p>
+        <p class="text-xs text-gray-500 mt-3">Response time is measured from when the approver was asked to when they responded.</p>
     </div>
 
     {{-- Access requests --}}

@@ -2,8 +2,15 @@
 @section('title', 'Requests')
 
 @section('content')
-<x-admin.page-header title="Requests" lede="Everything asked for across all sites, newest first.">
-    {{-- Exports what the filters below are showing; with none set, that is everything. --}}
+@php
+    $selectedStatuses = (array) request('status', []);
+    $showingClosed = request()->boolean('closed');
+    $lede = (!empty($selectedStatuses) ? 'Requests' : ($showingClosed ? 'Open and closed requests' : 'Open requests'))
+        .' across all sites'
+        .(request('sort') ? '.' : ', most urgent first, then newest.');
+@endphp
+<x-admin.page-header title="Requests" :lede="$lede">
+    {{-- Exports what the filters below are showing: open requests unless asked otherwise. --}}
     <a href="{{ route('admin.requests.export', request()->query()) }}" class="btn btn-secondary">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
         Export CSV
@@ -11,44 +18,105 @@
 </x-admin.page-header>
 
 @php
-    $selectedStatuses = (array) request('status', []);
     $selectedSites = (array) request('site_id', []);
     $selectedPriorities = (array) request('priority', []);
     $myRequestsActive = request('my_requests');
     $currentSort = request('sort');
     $currentDir = request('direction', 'asc');
-    $sortParams = function($column) use ($currentSort, $currentDir) {
-        $params = request()->except('page');
+
+    // Every link on this page carries at least one parameter. A bare address
+    // brings back the last filters (see the controller), so "show everything"
+    // has to say so outright or it lands back on the old view.
+    $base = request()->except(['page', 'restored', 'scope']);
+    $listUrl = function (array $params) {
+        $params = array_filter($params, fn ($v) => $v !== null && $v !== '' && $v !== []);
+        return route('admin.requests.index', $params ?: ['scope' => 'all']);
+    };
+    // Turn one quick filter on or off, leaving the rest as they are.
+    $toggle = function (string $key, $value, array $exclusive = []) use ($base, $listUrl) {
+        $params = $base;
+        if ((string) ($params[$key] ?? '') === (string) $value) {
+            unset($params[$key]);
+        } else {
+            $params[$key] = $value;
+            foreach ($exclusive as $other) {
+                unset($params[$other]);
+            }
+        }
+        return $listUrl($params);
+    };
+    $sortParams = function($column) use ($currentSort, $currentDir, $base) {
+        $params = $base;
         $params['sort'] = $column;
         $params['direction'] = ($currentSort === $column && $currentDir === 'asc') ? 'desc' : 'asc';
         return $params;
     };
+
+    $chipKeys = ['my_requests', 'overdue', 'approvers', 'replied'];
+    $unassignedActive = request('assigned_to') === 'unassigned';
+    // All turns the quick filters off and keeps the rest (search, site and so on).
+    $allParams = array_diff_key($base, array_flip($chipKeys));
+    if ($unassignedActive) {
+        unset($allParams['assigned_to']);
+    }
+    $chips = [
+        ['label' => 'All', 'active' => !$unassignedActive && empty(array_filter(request()->only($chipKeys))), 'url' => $listUrl($allParams)],
+        ['label' => 'Mine', 'active' => (bool) $myRequestsActive, 'url' => $toggle('my_requests', 1, ['assigned_to'])],
+        ['label' => 'Unassigned', 'active' => $unassignedActive, 'url' => $toggle('assigned_to', 'unassigned', ['my_requests'])],
+        ['label' => 'Overdue', 'active' => request()->boolean('overdue'), 'url' => $toggle('overdue', 1)],
+        ['label' => 'With approvers', 'active' => request('approvers') === 'waiting', 'url' => $toggle('approvers', 'waiting')],
+    ];
+    // Reached from the dashboard's to-do list; shown only while in use.
+    if (request('approvers') === 'slow') {
+        $chips[] = ['label' => 'Approver waiting '.\App\Http\Controllers\Admin\DashboardController::APPROVER_WAIT_WORKING_DAYS.'+ working days', 'active' => true, 'url' => $toggle('approvers', 'slow')];
+    }
+    if (request()->boolean('replied')) {
+        $chips[] = ['label' => 'Requester replied', 'active' => true, 'url' => $toggle('replied', 1)];
+    }
 @endphp
 
-{{-- My Requests toggle --}}
-<div class="mb-4">
-    @php
-        $myParams = array_merge(request()->query(), ['my_requests' => 1]);
-        $allParams = request()->except('my_requests');
-    @endphp
-    <a href="{{ route('admin.requests.index', $allParams) }}"
-        class="inline-flex items-center px-4 py-1.5 text-sm font-medium rounded-full transition-colors {{ !$myRequestsActive ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200' }}">
-        All Requests
+@if(request('restored'))
+<p class="text-sm text-gray-500 mb-3" role="status">
+    Filters restored from your last visit ·
+    <a href="{{ route('admin.requests.index', ['scope' => 'all']) }}" class="font-medium text-primary hover:underline">Clear</a>
+</p>
+@endif
+
+{{-- Quick filters. Each is an on/off switch that keeps the other filters. --}}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <nav class="flex flex-wrap items-center gap-2" aria-label="Quick filters">
+        @foreach($chips as $chip)
+        <a href="{{ $chip['url'] }}" @if($chip['active']) aria-current="true" @endif
+            class="inline-flex items-center px-3.5 py-1.5 text-sm font-medium rounded-full transition-colors {{ $chip['active'] ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200' }}">
+            {{ $chip['label'] }}
+            @if($chip['active'] && $chip['label'] !== 'All')
+                <svg class="w-3 h-3 ml-1.5" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            @endif
+        </a>
+        @endforeach
+    </nav>
+    {{-- Picking statuses outright already decides whether closed ones show. --}}
+    @if(empty($selectedStatuses))
+    <a href="{{ $toggle('closed', 1) }}" role="switch" aria-checked="{{ $showingClosed ? 'true' : 'false' }}"
+        class="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900">
+        <span class="relative inline-flex h-5 w-9 flex-shrink-0 rounded-full transition-colors {{ $showingClosed ? 'bg-primary' : 'bg-gray-300' }}">
+            <span class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all {{ $showingClosed ? 'left-4.5' : 'left-0.5' }}"></span>
+        </span>
+        Show closed
     </a>
-    <a href="{{ route('admin.requests.index', $myParams) }}"
-        class="inline-flex items-center px-4 py-1.5 text-sm font-medium rounded-full transition-colors {{ $myRequestsActive ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200' }}">
-        My Requests
-    </a>
+    @endif
 </div>
 
 {{-- Filters --}}
 <form method="GET" action="{{ route('admin.requests.index') }}" class="card card-body mb-6" id="filterForm">
-    @if($myRequestsActive)<input type="hidden" name="my_requests" value="1">@endif
+    @foreach(['my_requests', 'overdue', 'approvers', 'replied', 'closed'] as $carried)
+        @if(request($carried))<input type="hidden" name="{{ $carried }}" value="{{ request($carried) }}">@endif
+    @endforeach
     @if($currentSort)<input type="hidden" name="sort" value="{{ $currentSort }}"><input type="hidden" name="direction" value="{{ $currentDir }}">@endif
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
-            <label class="block text-xs font-medium text-gray-500 mb-1">Search</label>
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="Reference, name, email..."
+            <label for="filterSearch" class="block text-xs font-medium text-gray-500 mb-1">Search</label>
+            <input type="text" id="filterSearch" name="search" value="{{ request('search') }}" placeholder="Reference, title, name, email..."
                 class="field-input">
         </div>
 
@@ -133,6 +201,16 @@
         </div>
 
         <div>
+            <label for="filterType" class="block text-xs font-medium text-gray-500 mb-1">Type</label>
+            <select id="filterType" name="type" onchange="this.form.submit()" class="field-input bg-white">
+                <option value="">All types</option>
+                @foreach(['change' => 'Change', 'content' => 'Content', 'access' => 'Access'] as $type => $typeLabel)
+                    <option value="{{ $type }}" {{ request('type') === $type ? 'selected' : '' }}>{{ $typeLabel }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <div>
             <label class="block text-xs font-medium text-gray-500 mb-1">From</label>
             <input type="date" name="date_from" value="{{ request('date_from') }}"
                 class="field-input" onchange="this.form.submit()">
@@ -143,9 +221,9 @@
                 class="field-input" onchange="this.form.submit()">
         </div>
     </div>
-    @if(request('search') || !empty($selectedStatuses) || !empty($selectedSites) || !empty($selectedPriorities) || request('date_from') || request('date_to') || request('assigned_to') || request('my_requests') || request('sort'))
+    @if(collect(request()->only(['search', 'status', 'site_id', 'priority', 'date_from', 'date_to', 'assigned_to', 'type', 'my_requests', 'overdue', 'approvers', 'replied', 'closed', 'sort']))->filter()->isNotEmpty())
     <div class="flex items-center justify-end gap-3 mt-3 pt-3 border-t border-gray-100">
-        <a href="{{ route('admin.requests.index') }}" onclick="localStorage.removeItem('acme_requests_filters')" class="text-sm text-gray-500 hover:text-gray-900">Clear filters</a>
+        <a href="{{ route('admin.requests.index', ['scope' => 'all']) }}" class="text-sm text-gray-500 hover:text-gray-900">Clear filters</a>
     </div>
     @endif
 </form>
@@ -199,8 +277,15 @@
             @forelse($requests as $req)
             <tr class="hover:bg-gray-50">
                 <td onclick="event.stopPropagation()">
-                    <input type="checkbox" class="row-checkbox h-3.5 w-3.5 text-primary border-gray-300 rounded" value="{{ $req->id }}">
+                    {{-- The statuses this row can take, so the bulk menu offers only those every selected row can. --}}
+                    <input type="checkbox" class="row-checkbox h-3.5 w-3.5 text-primary border-gray-300 rounded" value="{{ $req->id }}"
+                        data-status-options="{{ implode(' ', $req->statusOptions()) }}" aria-label="Select {{ $req->reference }}">
                 </td>
+                @php
+                    $subject = $req->isAccessRequest()
+                        ? 'Access: '.($req->cptType->name ?? $req->cpt_slug)
+                        : $req->subjectDescription();
+                @endphp
                 <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
                     <span class="inline-flex items-center whitespace-nowrap">
                         <a href="{{ route('admin.requests.show', $req) }}" class="text-primary hover:underline font-medium text-sm">{{ $req->reference }}</a>
@@ -210,8 +295,15 @@
                                 <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
                                 <span class="sr-only">New content request</span>
                             </span>
+                        @elseif($req->isAccessRequest())
+                            <span class="ml-1.5 text-gray-500" title="Access request">
+                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+                                <span class="sr-only">Access request</span>
+                            </span>
                         @endif
                     </span>
+                    {{-- What it is about, capped like the other free-text columns. --}}
+                    <span class="block max-w-[200px] truncate text-xs text-gray-500 mt-0.5" title="{{ $subject }}">{{ $subject }}</span>
                 </td>
                 {{-- Free-text columns are capped and cut short with an ellipsis (full text
                      on hover), so one long name cannot push the table into a sideways scroll. --}}
@@ -223,7 +315,10 @@
                 </td>
                 <td class="text-gray-600 cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
                     <div class="flex items-center space-x-1.5">
-                        @if($req->items_count > 0)
+                        @if(!in_array($req->request_type, ['change', null], true))
+                        {{-- Content and access requests have no line items to tick off. --}}
+                        <span class="text-xs text-gray-300">—</span>
+                        @elseif($req->items_count > 0)
                         <span class="text-xs {{ $req->items_done_count === $req->items_count ? 'text-emerald-600 font-medium' : 'text-gray-500' }}">{{ $req->items_done_count }}/{{ $req->items_count }}</span>
                         <div class="w-10 h-1.5 bg-gray-200 rounded-full overflow-hidden">
                             <div class="h-full rounded-full {{ $req->items_done_count === $req->items_count ? 'bg-emerald-500' : 'bg-primary' }}" style="width: {{ round(($req->items_done_count / $req->items_count) * 100) }}%"></div>
@@ -246,8 +341,11 @@
                 <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
                     <div class="flex items-center space-x-1.5">
                         @include('admin.partials.priority-badge', ['priority' => $req->priority ?? 'normal'])
-                        @if($req->slaStopped())
-                            <span class="inline-block w-2 h-2 rounded-full bg-purple-500 flex-shrink-0" title="Scheduled{{ $req->scheduled_date ? ' for ' . $req->scheduled_date->format('d M Y') : '' }}"></span>
+                        @if($req->isContentRequest())
+                            {{-- The change lane's SLA does not apply to content. --}}
+                        @elseif($req->slaStopped())
+                            {{-- Same words as the request page, so a pause reads the same everywhere. --}}
+                            <span class="inline-block w-2 h-2 rounded-full bg-purple-500 flex-shrink-0" title="{{ $req->slaPausedLabel() }}"></span>
                         @elseif($req->isActive())
                             @php $slaStatus = $req->slaStatus(); @endphp
                             @if($slaStatus === 'on_track')
@@ -261,7 +359,7 @@
                     </div>
                 </td>
                 <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
-                    @include('partials.status-badge', ['status' => $req->status])
+                    @include('partials.status-badge', ['status' => $req->status, 'requestType' => $req->request_type])
                 </td>
                 <td class="text-gray-500 cursor-pointer whitespace-nowrap" onclick="window.location='{{ route('admin.requests.show', $req) }}'">{{ $req->created_at->format('d M Y') }}</td>
             </tr>
@@ -292,15 +390,17 @@
                     Change Status
                     <svg class="w-3 h-3 ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                 </button>
-                <div id="bulkStatusMenu" class="hidden absolute bottom-full mb-2 right-0 w-48 bg-white border border-gray-200 rounded-lg shadow-xl py-1">
-                    {{-- Paused statuses need a reason, which a bulk action cannot
-                         carry — BulkActionController rejects them, so do not offer
-                         them. Labels come from the model, not a local copy. --}}
-                    @foreach(array_diff(\App\Models\ChangeRequest::STATUSES, \App\Models\ChangeRequest::SLA_PAUSED_STATUSES) as $status)
-                    <button type="button" onclick="bulkChangeStatus('{{ $status }}', this, '{{ \App\Models\ChangeRequest::statusLabel($status) }}')" class="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+                <div id="bulkStatusMenu" class="hidden absolute bottom-full mb-2 right-0 w-64 bg-white border border-gray-200 rounded-lg shadow-xl py-1 max-h-80 overflow-y-auto">
+                    {{-- Only statuses BulkActionController accepts: the others need a
+                         reason or a date per request. The script below hides any that
+                         some selected request cannot take. Labels come from the model. --}}
+                    <p class="px-4 pt-1.5 pb-2 text-xs text-gray-500 border-b border-gray-100">Each requester is emailed, as when changing one request.</p>
+                    @foreach(\App\Http\Controllers\Admin\BulkActionController::STATUSES as $status)
+                    <button type="button" data-bulk-status="{{ $status }}" onclick="bulkChangeStatus('{{ $status }}', this, '{{ \App\Models\ChangeRequest::statusLabel($status) }}')" class="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
                         {{ \App\Models\ChangeRequest::statusLabel($status) }}
                     </button>
                     @endforeach
+                    <p id="bulkStatusNone" class="hidden px-4 py-2 text-sm text-gray-500">No status fits every selected request. Select requests of one type.</p>
                 </div>
             </div>
 
@@ -332,24 +432,10 @@
 var form = document.getElementById('filterForm');
 var submitTimer = null;
 var csrfToken = document.querySelector('meta[name="csrf-token"]').content;
-var FILTER_KEY = 'acme_requests_filters';
 
-// Filter persistence — save filters to localStorage, restore on empty visit
-(function() {
-    var params = new URLSearchParams(window.location.search);
-    params.delete('page');
-    if (params.toString().length > 0) {
-        var saveParams = new URLSearchParams(window.location.search);
-        saveParams.delete('page');
-        localStorage.setItem(FILTER_KEY, '?' + saveParams.toString());
-    } else {
-        var saved = localStorage.getItem(FILTER_KEY);
-        if (saved) {
-            window.location.replace(window.location.pathname + saved);
-            return;
-        }
-    }
-})();
+// Filters used to be remembered here in the browser; the server remembers them
+// now, so drop the old copy rather than leave it lying around.
+try { localStorage.removeItem('acme_requests_filters'); } catch (e) {}
 
 // Debounced auto-submit -- waits 800ms after last checkbox change
 function debouncedSubmit() {
@@ -444,6 +530,23 @@ function updateBulkBar() {
     // Update select-all state
     selectAllCb.checked = rowCheckboxes.length > 0 && ids.length === rowCheckboxes.length;
     selectAllCb.indeterminate = ids.length > 0 && ids.length < rowCheckboxes.length;
+    updateBulkStatusMenu();
+}
+
+// Offer a status only if every selected request can take it, so a mixed
+// selection never reaches a status half of it will be skipped for.
+function updateBulkStatusMenu() {
+    var selected = Array.prototype.filter.call(rowCheckboxes, function(cb) { return cb.checked; });
+    var anyOffered = false;
+    document.querySelectorAll('[data-bulk-status]').forEach(function(btn) {
+        var status = btn.dataset.bulkStatus;
+        var fits = selected.length > 0 && selected.every(function(cb) {
+            return (cb.dataset.statusOptions || '').split(' ').indexOf(status) !== -1;
+        });
+        btn.classList.toggle('hidden', !fits);
+        if (fits) anyOffered = true;
+    });
+    document.getElementById('bulkStatusNone').classList.toggle('hidden', anyOffered);
 }
 
 selectAllCb.addEventListener('change', function() {
@@ -464,7 +567,10 @@ function deselectAll() {
 function bulkChangeStatus(status, btn, label) {
     var ids = getSelectedIds();
     if (!ids.length) return;
-    armConfirm(btn, 'Set ' + ids.length + ' request(s) to "' + (label || status) + '"?', function() { doBulkChangeStatus(status, ids); });
+    var effect = ids.length === 1
+        ? 'Updates 1 request and emails its requester.'
+        : 'Updates ' + ids.length + ' requests and emails their requesters.';
+    armConfirm(btn, 'Set to "' + (label || status) + '"? ' + effect + ' Click again to confirm.', function() { doBulkChangeStatus(status, ids); });
 }
 
 function doBulkChangeStatus(status, ids) {

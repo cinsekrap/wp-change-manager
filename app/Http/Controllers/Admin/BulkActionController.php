@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Mail\ContentPublished;
 use App\Mail\RequestAssigned;
+use App\Mail\RequestStatusChanged;
 use App\Models\ChangeRequest;
 use App\Models\ChangeRequestStatusLog;
 use App\Models\EmailLog;
@@ -14,47 +16,53 @@ use Illuminate\Http\Request;
 
 class BulkActionController extends Controller
 {
+    /**
+     * Statuses that can be set on several requests at once. The rest each need
+     * something per request that a bulk action cannot carry: a reason (declined,
+     * cancelled, on hold), a question (awaiting user) or a date (scheduled).
+     */
+    public const STATUSES = [
+        'suggested', 'scoped', 'in_progress', 'awaiting_approval',
+        'requested', 'requires_referral', 'referred', 'approved', 'training', 'trained', 'done',
+    ];
+
     public function bulkUpdateStatus(Request $request)
     {
         $request->validate([
             'ids' => 'required|array|min:1',
             'ids.*' => 'integer|exists:change_requests,id',
-            // Paused statuses need a per-request reason/message, so they can't be bulk-applied
-            'status' => 'required|in:' . implode(',', array_diff(ChangeRequest::STATUSES, ChangeRequest::SLA_PAUSED_STATUSES)),
+            'status' => 'required|in:' . implode(',', self::STATUSES),
         ]);
 
         $newStatus = $request->status;
+        $newLabel = ChangeRequest::statusLabel($newStatus);
         $updated = 0;
-        $skipped = 0;
+        $skips = [];
 
         foreach (ChangeRequest::whereIn('id', $request->ids)->get() as $cr) {
             $oldStatus = $cr->status;
 
-            if ($oldStatus === $newStatus) {
+            // Checked in this order so each skip names the real reason: a lane
+            // mismatch used to be reported as "outstanding approvals".
+            $reason = match (true) {
+                $oldStatus === $newStatus => "already {$newLabel}",
+                !in_array($newStatus, $cr->statusOptions()) => "{$newLabel} is not a step for {$cr->request_type} requests",
+                in_array($newStatus, ChangeRequest::POST_REFERRED_STATUSES) && !$cr->canMovePastReferred() => 'still waiting on approval',
+                default => null,
+            };
+
+            if ($reason !== null) {
+                $skips[] = ['reference' => $cr->reference, 'reason' => $reason];
                 continue;
             }
 
-            // Respect the approval gate
-            if (in_array($newStatus, ChangeRequest::POST_REFERRED_STATUSES) && !$cr->canMovePastReferred()) {
-                $skipped++;
-                continue;
-            }
-
-            // Skip statuses that don't apply to this request's type
-            // (e.g. "scheduled" for access requests)
-            if (!in_array($newStatus, $cr->statusOptions())) {
-                $skipped++;
-                continue;
-            }
-
-            $updateData = ['status' => $newStatus];
-
-            // Clear rejection reason when not declining/cancelling
-            if (!in_array($newStatus, ['declined', 'cancelled'])) {
-                $updateData['rejection_reason'] = null;
-            }
-
-            $cr->update($updateData);
+            // As the single-request form: none of the bulk statuses carries a
+            // reason or a date, and leaving Scheduled restarts the SLA clock.
+            $cr->update([
+                'status' => $newStatus,
+                'rejection_reason' => null,
+                'scheduled_date' => null,
+            ]);
 
             // Mark any unresolved items as not done when closing a request,
             // and clear pending approval tokens so stale links die with it
@@ -78,6 +86,8 @@ class BulkActionController extends Controller
                 newValues: ['status' => $newStatus],
             );
 
+            $this->notifyRequester($cr, $oldStatus, $newStatus);
+
             if ($newStatus === 'approved' && $cr->isAccessRequest()) {
                 ApprovalWorkflowService::startTraining($cr, auth()->id());
             }
@@ -86,28 +96,52 @@ class BulkActionController extends Controller
                 ApprovalWorkflowService::notifyAccessGranted($cr);
             }
 
-            // The content lane's emails were wired into the single-request path
-            // only, so bulk-completing skipped the "where it went live" email the
-            // whole lane exists to deliver.
-            if ($cr->isContentRequest() && $newStatus === 'done') {
-                $mailable = fn ($watcher = null) => new \App\Mail\ContentPublished($cr, $watcher);
-
-                \App\Models\EmailLog::dispatch($cr->requester_email, $mailable(), $cr);
-
-                $cr->watchers()->confirmed()->get()
-                    ->reject(fn ($w) => $w->email === $cr->requester_email)
-                    ->each(fn ($w) => \App\Models\EmailLog::dispatch($w->email, $mailable($w), $cr));
-            }
-
             $updated++;
         }
 
-        $message = "{$updated} request(s) updated.";
-        if ($skipped > 0) {
-            $message .= " {$skipped} skipped (outstanding approvals).";
+        return response()->json([
+            'success' => true,
+            'message' => $this->summary($updated, $skips),
+            'updated' => $updated,
+            'skipped' => count($skips),
+            'skips' => $skips,
+        ]);
+    }
+
+    /**
+     * The same emails a single status change sends, so selecting several
+     * requests is not a quiet way round telling their requesters.
+     */
+    private function notifyRequester(ChangeRequest $cr, string $oldStatus, string $newStatus): void
+    {
+        // On hold has its own email, but needs a reason, so it is never set in bulk.
+        if ($newStatus === 'done' && $cr->isContentRequest()) {
+            // Content going live tells the suggester, and everyone watching it, where it landed.
+            EmailLog::dispatch($cr->requester_email, new ContentPublished($cr), $cr);
+
+            $cr->watchers()->confirmed()->get()
+                ->reject(fn ($w) => $w->email === $cr->requester_email)
+                ->each(fn ($w) => EmailLog::dispatch($w->email, new ContentPublished($cr, $w), $cr));
+        } else {
+            EmailLog::dispatch($cr->requester_email, new RequestStatusChanged($cr, $oldStatus, $newStatus), $cr);
+        }
+    }
+
+    /** "2 requests updated. Skipped WCR-…-003 (still waiting on approval)." */
+    private function summary(int $updated, array $skips): string
+    {
+        $message = $updated === 1 ? '1 request updated.' : "{$updated} requests updated.";
+
+        if ($skips === []) {
+            return $message;
         }
 
-        return response()->json(['success' => true, 'message' => $message, 'updated' => $updated, 'skipped' => $skipped]);
+        $byReason = collect($skips)
+            ->groupBy('reason')
+            ->map(fn ($group, $reason) => $group->pluck('reference')->join(', ')." ({$reason})")
+            ->join('; ');
+
+        return "{$message} Skipped {$byReason}.";
     }
 
     public function bulkAssign(Request $request)
