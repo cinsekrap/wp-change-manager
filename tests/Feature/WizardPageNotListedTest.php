@@ -96,23 +96,22 @@ class WizardPageNotListedTest extends TestCase
         $this->assertSame('Opening times', ChangeRequest::firstOrFail()->page_title);
     }
 
-    public function test_the_wizard_offers_the_paste_route_and_the_team_address(): void
+    public function test_the_wizard_offers_the_paste_route_and_says_who_to_contact(): void
+    {
+        $this->site();
+
+        $this->get('/')->assertSuccessful()
+            ->assertSee("Can't find it? Paste the page address", false)
+            ->assertSee('id="pageUrlInput"', false)
+            ->assertSee('Contact the web team.');
+    }
+
+    public function test_the_internal_alert_inbox_is_never_published(): void
     {
         $this->site();
         Setting::set('new_request_alert_email', 'webteam@example.org');
 
         $this->get('/')->assertSuccessful()
-            ->assertSee("Can't find it? Paste the page address", false)
-            ->assertSee('id="pageUrlInput"', false)
-            ->assertSee('mailto:webteam@example.org', false);
-    }
-
-    public function test_without_a_team_address_the_wizard_still_says_who_to_contact(): void
-    {
-        $this->site();
-
-        $this->get('/')->assertSuccessful()
-            ->assertSee('Contact the web team.')
-            ->assertDontSee('mailto:', false);
+            ->assertDontSee('webteam@example.org', false);
     }
 }

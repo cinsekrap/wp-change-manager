@@ -63,6 +63,7 @@ class ConfigController extends Controller
                     'sort_order' => $q->sort_order,
                     'is_active' => $q->is_active,
                     'is_required' => $q->is_required,
+                    'applies_to' => $q->applies_to,
                 ];
             })->toArray();
         }
@@ -190,6 +191,9 @@ class ConfigController extends Controller
             $created = 0;
             $updated = 0;
 
+            // Only a value the app knows; anything else in an imported file is ignored.
+            $appliesTo = fn (array $q) => array_key_exists($q['applies_to'] ?? null, CheckQuestion::APPLIES_TO) ? $q['applies_to'] : null;
+
             foreach ($data['check_questions'] as $qData) {
                 if (empty($qData['question_text'])) {
                     continue;
@@ -203,6 +207,7 @@ class ConfigController extends Controller
                         'sort_order' => $qData['sort_order'] ?? $existing->sort_order,
                         'is_active' => $qData['is_active'] ?? $existing->is_active,
                         'is_required' => $qData['is_required'] ?? $existing->is_required,
+                        'applies_to' => $appliesTo($qData) ?? $existing->applies_to,
                     ]);
                     $updated++;
                 } else {
@@ -212,6 +217,7 @@ class ConfigController extends Controller
                         'sort_order' => $qData['sort_order'] ?? 0,
                         'is_active' => $qData['is_active'] ?? true,
                         'is_required' => $qData['is_required'] ?? true,
+                        'applies_to' => $appliesTo($qData) ?? 'change',
                     ]);
                     $created++;
                 }

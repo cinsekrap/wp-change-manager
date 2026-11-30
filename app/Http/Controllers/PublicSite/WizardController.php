@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\ChangeRequest;
 use App\Models\CheckQuestion;
 use App\Models\CptType;
-use App\Models\Setting;
 use App\Models\Site;
 use Illuminate\Support\Facades\Cache;
 
@@ -20,11 +19,7 @@ class WizardController extends Controller
 
         $contentTypes = config('content-types');
         $contentWaitDays = self::averageContentWaitDays();
-        // The inbox that hears about every new request is the team's own, so it
-        // is the address to give someone who can't find their page.
-        $contactEmail = Setting::get('new_request_alert_email') ?: null;
-
-        return view('public.wizard', compact('sites', 'cptTypes', 'questions', 'contentTypes', 'contentWaitDays', 'contactEmail'));
+        return view('public.wizard', compact('sites', 'cptTypes', 'questions', 'contentTypes', 'contentWaitDays'));
     }
 
     /**

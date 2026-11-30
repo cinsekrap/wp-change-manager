@@ -49,12 +49,9 @@
                 <input type="url" id="pageUrlInput" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="pageUrlHelp"
                     class="field-input bg-white">
                 <p class="mt-3 text-sm text-gray-600">
-                    Still stuck?
-                    @if($contactEmail)
-                        Contact the web team at <a href="mailto:{{ $contactEmail }}" class="text-primary underline">{{ $contactEmail }}</a>.
-                    @else
-                        Contact the web team.
-                    @endif
+                    {{-- No address here: the alert inbox is internal and was never
+                         chosen to be published on a public page. --}}
+                    Still stuck? Contact the web team.
                 </p>
             </div>
         </div>

@@ -2,11 +2,10 @@
 (function() {
     const STORAGE_KEY = 'acme_change_wizard';
     const cptTypesData = @json($cptTypes->keyBy('slug'));
-    const CONTACT_EMAIL = @json($contactEmail);
-
-    // Where to turn when the wizard can't help: the team's inbox if one is set.
+    // Where to turn when the wizard can't help. No address: the only one in
+    // settings is the internal alert inbox, which isn't meant for the public.
     function contactSentence() {
-        return CONTACT_EMAIL ? `Contact the web team at ${CONTACT_EMAIL}.` : 'Contact the web team.';
+        return 'Contact the web team.';
     }
 
     function esc(str) {
