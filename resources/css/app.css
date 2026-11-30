@@ -115,7 +115,7 @@
     .table td     { @apply px-5 py-3.5 text-sm border-b border-gray-100; }
     .table tbody tr:last-child td { @apply border-b-0; }
     /* Wide lists (Requests) trade a little padding for fitting without a sideways scroll. */
-    .table-compact th, .table-compact td { @apply px-4; }
+    .table-compact th, .table-compact td { @apply px-3; }
 
     /* Empty state. Says what goes here, and offers the way to add it. */
     .empty-state   { @apply px-6 py-10 text-center; }
