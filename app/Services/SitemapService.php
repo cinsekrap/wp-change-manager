@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CptType;
 use App\Models\Site;
 use App\Models\SitemapPage;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -13,7 +14,33 @@ class SitemapService
 {
     protected int $timeout = 30;
 
+    /**
+     * After a failed refresh, how long the public wizard leaves a site alone.
+     * Without it every visitor retried a broken sitemap and waited out the
+     * timeout, when the pages already held were good enough to choose from.
+     */
+    public const FAILURE_BACKOFF_MINUTES = 15;
+
     public function refresh(Site $site): array
+    {
+        $result = $this->attemptRefresh($site);
+
+        // A timestamp, not the result: only scalars go in the cache.
+        if ($result['success']) {
+            Cache::forget(self::failureKey($site));
+        } else {
+            Cache::put(self::failureKey($site), now()->timestamp, now()->addMinutes(self::FAILURE_BACKOFF_MINUTES));
+        }
+
+        return $result;
+    }
+
+    public static function failureKey(Site $site): string
+    {
+        return "sitemap_refresh_failed_{$site->id}";
+    }
+
+    protected function attemptRefresh(Site $site): array
     {
         try {
             $sitemapUrl = $site->sitemap_url ?: $this->discover($site->domain);
@@ -210,11 +237,16 @@ class SitemapService
 
     public function needsRefresh(Site $site): bool
     {
-        if (!$site->sitemap_refreshed_at) {
-            return true;
+        $stale = !$site->sitemap_refreshed_at
+            || $site->sitemap_refreshed_at->diffInHours(now()) >= 24;
+
+        if (! $stale) {
+            return false;
         }
 
-        return $site->sitemap_refreshed_at->diffInHours(now()) >= 24;
+        // Backing off after a failure, as long as there are pages to fall back
+        // on. With none, trying again is the only way anyone gets a list.
+        return ! (Cache::has(self::failureKey($site)) && $this->hasData($site));
     }
 
     public function hasData(Site $site): bool

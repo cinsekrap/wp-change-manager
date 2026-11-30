@@ -98,7 +98,7 @@ class SuggestionsController extends Controller
         // card it was typed into rather than under all of them.
         $validator = Validator::make($request->only('email'), ['email' => 'required|email|max:255']);
         if ($validator->fails()) {
-            return back()
+            return $this->backToCard($reference)
                 ->withErrors($validator, 'watch')
                 ->withInput($request->only('email') + ['watch_reference' => $reference]);
         }
@@ -115,7 +115,7 @@ class SuggestionsController extends Controller
         $answer = 'Almost there — check your email and confirm you want these updates.';
 
         if ($watcher->confirmed_at) {
-            return back()->with('success', $answer)->with('watched', $reference);
+            return $this->backToCard($reference)->with('success', $answer)->with('watched', $reference);
         }
 
         // An unconfirmed watcher keeps the token it was already sent. Reissuing
@@ -130,7 +130,18 @@ class SuggestionsController extends Controller
 
         EmailLog::dispatch($watcher->email, new \App\Mail\WatchConfirmation($changeRequest, $watcher), $changeRequest);
 
-        return back()->with('success', $answer)->with('watched', $reference);
+        return $this->backToCard($reference)->with('success', $answer)->with('watched', $reference);
+    }
+
+    /**
+     * Back to the card the form was on. The answer, or the error, is shown on
+     * that card, and on a long list a plain reload left it off-screen.
+     */
+    private function backToCard(string $reference)
+    {
+        $previous = strtok(url()->previous(route('suggestions')), '#');
+
+        return redirect()->to($previous.'#suggestion-'.$reference);
     }
 
     /**

@@ -7,8 +7,8 @@
     <div class="flex items-center justify-between mb-6">
         <h1 class="page-title font-mono">{{ $changeRequest->reference }}</h1>
         @php
-                                    $badgeColor = \App\Models\ChangeRequest::statusColor($changeRequest->status);
-            $badgeLabel = \App\Models\ChangeRequest::statusLabel($changeRequest->status);
+            $badgeColor = \App\Models\ChangeRequest::statusColor($changeRequest->status);
+            $badgeLabel = \App\Models\ChangeRequest::statusLabel($changeRequest->status, $changeRequest->request_type);
         @endphp
         <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium {{ $badgeColor }}">
             {{ $badgeLabel }}
@@ -134,7 +134,23 @@
                 'text' => 'This request has been cancelled and will not be actioned.',
             ],
         ];
+        // Content that is done has gone live, which is a different thing to tell
+        // someone from "the changes you asked for have been made".
+        if ($changeRequest->isContentRequest()) {
+            $statusExplainers['done']['title'] = "It's live";
+            $statusExplainers['done']['text'] = 'Your content has been published.';
+        }
         $explainer = $statusExplainers[$changeRequest->status] ?? null;
+
+        // This page only ever reaches the requester (their signed link, or their
+        // reference with their own email), so the published links can show here.
+        $publishedLinks = $changeRequest->isContentRequest()
+            ? $changeRequest->allSites()
+                ->map(fn ($s) => ['site' => $s] + $changeRequest->publishedFor($s->id))
+                ->filter(fn ($p) => $p['published_url'])
+                ->values()
+            : collect();
+        $liveContent = $changeRequest->isContentRequest() && $changeRequest->status === 'done';
     @endphp
     @if($explainer)
     <div data-status-explainer class="rounded-lg border p-5 mb-6 {{ $explainer['bg'] }}">
@@ -142,7 +158,17 @@
             <svg class="w-6 h-6 {{ $explainer['iconColor'] }} flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">{!! $explainer['icon'] !!}</svg>
             <div>
                 <h2 class="card-title">{{ $explainer['title'] }}</h2>
-                <p class="text-sm text-gray-600 mt-1">{{ $explainer['text'] }}</p>
+                <p class="text-sm text-gray-600 mt-1">{{ $explainer['text'] }}@if ($liveContent && $publishedLinks->isNotEmpty()) Here's where it went:@endif</p>
+                @if ($liveContent && $publishedLinks->isNotEmpty())
+                    <ul data-published-links class="mt-2 space-y-1">
+                        @foreach ($publishedLinks as $published)
+                            <li class="text-sm">
+                                <a href="{{ \App\Support\SafeUrl::for($published['published_url']) ?? '#' }}" class="text-primary underline">{{ $published['published_title'] ?: $published['published_url'] }}</a>
+                                <span class="text-gray-500">— {{ $published['site']->name }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
             </div>
         </div>
     </div>
@@ -151,10 +177,12 @@
     {{-- Details card --}}
     <div class="card card-body mb-6">
         <dl class="space-y-3 text-sm">
+            @unless ($changeRequest->isContentRequest())
             <div class="flex justify-between">
                 <dt class="text-gray-500">Site</dt>
                 <dd class="text-gray-900 font-medium">{{ $changeRequest->site?->name ?? 'Not yet decided' }}</dd>
             </div>
+            @endunless
             @if($changeRequest->isAccessRequest())
             <div class="flex justify-between">
                 <dt class="text-gray-500">Access to</dt>
@@ -174,9 +202,10 @@
                     @endif
                 </dd>
             </div>
+            @php $contentSites = $changeRequest->allSites(); @endphp
             <div class="flex justify-between">
-                <dt class="text-gray-500">Sites</dt>
-                <dd class="text-gray-900 font-medium text-right">{{ $changeRequest->allSites()->pluck('name')->join(', ') }}</dd>
+                <dt class="text-gray-500">{{ $contentSites->count() > 1 ? 'Sites' : 'Site' }}</dt>
+                <dd class="text-gray-900 font-medium text-right">{{ $contentSites->isEmpty() ? 'Not yet decided' : $contentSites->pluck('name')->join(', ') }}</dd>
             </div>
             @else
             <div class="flex justify-between">
@@ -209,22 +238,17 @@
         </dl>
     </div>
 
-    @php
-    $publishedAnywhere = $changeRequest->isContentRequest()
-        && $changeRequest->allSites()->contains(fn ($s) => $changeRequest->publishedFor($s->id)['published_url']);
-@endphp
-@if ($publishedAnywhere)
+    {{-- Live content lists its links in the explainer above; this covers a
+         page published before the request was marked live. --}}
+    @if ($publishedLinks->isNotEmpty() && ! $liveContent)
     <div class="card card-body mb-6">
         <h3 class="text-sm font-semibold text-gray-700 mb-3">Where it went live</h3>
         <ul class="space-y-2">
-            @foreach ($changeRequest->allSites() as $site)
-                @php $published = $changeRequest->publishedFor($site->id); @endphp
-                @if ($published['published_url'])
-                    <li class="text-sm">
-                        <a href="{{ \App\Support\SafeUrl::for($published['published_url']) ?? '#' }}" class="text-primary underline">{{ $published['published_title'] ?: $published['published_url'] }}</a>
-                        <span class="text-gray-500">— {{ $site->name }}</span>
-                    </li>
-                @endif
+            @foreach ($publishedLinks as $published)
+                <li class="text-sm">
+                    <a href="{{ \App\Support\SafeUrl::for($published['published_url']) ?? '#' }}" class="text-primary underline">{{ $published['published_title'] ?: $published['published_url'] }}</a>
+                    <span class="text-gray-500">— {{ $published['site']->name }}</span>
+                </li>
             @endforeach
         </ul>
     </div>
@@ -302,7 +326,7 @@
                 @foreach ($changeRequest->statusLogs as $log)
                     @php
                         $logColor = \App\Models\ChangeRequest::statusColor($log->new_status);
-                        $logLabel = \App\Models\ChangeRequest::statusLabel($log->new_status);
+                        $logLabel = \App\Models\ChangeRequest::statusLabel($log->new_status, $changeRequest->request_type);
                     @endphp
                     <li class="ml-4">
                         <div class="absolute -left-1.5 mt-1.5 w-3 h-3 rounded-full border-2 border-white bg-gray-300"></div>

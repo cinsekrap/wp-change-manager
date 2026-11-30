@@ -187,8 +187,9 @@
         } elseif ($isContentRequest ?? false) {
             // The content lane has its own shape; the change-lane steps left every
             // dot grey, so an email announcing progress showed none.
+            // Named as the admin names them, so the two never disagree.
             $steps = ['suggested', 'scoped', 'in_progress', 'awaiting_approval', 'approved', 'done'];
-            $stepLabels = ['Suggested', 'Sized up', 'Being written', 'Approval', 'Approved', 'Live'];
+            $stepLabels = array_map(fn ($step) => \App\Models\ChangeRequest::statusLabel($step, 'content'), $steps);
         } else {
             $steps = ['requested', 'referred', 'approved', 'scheduled', 'done'];
             $stepLabels = ['Submitted', 'Referred', 'Approved', 'Scheduled', 'Complete'];

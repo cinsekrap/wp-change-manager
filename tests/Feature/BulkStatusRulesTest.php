@@ -110,7 +110,7 @@ class BulkStatusRulesTest extends TestCase
         $response->assertJson(['updated' => 2, 'skipped' => 2]);
 
         $reasons = collect($response->json('skips'))->pluck('reason', 'reference');
-        $this->assertSame('still waiting on approval', $reasons[$gated->reference]);
+        $this->assertSame('waiting on 1 approver', $reasons[$gated->reference]);
         $this->assertSame('already Approved', $reasons[$already->reference]);
 
         // A lane mismatch is not reported as outstanding approvals.

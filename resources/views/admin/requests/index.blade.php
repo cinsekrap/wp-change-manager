@@ -279,7 +279,7 @@
                 <td onclick="event.stopPropagation()">
                     {{-- The statuses this row can take, so the bulk menu offers only those every selected row can. --}}
                     <input type="checkbox" class="row-checkbox h-3.5 w-3.5 text-primary border-gray-300 rounded" value="{{ $req->id }}"
-                        data-status-options="{{ implode(' ', $req->statusOptions()) }}" aria-label="Select {{ $req->reference }}">
+                        data-status-options="{{ implode(' ', $req->statusOptions()) }}" data-request-type="{{ $req->request_type }}" aria-label="Select {{ $req->reference }}">
                 </td>
                 @php
                     $subject = $req->isAccessRequest()
@@ -396,8 +396,14 @@
                          some selected request cannot take. Labels come from the model. --}}
                     <p class="px-4 pt-1.5 pb-2 text-xs text-gray-500 border-b border-gray-100">Each requester is emailed, as when changing one request.</p>
                     @foreach(\App\Http\Controllers\Admin\BulkActionController::STATUSES as $status)
-                    <button type="button" data-bulk-status="{{ $status }}" onclick="bulkChangeStatus('{{ $status }}', this, '{{ \App\Models\ChangeRequest::statusLabel($status) }}')" class="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
-                        {{ \App\Models\ChangeRequest::statusLabel($status) }}
+                    {{-- Content names some statuses differently ("Live" for Done); the
+                         script picks the label that fits what is selected. --}}
+                    @php
+                        $bulkLabel = \App\Models\ChangeRequest::statusLabel($status);
+                        $bulkContentLabel = \App\Models\ChangeRequest::statusLabel($status, 'content');
+                    @endphp
+                    <button type="button" data-bulk-status="{{ $status }}" data-label="{{ $bulkLabel }}" data-label-content="{{ $bulkContentLabel }}" onclick="bulkChangeStatus('{{ $status }}', this)" class="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+                        {{ $bulkLabel }}
                     </button>
                     @endforeach
                     <p id="bulkStatusNone" class="hidden px-4 py-2 text-sm text-gray-500">No status fits every selected request. Select requests of one type.</p>
@@ -537,6 +543,7 @@ function updateBulkBar() {
 // selection never reaches a status half of it will be skipped for.
 function updateBulkStatusMenu() {
     var selected = Array.prototype.filter.call(rowCheckboxes, function(cb) { return cb.checked; });
+    var contentCount = selected.filter(function(cb) { return cb.dataset.requestType === 'content'; }).length;
     var anyOffered = false;
     document.querySelectorAll('[data-bulk-status]').forEach(function(btn) {
         var status = btn.dataset.bulkStatus;
@@ -545,6 +552,13 @@ function updateBulkStatusMenu() {
         });
         btn.classList.toggle('hidden', !fits);
         if (fits) anyOffered = true;
+
+        // Content's name when every row is content, both when the lanes are mixed.
+        var label = btn.dataset.label;
+        if (btn.dataset.labelContent !== label && contentCount > 0) {
+            label = contentCount === selected.length ? btn.dataset.labelContent : label + ' / ' + btn.dataset.labelContent;
+        }
+        btn.textContent = label;
     });
     document.getElementById('bulkStatusNone').classList.toggle('hidden', anyOffered);
 }
@@ -564,9 +578,10 @@ function deselectAll() {
     updateBulkBar();
 }
 
-function bulkChangeStatus(status, btn, label) {
+function bulkChangeStatus(status, btn) {
     var ids = getSelectedIds();
     if (!ids.length) return;
+    var label = btn.textContent.trim();
     var effect = ids.length === 1
         ? 'Updates 1 request and emails its requester.'
         : 'Updates ' + ids.length + ' requests and emails their requesters.';

@@ -110,7 +110,7 @@ class ListCompletenessTest extends TestCase
 
         foreach (\App\Http\Controllers\Admin\BulkActionController::STATUSES as $status) {
             $this->assertStringContainsString(
-                "bulkChangeStatus('{$status}', this, '".e(ChangeRequest::statusLabel($status))."')",
+                'data-bulk-status="'.$status.'" data-label="'.e(ChangeRequest::statusLabel($status)).'" data-label-content="'.e(ChangeRequest::statusLabel($status, 'content')).'"',
                 $html,
                 "The bulk menu does not render the canonical label for '{$status}'"
             );

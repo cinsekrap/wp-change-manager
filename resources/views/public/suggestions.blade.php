@@ -74,7 +74,7 @@
                     <div class="flex flex-wrap gap-2">
                         <input type="email" id="watch-{{ $entry->id }}" name="email" required autocomplete="email"
                             value="{{ $isThisCard ? old('email') : '' }}"
-                            @if($watchError) aria-invalid="true" aria-describedby="watch-{{ $entry->id }}-error" @endif
+                            @if($watchError) aria-invalid="true" aria-describedby="watch-{{ $entry->id }}-error" autofocus @endif
                             class="field-input flex-1 min-w-0 {{ $watchError ? 'border-status-error' : '' }}">
                         <button type="submit" class="btn btn-primary">Send me updates</button>
                     </div>
