@@ -116,20 +116,21 @@ class ContentRequestSchemaTest extends TestCase
         $change = $this->contentRequest($home, ['request_type' => 'change', 'status' => 'requested']);
         $access = $this->contentRequest($home, ['request_type' => 'access', 'status' => 'requested']);
 
-        // Content gets the suggestion/funding states and can still be scheduled.
-        $this->assertContains('awaiting_funding', $content->statusOptions());
+        // Content gets the suggestion states and can still be scheduled.
+        $this->assertContains('scoped', $content->statusOptions());
+        $this->assertNotContains('awaiting_funding', $content->statusOptions());
         $this->assertContains('scheduled', $content->statusOptions());
         $this->assertNotContains('training', $content->statusOptions());
 
         // Change requests are unchanged by this work.
-        $this->assertNotContains('awaiting_funding', $change->statusOptions());
+        $this->assertNotContains('scoped', $change->statusOptions());
         $this->assertNotContains('training', $change->statusOptions());
         $this->assertContains('scheduled', $change->statusOptions());
 
         // Access requests keep training and lose scheduling, as before.
         $this->assertContains('training', $access->statusOptions());
         $this->assertNotContains('scheduled', $access->statusOptions());
-        $this->assertNotContains('awaiting_funding', $access->statusOptions());
+        $this->assertNotContains('scoped', $access->statusOptions());
     }
 
     public function test_content_statuses_do_not_pause_the_sla(): void

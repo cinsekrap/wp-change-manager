@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Mail\ContentAwaitingFunding;
 use App\Mail\ContentPublished;
 use App\Models\ChangeRequest;
 use App\Models\Site;
@@ -34,16 +33,17 @@ class ContentLifecycleTest extends TestCase
         ], $overrides));
     }
 
-    public function test_moving_to_awaiting_funding_tells_the_suggester_why_it_will_take_time(): void
+    public function test_awaiting_funding_is_no_longer_a_status(): void
     {
         $request = $this->contentRequest(['status' => 'scoped']);
 
         $this->loginAsAdmin();
 
+        // Funding approval was removed; Sized Up goes straight to Being Written.
         $this->patch(route('admin.requests.status', $request), ['status' => 'awaiting_funding'])
-            ->assertRedirect();
+            ->assertSessionHasErrors('status');
 
-        Mail::assertSent(ContentAwaitingFunding::class);
+        $this->assertSame('scoped', $request->fresh()->status);
     }
 
     public function test_publishing_tells_the_suggester_where_it_landed(): void

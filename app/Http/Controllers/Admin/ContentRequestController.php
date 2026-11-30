@@ -19,7 +19,7 @@ use Illuminate\Validation\Rule;
  * "content we want to exist" is a legitimate state. It still enters at
  * `suggested` and goes through the same gates as a suggestion from the wizard,
  * because the point of those gates is that nothing is committed until it is
- * agreed and funded, whoever raised it.
+ * agreed, whoever raised it.
  *
  * Every field here is optional bar the working title: the designer can fill in
  * as much of the brief as they already know and leave the rest.
@@ -46,7 +46,6 @@ class ContentRequestController extends Controller
             'additional_site_ids.*' => 'exists:sites,id',
             'assigned_to' => 'nullable|exists:users,id',
             'priority' => ['nullable', Rule::in(ChangeRequest::PRIORITIES)],
-            'estimated_hours' => 'nullable|numeric|min:0|max:9999',
             'deadline_date' => 'nullable|date',
             'deadline_reason' => 'nullable|string|max:1000',
             'brief' => 'nullable|array',
@@ -84,7 +83,6 @@ class ContentRequestController extends Controller
                 'is_new_page' => true,
                 'content_type' => $validated['content_type'] ?? null,
                 'content_brief' => $brief ?: null,
-                'estimated_hours' => $validated['estimated_hours'] ?? null,
                 // Enters at the same gate as a suggestion from the public wizard.
                 'status' => 'suggested',
                 'priority' => $validated['priority'] ?? 'normal',

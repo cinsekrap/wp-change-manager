@@ -14,13 +14,11 @@ class UiListsTest extends TestCase
     /** Every admin list, and the words it should open with. */
     private const LISTS = [
         'admin.requests.index' => 'Everything asked for across all sites',
-        'admin.funding' => 'Content that needs hours agreed',
         'admin.sites.index' => 'The websites requests can be made against',
         'admin.cpts.index' => 'The kinds of page each site has',
         'admin.questions.index' => 'Asked before a request is submitted',
         'admin.users.index' => 'People who can sign in',
         'admin.clinical-approvers.index' => 'sign off content as clinically safe',
-        'admin.funding-approvers.index' => 'agree to spend content design hours',
         'admin.audit-log' => 'Every change made in the admin',
     ];
 
@@ -54,13 +52,11 @@ class UiListsTest extends TestCase
     {
         $map = [
             'admin.requests.index' => 'admin/requests/index',
-            'admin.funding' => 'admin/funding',
             'admin.sites.index' => 'admin/sites/index',
             'admin.cpts.index' => 'admin/cpts/index',
             'admin.questions.index' => 'admin/questions/index',
             'admin.users.index' => 'admin/users/index',
             'admin.clinical-approvers.index' => 'admin/clinical-approvers/index',
-            'admin.funding-approvers.index' => 'admin/funding-approvers/index',
             'admin.audit-log' => 'admin/audit-log/index',
         ];
 

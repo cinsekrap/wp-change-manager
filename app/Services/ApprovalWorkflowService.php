@@ -160,7 +160,7 @@ class ApprovalWorkflowService
 
         // A clinician turning down copy is saying it is not safe as written, not
         // that the page should not exist. Content goes back to the designer who
-        // wrote it, keeping the brief, the funding and the hours already spent.
+        // wrote it, keeping the brief and the work already done.
         // Declining outright stays available as a deliberate status change.
         $newStatus = $changeRequest->isContentRequest() ? 'in_progress' : 'declined';
 

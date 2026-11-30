@@ -19,7 +19,6 @@ class UiFormsTest extends TestCase
         'admin.questions.create',
         'admin.users.create',
         'admin.clinical-approvers.create',
-        'admin.funding-approvers.create',
     ];
 
     public function test_every_form_renders(): void
@@ -36,7 +35,7 @@ class UiFormsTest extends TestCase
     {
         $views = [
             'admin/requests/create-content', 'admin/sites/form', 'admin/questions/form',
-            'admin/users/form', 'admin/clinical-approvers/form', 'admin/funding-approvers/form',
+            'admin/users/form', 'admin/clinical-approvers/form',
         ];
 
         $missing = [];
@@ -55,7 +54,7 @@ class UiFormsTest extends TestCase
     {
         $views = [
             'admin/requests/create-content', 'admin/sites/form', 'admin/questions/form',
-            'admin/users/form', 'admin/clinical-approvers/form', 'admin/funding-approvers/form',
+            'admin/users/form', 'admin/clinical-approvers/form',
         ];
 
         $missing = [];

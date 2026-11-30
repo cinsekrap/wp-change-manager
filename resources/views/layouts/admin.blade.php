@@ -11,7 +11,7 @@
     <nav class="bg-white border-b border-gray-200">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex items-center justify-between h-14">
-                @php $isContent = request()->routeIs('admin.requests.content.*', 'admin.funding'); @endphp
+                @php $isContent = request()->routeIs('admin.requests.content.*'); @endphp
                 @php $isConfig = request()->routeIs('admin.sites.*', 'admin.cpts.*', 'admin.questions.*', 'admin.settings.*', 'admin.settings.updates*', 'admin.settings.config*', 'admin.settings.notifications*', 'admin.users.*', 'admin.audit-log'); @endphp
                 <div class="flex items-center space-x-6">
                     <a href="{{ route('admin.dashboard') }}" class="text-base font-semibold tracking-tight text-gray-900">{{ config('app.name') }}</a>
@@ -26,26 +26,12 @@
                             Requests
                         </a>
 
-                        {{-- Content: the work the team starts and runs itself, as opposed
-                             to requests that arrive from the public form. --}}
-                        <div class="relative" id="contentDropdown">
-                            <button type="button" onclick="document.getElementById('contentMenu').classList.toggle('hidden')"
-                                class="flex items-center px-3 py-2 text-sm font-medium rounded-lg {{ $isContent ? 'bg-primary/10 text-primary' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50' }}">
-                                <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                Content
-                                <svg class="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                            </button>
-                            <div id="contentMenu" class="hidden absolute left-0 mt-1 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
-                                <a href="{{ route('admin.requests.content.create') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.requests.content.*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
-                                    <svg class="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-                                    New Content
-                                </a>
-                                <a href="{{ route('admin.funding') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.funding') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
-                                    <svg class="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                    Funding
-                                </a>
-                            </div>
-                        </div>
+                        {{-- Content the team starts and runs itself, as opposed to
+                             requests that arrive from the public form. --}}
+                        <a href="{{ route('admin.requests.content.create') }}" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg {{ $isContent ? 'bg-primary/10 text-primary' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50' }}">
+                            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            New Content
+                        </a>
 
                         {{-- Configuration dropdown --}}
                         <div class="relative" id="configDropdown">
@@ -78,9 +64,6 @@
                                 </a>
                                 <a href="{{ route('admin.clinical-approvers.index') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.clinical-approvers.*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
                                     Clinical approvers
-                                </a>
-                                <a href="{{ route('admin.funding-approvers.index') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.funding-approvers.*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
-                                    Funding approvers
                                 </a>
 
                                 <p class="px-4 pt-3 pb-1 group-label">System</p>
@@ -178,7 +161,7 @@
 
 <script>
 document.addEventListener('click', function(e) {
-    [['contentDropdown','contentMenu'], ['configDropdown','configMenu'], ['userDropdown','userMenu']].forEach(function(pair) {
+    [['configDropdown','configMenu'], ['userDropdown','userMenu']].forEach(function(pair) {
         var dd = document.getElementById(pair[0]);
         var menu = document.getElementById(pair[1]);
         if (dd && menu && !dd.contains(e.target)) menu.classList.add('hidden');

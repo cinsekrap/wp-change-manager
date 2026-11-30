@@ -61,7 +61,7 @@ return [
         'name' => 'Request Assigned',
         'description' => 'Sent to an admin when a change request is assigned to them.',
         'subject' => 'Request {reference} — Assigned to you',
-        'body' => 'This request has been assigned to you. Please review the details below. If it is a content suggestion that has not been funded yet, there is nothing to do until it moves on — this is just so you know it is with you.',
+        'body' => 'This request has been assigned to you. Please review the details below.',
         'placeholders' => ['reference', 'site_name', 'page_title', 'requester_name', 'assignee_name'],
     ],
 
@@ -133,7 +133,7 @@ return [
         'name' => 'Content Suggestion Received',
         'description' => 'Sent to the person who suggested new content, when they submit it.',
         'subject' => 'Content suggestion {reference} — received',
-        'body' => 'Thanks for suggesting this. A content designer will read it, work out what it needs, and estimate the hours. Nothing is committed until it has been agreed and funded — we\'ll email you when that happens.',
+        'body' => 'Thanks for suggesting this. A content designer will read it and work out what it needs. Nothing is committed until it has been agreed — we\'ll email you as it moves forward.',
         'placeholders' => ['reference', 'site_name', 'content_type'],
     ],
 
@@ -143,22 +143,6 @@ return [
         'subject' => 'Changes needed: {reference}',
         'body' => '{approver_name} has read the copy and cannot approve it as written. Their feedback is below. Revise the draft and send it for approval again when it is ready.',
         'placeholders' => ['reference', 'approver_name', 'content_title'],
-    ],
-
-    'funding_requested' => [
-        'name' => 'Funding Requested',
-        'description' => 'Sent to a funding approver when hours are submitted for approval. Lists every piece and the total.',
-        'subject' => 'Funding decision needed: {reference} — {total_hours} hours',
-        'body' => 'Content design hours need agreeing before writing starts. Each piece is listed below with its estimate.',
-        'placeholders' => ['reference', 'total_hours', 'item_count'],
-    ],
-
-    'content_awaiting_funding' => [
-        'name' => 'Content Awaiting Funding',
-        'description' => 'Sent when a content suggestion has been agreed in principle and is waiting for the hours to be funded.',
-        'subject' => 'Content suggestion {reference} — agreed, awaiting funding',
-        'body' => 'Good news: this has been agreed in principle. It is now waiting for the hours to be funded, which happens outside this tool. That can take a while — this is normal, and you\'ll hear from us as soon as writing starts.',
-        'placeholders' => ['reference', 'site_name', 'content_type'],
     ],
 
     'content_published' => [

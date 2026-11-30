@@ -14,7 +14,7 @@ class SuggestionsController extends Controller
      * There is no sign-in, so a queue entry is a published page. This is the
      * whole of what may appear on it — set once, here, rather than per view.
      *
-     * Never shown: who suggested it, the brief, the hours estimate, draft copy,
+     * Never shown: who suggested it, the brief, draft copy,
      * decline reasons, the clinical approver, and the published URLs themselves.
      */
     private const PUBLIC_COLUMNS = [

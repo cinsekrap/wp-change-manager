@@ -33,14 +33,7 @@
                 'bg' => 'bg-gray-100 border-gray-200',
                 'iconColor' => 'text-gray-500',
                 'title' => 'A content designer has looked at it',
-                'text' => 'They have worked out what it needs and roughly how long it will take. It now goes for a decision on whether to fund the work.',
-            ],
-            'awaiting_funding' => [
-                'icon' => $clock,
-                'bg' => 'bg-amber-50 border-amber-200',
-                'iconColor' => 'text-amber-500',
-                'title' => 'Agreed — waiting for the work to be funded',
-                'text' => 'This has been agreed in principle and is waiting for the hours to be funded, which happens outside this tool. It can sit here for a while: that is the process working, not your request being forgotten.',
+                'text' => 'They have worked out what it needs. It will be written when a content designer is free to pick it up — it can sit here a while, and that is the process working, not your request being forgotten.',
             ],
             'in_progress' => [
                 'icon' => '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>',

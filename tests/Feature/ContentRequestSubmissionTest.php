@@ -73,7 +73,7 @@ class ContentRequestSubmissionTest extends TestCase
 
         $this->postJson('/submit', $this->payload($home))->assertSuccessful();
 
-        // Nothing is committed until it is agreed and the hours are funded.
+        // Nothing is committed until it is agreed.
         $this->assertSame('suggested', ChangeRequest::where('request_type', 'content')->first()->status);
     }
 

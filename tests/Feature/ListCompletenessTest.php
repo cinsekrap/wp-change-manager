@@ -43,7 +43,7 @@ class ListCompletenessTest extends TestCase
         $counted = array_merge(
             ['requested', 'requires_referral', 'suggested'],
             ['referred', 'approved', 'training', 'trained', 'scheduled',
-             'scoped', 'awaiting_funding', 'in_progress', 'awaiting_approval',
+             'scoped', 'in_progress', 'awaiting_approval',
              'on_hold', 'awaiting_user'],
         );
 

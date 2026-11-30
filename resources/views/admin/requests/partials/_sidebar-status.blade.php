@@ -57,24 +57,6 @@
     toggleReasonField();
     </script>
 
-    @if($changeRequest->isContentRequest())
-    {{-- What Sized Up produces and what the funding decision turns on. Internal:
-         never shown to the requester or on the public list. --}}
-    <form method="POST" action="{{ route('admin.requests.estimate', $changeRequest) }}" class="mt-3 pt-3 border-t border-gray-100">
-        @csrf @method('PATCH')
-        <label for="estimatedHours" class="block text-xs font-medium text-gray-500 mb-1">Estimated hours</label>
-        <div class="flex gap-2">
-            <input type="number" name="estimated_hours" id="estimatedHours" step="0.5" min="0" max="9999"
-                value="{{ old('estimated_hours', $changeRequest->estimated_hours ? rtrim(rtrim(number_format((float) $changeRequest->estimated_hours, 1), '0'), '.') : '') }}"
-                placeholder="e.g. 8"
-                class="field-input flex-1 min-w-0">
-            <button type="submit" class="btn btn-primary btn-sm">Save</button>
-        </div>
-        <p class="mt-1 text-xs text-gray-400">Internal only &mdash; not shown to the requester.</p>
-        @error('estimated_hours') <p class="field-error">{{ $message }}</p> @enderror
-    </form>
-    @endif
-
     @if($changeRequest->rejection_reason && in_array($changeRequest->status, ['declined', 'cancelled']))
     <div class="mt-2 p-2.5 bg-red-50 border border-red-200 rounded-lg">
         <p class="text-xs font-medium text-red-700 mb-0.5">Reason</p>

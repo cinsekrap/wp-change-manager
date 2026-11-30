@@ -89,10 +89,8 @@ class BulkActionController extends Controller
             // The content lane's emails were wired into the single-request path
             // only, so bulk-completing skipped the "where it went live" email the
             // whole lane exists to deliver.
-            if ($cr->isContentRequest() && in_array($newStatus, ['awaiting_funding', 'done'])) {
-                $mailable = $newStatus === 'done'
-                    ? fn ($watcher = null) => new \App\Mail\ContentPublished($cr, $watcher)
-                    : fn ($watcher = null) => new \App\Mail\ContentAwaitingFunding($cr, $watcher);
+            if ($cr->isContentRequest() && $newStatus === 'done') {
+                $mailable = fn ($watcher = null) => new \App\Mail\ContentPublished($cr, $watcher);
 
                 \App\Models\EmailLog::dispatch($cr->requester_email, $mailable(), $cr);
 

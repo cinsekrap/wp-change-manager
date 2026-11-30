@@ -32,7 +32,7 @@ class PublicSurfaceLongTailTest extends TestCase
             'site_id' => $site->id,
             'page_url' => 'new-content',
             'cpt_slug' => 'content',
-            'status' => 'awaiting_funding',
+            'status' => 'scoped',
             'public_title' => 'A published suggestion',
             'requester_name' => 'Jane Doe',
             'requester_email' => 'jane@example.com',

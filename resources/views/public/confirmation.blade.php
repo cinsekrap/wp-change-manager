@@ -43,7 +43,7 @@
         @if($changeRequest->isAccessRequest())
             Please keep your reference number for your records. Once the request is approved, {{ $changeRequest->access_recipient_name }} will receive a training email — access is granted after they confirm they've completed the training.
         @elseif($changeRequest->isContentRequest())
-            Please keep your reference number. A content designer will read your brief and work out what it needs. New content goes through a funding decision before anyone writes it, so this usually takes a while — we'll email you when it moves forward.
+            Please keep your reference number. A content designer will read your brief and work out what it needs. New content takes time to plan and write, so this usually takes a while — we'll email you when it moves forward.
         @else
             Please keep your reference number for your records. The marketing team will review your request shortly.
         @endif
