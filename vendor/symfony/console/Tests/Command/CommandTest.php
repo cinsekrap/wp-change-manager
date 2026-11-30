@@ -11,15 +11,20 @@
 
 namespace Symfony\Component\Console\Tests\Command;
 
+use PHPUnit\Framework\Attributes\BackupGlobals;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
+use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Exception\LogicException;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\FormatterHelper;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Input\InputInterface;
@@ -195,6 +200,175 @@ class CommandTest extends TestCase
         $this->assertStringNotContainsString('%command.full_name%', $command->getProcessedHelp(), '->getProcessedHelp() replaces %command.full_name% in single command applications');
     }
 
+    #[BackupGlobals(true)]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function testProcessedHelpInvocation(bool $singleCommand)
+    {
+        $_SERVER['PHP_SELF'] = 'bin/console';
+        $_SERVER['SCRIPT_FILENAME'] = __FILE__;
+        $_SERVER['SYMFONY_CLI_CONSOLE_COMMAND'] = '["symfony","console"]';
+        $_SERVER['SYMFONY_CLI_CONSOLE_SCRIPT'] = __FILE__;
+
+        $command = new Command('cache:clear');
+        $command->setHelp('%command.invocation%|%command.full_name%|php %command.full_name%');
+        $application = new Application();
+        $application->addCommand($command);
+        $application->setDefaultCommand('cache:clear', $singleCommand);
+
+        $suffix = $singleCommand ? '' : ' cache:clear';
+        $this->assertSame('symfony console'.$suffix.'|bin/console'.$suffix.'|php bin/console'.$suffix, $command->getProcessedHelp());
+    }
+
+    #[BackupGlobals(true)]
+    #[DataProvider('provideInvalidInvocationMetadata')]
+    public function testProcessedHelpInvocationFallsBackToPhp(?string $launcher, ?string $script)
+    {
+        $_SERVER['PHP_SELF'] = __FILE__;
+        $_SERVER['SCRIPT_FILENAME'] = __FILE__;
+        $_SERVER['SYMFONY_CLI_CONSOLE_COMMAND'] = $launcher;
+        $_SERVER['SYMFONY_CLI_CONSOLE_SCRIPT'] = $script;
+
+        $command = new Command('cache:clear');
+        $command->setHelp('%command.invocation%');
+
+        $this->assertSame('php '.__FILE__.' cache:clear', (new OutputFormatter())->format($command->getProcessedHelp()));
+    }
+
+    public static function provideInvalidInvocationMetadata(): iterable
+    {
+        yield 'no metadata' => [null, null];
+        yield 'invalid JSON' => ['{', __FILE__];
+        yield 'JSON null' => ['null', __FILE__];
+        yield 'JSON scalar' => ['"symfony"', __FILE__];
+        yield 'JSON object' => ['{"binary":"symfony","command":"console"}', __FILE__];
+        yield 'numeric JSON object' => ['{"0":"symfony","1":"console"}', __FILE__];
+        yield 'empty array' => ['[]', __FILE__];
+        yield 'missing subcommand' => ['["symfony"]', __FILE__];
+        yield 'extra argument' => ['["symfony","console","cache:clear"]', __FILE__];
+        yield 'non-string executable' => ['[123,"console"]', __FILE__];
+        yield 'empty executable' => ['["","console"]', __FILE__];
+        yield 'non-console launcher' => ['["symfony","php"]', __FILE__];
+        yield 'NUL in executable' => ['["symfony\u0000","console"]', __FILE__];
+        yield 'different script' => ['["symfony","console"]', __DIR__.'/../Fixtures/TestCommand.php'];
+        yield 'missing script' => ['["symfony","console"]', null];
+        yield 'nonexistent script' => ['["symfony","console"]', __DIR__.'/missing-console'];
+        yield 'NUL in script' => ['["symfony","console"]', __FILE__."\0"];
+    }
+
+    #[BackupGlobals(true)]
+    public function testProcessedHelpInvocationQuotesShellArgumentsAndFormatterTags()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('The launcher contains characters that Windows paths cannot contain.');
+        }
+
+        $launcher = "/tmp/a user's <info>symfony";
+        $_SERVER['SCRIPT_FILENAME'] = __FILE__;
+        $_SERVER['SYMFONY_CLI_CONSOLE_COMMAND'] = json_encode([$launcher, 'console']);
+        $_SERVER['SYMFONY_CLI_CONSOLE_SCRIPT'] = __FILE__;
+
+        $command = new Command('cache:clear');
+        $command->setHelp('<info>%command.invocation%</info>');
+
+        $this->assertSame(escapeshellarg($launcher).' console cache:clear', (new OutputFormatter())->format($command->getProcessedHelp()));
+    }
+
+    #[BackupGlobals(true)]
+    public function testProcessedHelpInvocationPreservesNonAsciiPathsInTheCLocale()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Unix shell quoting is only used on Unix.');
+        }
+
+        $locale = setlocale(\LC_CTYPE, 0);
+        setlocale(\LC_CTYPE, 'C');
+
+        try {
+            $_SERVER['SCRIPT_FILENAME'] = __FILE__;
+            $_SERVER['SYMFONY_CLI_CONSOLE_COMMAND'] = json_encode(['/tmp/été/symfony', 'console']);
+            $_SERVER['SYMFONY_CLI_CONSOLE_SCRIPT'] = __FILE__;
+
+            $command = new Command('cache:clear');
+            $command->setHelp('%command.invocation%');
+
+            $this->assertSame("'/tmp/été/symfony' console cache:clear", $command->getProcessedHelp());
+        } finally {
+            setlocale(\LC_CTYPE, $locale);
+        }
+    }
+
+    #[BackupGlobals(true)]
+    public function testProcessedHelpInvocationQuotesTheScriptAndCommand()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Unix shell quoting is only used on Unix.');
+        }
+
+        $_SERVER['PHP_SELF'] = "/tmp/a user's %command.name%/console";
+        unset($_SERVER['SYMFONY_CLI_CONSOLE_COMMAND'], $_SERVER['SYMFONY_CLI_CONSOLE_SCRIPT']);
+
+        $command = new Command('cache;clear');
+        $command->setHelp('%command.invocation%');
+
+        $this->assertStringEndsWith(escapeshellarg($_SERVER['PHP_SELF'])." 'cache;clear'", $command->getProcessedHelp());
+    }
+
+    #[BackupGlobals(true)]
+    #[TestWith(['C:\\Program Files\\Symfony\\symfony.exe'])]
+    #[TestWith(['C:\\tools\\100% !wow!\\symfony.exe'])]
+    public function testProcessedHelpInvocationPreservesWindowsPaths(string $launcher)
+    {
+        if ('\\' !== \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Windows quoting is only used on Windows.');
+        }
+
+        $_SERVER['SCRIPT_FILENAME'] = __FILE__;
+        $_SERVER['SYMFONY_CLI_CONSOLE_COMMAND'] = json_encode([$launcher, 'console']);
+        $_SERVER['SYMFONY_CLI_CONSOLE_SCRIPT'] = __FILE__;
+
+        $command = new Command('cache:clear');
+        $command->setHelp('%command.invocation%');
+
+        $this->assertSame('"'.$launcher.'" console cache:clear', $command->getProcessedHelp());
+    }
+
+    #[BackupGlobals(true)]
+    public function testProcessedHelpInvocationMatchesSymlinkedScripts()
+    {
+        $link = tempnam(sys_get_temp_dir(), 'console-invocation-');
+        unlink($link);
+        if (!@symlink(__FILE__, $link)) {
+            $this->markTestSkipped('Creating symbolic links is not supported.');
+        }
+
+        try {
+            $_SERVER['SCRIPT_FILENAME'] = $link;
+            $_SERVER['SYMFONY_CLI_CONSOLE_COMMAND'] = '["symfony","console"]';
+            $_SERVER['SYMFONY_CLI_CONSOLE_SCRIPT'] = __FILE__;
+
+            $command = new Command('cache:clear');
+            $command->setHelp('%command.invocation%');
+
+            $this->assertSame('symfony console cache:clear', $command->getProcessedHelp());
+        } finally {
+            unlink($link);
+        }
+    }
+
+    #[BackupGlobals(true)]
+    public function testProcessedHelpInvocationInDescription()
+    {
+        $_SERVER['SCRIPT_FILENAME'] = __FILE__;
+        $_SERVER['SYMFONY_CLI_CONSOLE_COMMAND'] = '["symfony","console"]';
+        $_SERVER['SYMFONY_CLI_CONSOLE_SCRIPT'] = __FILE__;
+
+        $command = new Command('cache:clear');
+        $command->setDescription('Run %command.invocation%.');
+
+        $this->assertSame('Run symfony console cache:clear.', $command->getProcessedHelp());
+    }
+
     public function testGetSetAliases()
     {
         $command = new \TestCommand();
@@ -356,6 +530,28 @@ class CommandTest extends TestCase
         $tester->execute(['--bar' => true]);
     }
 
+    public function testIgnoreExtraArguments()
+    {
+        $unparsedTokens = null;
+        $command = new Command('docker');
+        $command->getDefinition()->setIgnoreExtraArguments();
+        $command->setCode(static function (InputInterface $input) use (&$unparsedTokens): int {
+            $unparsedTokens = $input->getUnparsedTokens();
+
+            return 0;
+        });
+
+        $application = new Application();
+        $application->setAutoExit(false);
+        $application->setCatchExceptions(false);
+        $application->addCommand($command);
+
+        $statusCode = $application->run(new ArgvInput(['cli.php', 'docker', 'compose', 'up', '--detach']), new NullOutput());
+
+        $this->assertSame(0, $statusCode);
+        $this->assertSame(['compose', 'up', '--detach'], $unparsedTokens);
+    }
+
     public function testRunWithApplication()
     {
         $command = new \TestCommand();
@@ -384,6 +580,47 @@ class CommandTest extends TestCase
             }
             $this->assertEquals('foo', cli_get_process_title());
         }
+    }
+
+    public function testDeprecatedOptionWritesAMessageOnStdErr()
+    {
+        $tester = new CommandTester($this->createCommandWithDeprecatedOption());
+        $tester->execute(['--deprecated' => true], ['capture_stderr_separately' => true]);
+
+        $this->assertStringContainsString('The option "--deprecated|-d" is deprecated.', $tester->getErrorOutput());
+        $this->assertSame('done'.\PHP_EOL, $tester->getDisplay());
+    }
+
+    public function testDeprecatedOptionWritesAMessageWhenTheShortcutIsUsed()
+    {
+        $tester = new CommandTester($this->createCommandWithDeprecatedOption());
+        $tester->execute(['-d' => true], ['capture_stderr_separately' => true]);
+
+        $this->assertStringContainsString('The option "--deprecated|-d" is deprecated.', $tester->getErrorOutput());
+    }
+
+    #[TestWith(['--deprecated'])]
+    #[TestWith(['--no-deprecated'])]
+    #[TestWith(['-d'])]
+    #[TestWith(['-D'])]
+    public function testDeprecatedOptionWritesAMessageWhenTheNegationOrAnyShortcutIsUsed(string $name)
+    {
+        $command = new Command('foo');
+        $command->addOption('deprecated', 'd|D', InputOption::VALUE_NEGATABLE | InputOption::DEPRECATED, 'A deprecated option');
+        $command->setCode(static fn (): int => 0);
+
+        $tester = new CommandTester($command);
+        $tester->execute([$name => true], ['capture_stderr_separately' => true]);
+
+        $this->assertStringContainsString('The option "--deprecated|--no-deprecated|-d|-D" is deprecated.', $tester->getErrorOutput());
+    }
+
+    public function testDeprecatedOptionWritesNoMessageWhenNotUsed()
+    {
+        $tester = new CommandTester($this->createCommandWithDeprecatedOption());
+        $tester->execute([], ['capture_stderr_separately' => true]);
+
+        $this->assertSame('', $tester->getErrorOutput());
     }
 
     public function testSetCode()
@@ -520,6 +757,117 @@ class CommandTest extends TestCase
         $this->assertNull($command->getCode());
     }
 
+    public function testCommandAttributeWithCallables()
+    {
+        $command = new Php8CommandWithCallables();
+
+        $this->assertSame('Generated description', $command->getDescription());
+        $this->assertSame('Generated help', $command->getHelp());
+    }
+
+    public function testCommandAttributeDescriptionIsNeverResolvedAsCallable()
+    {
+        // "define" is the name of a PHP function, it must still be taken as a plain description
+        $command = new #[AsCommand(name: 'foo', description: 'define', help: 'define')] class extends Command {};
+
+        $this->assertSame('define', $command->getDescription());
+        $this->assertSame('define', $command->getHelp());
+    }
+
+    public function testAttributeListedOptionsComeAfterTheParameters()
+    {
+        $invokable = new #[AsCommand(name: 'foo', options: [new InputOption('flag', 'f', InputOption::VALUE_NONE, 'Flag')])] class {
+            public function __invoke(#[Argument] string $name = '', #[Option] bool $dryRun = false): int
+            {
+                return 0;
+            }
+        };
+
+        $definition = new Command(null, $invokable)->getDefinition();
+
+        $this->assertSame(['name'], array_keys($definition->getArguments()));
+        $this->assertSame(['dry-run', 'flag'], array_keys($definition->getOptions()));
+        $this->assertSame('f', $definition->getOption('flag')->getShortcut());
+        $this->assertSame('Flag', $definition->getOption('flag')->getDescription());
+    }
+
+    public function testAttributeListedOptionsOnAMethodCommand()
+    {
+        $object = new class {
+            #[AsCommand(name: 'foo', options: [new InputOption('flag')])]
+            public function run(#[Argument] string $name = ''): int
+            {
+                return 0;
+            }
+        };
+
+        $definition = new Command(null, $object->run(...))->getDefinition();
+
+        $this->assertSame(['name'], array_keys($definition->getArguments()));
+        $this->assertSame(['flag'], array_keys($definition->getOptions()));
+    }
+
+    public function testAttributeListedOptionsOnACommandSubclass()
+    {
+        $command = new #[AsCommand(name: 'foo', options: [new InputOption('flag')])] class extends Command {
+            protected function configure(): void
+            {
+                $this->addOption('configured');
+            }
+        };
+
+        $this->assertSame(['configured', 'flag'], array_keys($command->getDefinition()->getOptions()));
+    }
+
+    public function testAttributeListedOptionsSurviveASetDefinitionCall()
+    {
+        $command = new #[AsCommand(name: 'foo', options: [new InputOption('flag')])] class extends Command {
+            protected function configure(): void
+            {
+                $this->setDefinition([new InputArgument('arg')]);
+            }
+        };
+
+        $this->assertSame(['arg'], array_keys($command->getDefinition()->getArguments()));
+        $this->assertSame(['flag'], array_keys($command->getNativeDefinition()->getOptions()));
+    }
+
+    public function testAttributeListedOptionsOnAnInvokableCommandSubclass()
+    {
+        $command = new #[AsCommand(name: 'foo', options: [new InputOption('flag')])] class extends Command {
+            public function __invoke(#[Argument] string $name = ''): int
+            {
+                return 0;
+            }
+        };
+
+        $this->assertSame(['name'], array_keys($command->getDefinition()->getArguments()));
+        $this->assertSame(['flag'], array_keys($command->getDefinition()->getOptions()));
+    }
+
+    public function testAttributeListedOptionMustNotRepeatAParameter()
+    {
+        $invokable = new #[AsCommand(name: 'foo', options: [new InputOption('flag', null, InputOption::VALUE_REQUIRED)])] class {
+            public function __invoke(#[Option] bool $flag = false): int
+            {
+                return 0;
+            }
+        };
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('An option named "flag" already exists.');
+
+        new Command(null, $invokable)->getDefinition();
+    }
+
+    public function testAttributeListedOptionsMustBeInputOptions()
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The "options" of the "foo" command must be "Symfony\Component\Console\Input\InputOption" instances, "string" given.');
+
+        new AsCommand(name: 'foo', options: ['flag']);
+    }
+
     public function testDefaultCommand()
     {
         $apl = new Application();
@@ -532,6 +880,19 @@ class CommandTest extends TestCase
         $property = new \ReflectionProperty($apl, 'defaultCommand');
 
         $this->assertEquals('foo2', $property->getValue($apl));
+    }
+
+    private function createCommandWithDeprecatedOption(): Command
+    {
+        $command = new Command('foo');
+        $command->addOption('deprecated', 'd', InputOption::DEPRECATED, 'A deprecated option');
+        $command->setCode(static function (InputInterface $input, OutputInterface $output): int {
+            $output->writeln('done');
+
+            return 0;
+        });
+
+        return $command;
     }
 }
 
@@ -584,4 +945,22 @@ class RepeatedPrefixCommands
 #[AsCommand(name: 'foo2', description: 'desc2', hidden: true)]
 class Php8Command2 extends Command
 {
+}
+
+#[AsCommand(
+    name: 'foo3',
+    description: [Php8CommandWithCallables::class, 'generateDescription'],
+    help: [Php8CommandWithCallables::class, 'generateHelp'],
+)]
+class Php8CommandWithCallables extends Command
+{
+    public static function generateDescription(): string
+    {
+        return 'Generated description';
+    }
+
+    public static function generateHelp(): string
+    {
+        return 'Generated help';
+    }
 }

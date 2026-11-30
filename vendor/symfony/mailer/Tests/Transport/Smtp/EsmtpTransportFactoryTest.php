@@ -11,8 +11,12 @@
 
 namespace Symfony\Component\Mailer\Tests\Transport\Smtp;
 
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\IgnoreDeprecations;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\Mailer\Exception\InvalidArgumentException;
 use Symfony\Component\Mailer\Test\AbstractTransportFactoryTestCase;
 use Symfony\Component\Mailer\Transport\Dsn;
 use Symfony\Component\Mailer\Transport\Smtp\EsmtpTransport;
@@ -53,6 +57,11 @@ class EsmtpTransportFactoryTest extends AbstractTransportFactoryTestCase
 
         yield [
             new Dsn('smtp', 'localhost'),
+            $transport,
+        ];
+
+        yield [
+            Dsn::fromString('smtp://localhost?auto_tls='),
             $transport,
         ];
 
@@ -158,6 +167,22 @@ class EsmtpTransportFactoryTest extends AbstractTransportFactoryTestCase
             $transport,
         ];
 
+        $transport = new EsmtpTransport('example.com', 465, true, null, $logger);
+        $transport->getStream()->setTimeout(10.0);
+
+        yield [
+            Dsn::fromString('smtps://:@example.com:465?timeout=10'),
+            $transport,
+        ];
+
+        $transport = new EsmtpTransport('example.com', 25, false, null, $logger);
+        $transport->getStream()->setTimeout(2.5);
+
+        yield [
+            Dsn::fromString('smtp://:@example.com:25?timeout=2.5'),
+            $transport,
+        ];
+
         $transport = new EsmtpTransport('example.com', 25, false, null, $logger);
         $transport->setAutoTls(false);
 
@@ -211,5 +236,43 @@ class EsmtpTransportFactoryTest extends AbstractTransportFactoryTestCase
     public static function unsupportedSchemeProvider(): iterable
     {
         yield [new Dsn('null', '')];
+    }
+
+    #[DataProvider('invalidTimeoutProvider')]
+    public function testInvalidTimeout(string $timeout)
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(\sprintf('The "timeout" option is not valid: it must be a positive number of seconds, "%s" given.', $timeout));
+
+        $this->getFactory()->create(Dsn::fromString('smtp://example.com?timeout='.$timeout));
+    }
+
+    public static function invalidTimeoutProvider(): iterable
+    {
+        yield ['0'];
+        yield ['-1'];
+        yield ['abc'];
+    }
+
+    #[Group('legacy')]
+    #[IgnoreDeprecations]
+    public function testNonBooleanVerifyPeerOption()
+    {
+        $this->expectUserDeprecationMessage('Since symfony/mailer 8.2: Value "ture" of the "verify_peer" DSN option is not a boolean; reading it as false is deprecated and will throw in 9.0.');
+
+        $transport = $this->getFactory()->create(Dsn::fromString('smtps://example.com?verify_peer=ture'));
+
+        $this->assertFalse($transport->getStream()->getStreamOptions()['ssl']['verify_peer']);
+    }
+
+    #[Group('legacy')]
+    #[IgnoreDeprecations]
+    public function testNonBooleanAutoTlsOption()
+    {
+        $this->expectUserDeprecationMessage('Since symfony/mailer 8.2: Value "ture" of the "auto_tls" DSN option is not a boolean; reading it as false is deprecated and will throw in 9.0.');
+
+        $transport = $this->getFactory()->create(Dsn::fromString('smtp://example.com?auto_tls=ture'));
+
+        $this->assertFalse($transport->isAutoTls());
     }
 }

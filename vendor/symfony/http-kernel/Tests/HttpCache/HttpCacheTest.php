@@ -311,7 +311,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testRespondsWith304WhenIfModifiedSinceMatchesLastModified()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
 
         $this->setNextResponse(200, ['Cache-Control' => 'public', 'Last-Modified' => $time->format(\DATE_RFC2822), 'Content-Type' => 'text/plain'], 'Hello World');
         $this->request('GET', '/', ['HTTP_IF_MODIFIED_SINCE' => $time->format(\DATE_RFC2822)]);
@@ -340,7 +340,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testRespondsWith304WhenIfNoneMatchAndIfModifiedSinceBothMatch()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
 
         $this->setNextResponse(200, [], '', static function ($request, $response) use ($time) {
             $response->setStatusCode(200);
@@ -351,7 +351,7 @@ class HttpCacheTest extends HttpCacheTestCase
         });
 
         // only ETag matches
-        $t = \DateTimeImmutable::createFromFormat('U', time() - 3600);
+        $t = \DateTimeImmutable::createFromTimestamp(time() - 3600);
         $this->request('GET', '/', ['HTTP_IF_NONE_MATCH' => '12345', 'HTTP_IF_MODIFIED_SINCE' => $t->format(\DATE_RFC2822)]);
         $this->assertHttpKernelIsCalled();
         $this->assertEquals(304, $this->response->getStatusCode());
@@ -439,7 +439,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testStoresResponsesWhenNoCacheRequestDirectivePresent()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time() + 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() + 5);
 
         $this->setNextResponse(200, ['Cache-Control' => 'public', 'Expires' => $time->format(\DATE_RFC2822)]);
         $this->request('GET', '/', ['HTTP_CACHE_CONTROL' => 'no-cache']);
@@ -576,7 +576,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testFetchesResponseFromBackendWhenCacheMisses()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time() + 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() + 5);
         $this->setNextResponse(200, ['Cache-Control' => 'public', 'Expires' => $time->format(\DATE_RFC2822)]);
 
         $this->request('GET', '/');
@@ -588,7 +588,7 @@ class HttpCacheTest extends HttpCacheTestCase
     public function testDoesNotCacheSomeStatusCodeResponses()
     {
         foreach (array_merge(range(201, 202), range(204, 206), range(303, 305), range(400, 403), range(405, 409), range(411, 417), range(500, 505)) as $code) {
-            $time = \DateTimeImmutable::createFromFormat('U', time() + 5);
+            $time = \DateTimeImmutable::createFromTimestamp(time() + 5);
             $this->setNextResponse($code, ['Expires' => $time->format(\DATE_RFC2822)]);
 
             $this->request('GET', '/');
@@ -600,7 +600,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testDoesNotCacheResponsesWithExplicitNoStoreDirective()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time() + 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() + 5);
         $this->setNextResponse(200, ['Expires' => $time->format(\DATE_RFC2822), 'Cache-Control' => 'no-store']);
 
         $this->request('GET', '/');
@@ -692,7 +692,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testCachesResponsesWithExplicitNoCacheDirective()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time() + 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() + 5);
         $this->setNextResponse(200, ['Expires' => $time->format(\DATE_RFC2822), 'Cache-Control' => 'public, no-cache']);
 
         $this->request('GET', '/');
@@ -718,7 +718,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testCachesResponsesWithAnExpirationHeader()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time() + 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() + 5);
         $this->setNextResponse(200, ['Cache-Control' => 'public', 'Expires' => $time->format(\DATE_RFC2822)]);
 
         $this->request('GET', '/');
@@ -767,7 +767,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testCachesResponsesWithALastModifiedValidatorButNoFreshnessInformation()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
         $this->setNextResponse(200, ['Cache-Control' => 'public', 'Last-Modified' => $time->format(\DATE_RFC2822)]);
 
         $this->request('GET', '/');
@@ -790,8 +790,8 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testHitsCachedResponsesWithExpiresHeader()
     {
-        $time1 = \DateTimeImmutable::createFromFormat('U', time() - 5);
-        $time2 = \DateTimeImmutable::createFromFormat('U', time() + 5);
+        $time1 = \DateTimeImmutable::createFromTimestamp(time() - 5);
+        $time2 = \DateTimeImmutable::createFromTimestamp(time() + 5);
         $this->setNextResponse(200, ['Cache-Control' => 'public', 'Date' => $time1->format(\DATE_RFC2822), 'Expires' => $time2->format(\DATE_RFC2822)]);
 
         $this->request('GET', '/');
@@ -815,7 +815,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testHitsCachedResponseWithMaxAgeDirective()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time() - 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() - 5);
         $this->setNextResponse(200, ['Date' => $time->format(\DATE_RFC2822), 'Cache-Control' => 'public, max-age=10']);
 
         $this->request('GET', '/');
@@ -835,6 +835,52 @@ class HttpCacheTest extends HttpCacheTestCase
         $this->assertTraceContains('fresh');
         $this->assertTraceNotContains('store');
         $this->assertEquals('Hello World', $this->response->getContent());
+    }
+
+    public function testReleasesTheLockWhenTheRevalidatedResponseIsNotStored()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Skips on windows to avoid permissions issues.');
+        }
+
+        // Last-Modified makes the response validateable, so it is stored although it is already stale
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=0, must-revalidate', 'Last-Modified' => 'some while ago'], 'Old response');
+        $this->request('GET', '/');
+        $this->assertTraceContains('store');
+
+        $this->setNextResponse(200, ['Cache-Control' => 'private'], 'New response');
+        $this->request('GET', '/');
+        $this->assertTraceContains('invalid');
+        $this->assertTraceNotContains('store');
+
+        $this->assertFalse($this->store->isLocked(Request::create('/', 'GET')));
+        $this->assertFalse($this->createStore()->isLocked(Request::create('/', 'GET')));
+    }
+
+    public function testReleasesTheLockWhenTheRevalidationThrows()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Skips on windows to avoid permissions issues.');
+        }
+
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=0, must-revalidate', 'Last-Modified' => 'some while ago'], 'Old response');
+        $this->request('GET', '/');
+        $this->assertTraceContains('store');
+
+        $this->setNextResponse(200, [], 'New response', static function () {
+            throw new \RuntimeException('Backend failure.');
+        });
+
+        try {
+            $this->request('GET', '/');
+            $this->fail('The backend error should be thrown.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Backend failure.', $e->getMessage());
+        }
+
+        $this->assertTraceContains('stale');
+        $this->assertFalse($this->store->isLocked(Request::create('/', 'GET')));
+        $this->assertFalse($this->createStore()->isLocked(Request::create('/', 'GET')));
     }
 
     public function testDegradationWhenCacheLocked()
@@ -878,6 +924,35 @@ class HttpCacheTest extends HttpCacheTestCase
         $this->assertEquals('Old response', $this->response->getContent());
     }
 
+    public function testDoesNotServeStaleWhileRevalidatingResponsesThatMustBeRevalidated()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Skips on windows to avoid permissions issues.');
+        }
+
+        $this->cacheConfig['stale_while_revalidate'] = 60;
+
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=5, must-revalidate']);
+        $this->request('GET', '/must-revalidate');
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=5, proxy-revalidate']);
+        $this->request('GET', '/proxy-revalidate');
+
+        $this->store->lock(Request::create('/must-revalidate'));
+        $this->store->lock(Request::create('/proxy-revalidate'));
+
+        sleep(10);
+
+        $this->store = $this->createStore(); // create another store instance that does not hold the current locks
+
+        $this->request('GET', '/must-revalidate');
+        $this->assertHttpKernelIsNotCalled();
+        $this->assertSame(503, $this->response->getStatusCode());
+
+        $this->request('GET', '/proxy-revalidate');
+        $this->assertHttpKernelIsNotCalled();
+        $this->assertSame(503, $this->response->getStatusCode());
+    }
+
     public function testDegradationWhenCacheLockedWithEsi()
     {
         if ('\\' === \DIRECTORY_SEPARATOR) {
@@ -919,6 +994,32 @@ class HttpCacheTest extends HttpCacheTestCase
         $this->assertSame(503, $this->response->getStatusCode());
         $this->assertSame('10', $this->response->headers->get('Retry-After'));
         $this->assertSame('Old response with fragment', $this->response->getContent());
+    }
+
+    public function testRevalidatesResponsesWithNoCacheDirectiveWhenCacheLocked()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Skips on windows to avoid permissions issues.');
+        }
+
+        $this->cacheConfig['stale_while_revalidate'] = 0;
+
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=5, no-cache', 'ETag' => '"v1"'], 'Old response');
+        $this->request('GET', '/');
+
+        $this->store->lock(Request::create('/', 'GET'));
+
+        sleep(10);
+
+        $this->setNextResponse(304, ['Cache-Control' => 'public, max-age=5, no-cache', 'ETag' => '"v1"']);
+        $this->store = $this->createStore(); // create another store instance that does not hold the current lock
+        $this->request('GET', '/');
+
+        $this->assertHttpKernelIsCalled();
+        $this->assertTraceContains('valid');
+        $this->assertSame(200, $this->response->getStatusCode());
+        $this->assertFalse($this->response->headers->has('Retry-After'));
+        $this->assertSame('Old response', $this->response->getContent());
     }
 
     public function testHitBackendOnlyOnceWhenCacheWasLocked()
@@ -1007,7 +1108,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testHitsCachedResponseWithSMaxAgeDirective()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time() - 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() - 5);
         $this->setNextResponse(200, ['Date' => $time->format(\DATE_RFC2822), 'Cache-Control' => 's-maxage=10, max-age=0']);
 
         $this->request('GET', '/');
@@ -1075,7 +1176,7 @@ class HttpCacheTest extends HttpCacheTestCase
         $values = $this->getMetaStorageValues();
         $this->assertCount(1, $values);
         $tmp = unserialize($values[0]);
-        $time = \DateTimeImmutable::createFromFormat('U', time() - 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() - 5);
         $tmp[0][1]['date'] = $time->format(\DATE_RFC2822);
         $r = new \ReflectionObject($this->store);
         $m = $r->getMethod('save');
@@ -1124,7 +1225,7 @@ class HttpCacheTest extends HttpCacheTestCase
         $values = $this->getMetaStorageValues();
         $this->assertCount(1, $values);
         $tmp = unserialize($values[0]);
-        $time = \DateTimeImmutable::createFromFormat('U', time() - 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() - 5);
         $tmp[0][1]['date'] = $time->format(\DATE_RFC2822);
         $r = new \ReflectionObject($this->store);
         $m = $r->getMethod('save');
@@ -1165,7 +1266,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testFetchesFullResponseWhenCacheStaleAndNoValidatorsPresent()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time() + 5);
+        $time = \DateTimeImmutable::createFromTimestamp(time() + 5);
         $this->setNextResponse(200, ['Cache-Control' => 'public', 'Expires' => $time->format(\DATE_RFC2822)]);
 
         // build initial request
@@ -1183,7 +1284,7 @@ class HttpCacheTest extends HttpCacheTestCase
         $values = $this->getMetaStorageValues();
         $this->assertCount(1, $values);
         $tmp = unserialize($values[0]);
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
         $tmp[0][1]['expires'] = $time->format(\DATE_RFC2822);
         $r = new \ReflectionObject($this->store);
         $m = $r->getMethod('save');
@@ -1204,7 +1305,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testValidatesCachedResponsesWithLastModifiedAndNoFreshnessInformation()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
         $this->setNextResponse(200, [], 'Hello World', static function ($request, $response) use ($time) {
             $response->headers->set('Cache-Control', 'public');
             $response->headers->set('Last-Modified', $time->format(\DATE_RFC2822));
@@ -1290,7 +1391,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testServesResponseWhileFreshAndRevalidatesWithLastModifiedInformation()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
 
         $this->setNextResponse(200, [], 'Hello World', static function (Request $request, Response $response) use ($time) {
             $response->setSharedMaxAge(10);
@@ -1324,7 +1425,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testReplacesCachedResponsesWhenValidationResultsInNon304Response()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
         $count = 0;
         $this->setNextResponse(200, [], 'Hello World', static function ($request, $response) use ($time, &$count) {
             $response->headers->set('Last-Modified', $time->format(\DATE_RFC2822));
@@ -1396,7 +1497,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testSendsNoContentWhenFresh()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
         $this->setNextResponse(200, [], 'Hello World', static function ($request, $response) use ($time) {
             $response->headers->set('Cache-Control', 'public, max-age=10');
             $response->headers->set('Last-Modified', $time->format(\DATE_RFC2822));
@@ -2025,10 +2126,10 @@ class HttpCacheTest extends HttpCacheTestCase
         $this->request('GET', '/', ['REMOTE_ADDR' => '10.0.0.1']);
         $this->assertSame($existing, Request::getTrustedProxies());
 
-        $existing = array_unique(array_merge($existing, ['127.0.0.1']));
         $this->kernel->assert(function ($backendRequest) use ($existing) {
             $this->assertSame($existing, Request::getTrustedProxies());
-            $this->assertsame('10.0.0.1', $backendRequest->getClientIp());
+            $this->assertTrue($backendRequest->isFromTrustedProxy());
+            $this->assertSame('10.0.0.1', $backendRequest->getClientIp());
         });
 
         Request::setTrustedProxies([], -1);
@@ -2072,7 +2173,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testEsiCacheRemoveValidationHeadersIfEmbeddedResponses()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
 
         $responses = [
             [
@@ -2100,7 +2201,7 @@ class HttpCacheTest extends HttpCacheTestCase
 
     public function testEsiCacheRemoveValidationHeadersIfEmbeddedResponsesAndHeadRequest()
     {
-        $time = \DateTimeImmutable::createFromFormat('U', time());
+        $time = \DateTimeImmutable::createFromTimestamp(time());
 
         $responses = [
             [
@@ -2371,6 +2472,170 @@ class HttpCacheTest extends HttpCacheTestCase
         $this->assertEquals(200, $this->response->getStatusCode());
         $this->assertEquals('OK', $this->response->getContent());
         $this->assertTraceContains('stale-if-error');
+    }
+
+    public function testCacheStatusHeaderIsNotAddedByDefault()
+    {
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=10']);
+        $this->request('GET', '/');
+
+        $this->assertFalse($this->response->headers->has('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderOnMissAndHit()
+    {
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=10']);
+
+        $this->request('GET', '/');
+        $this->assertSame('Symfony; fwd=miss; stored', $this->response->headers->get('Cache-Status'));
+
+        $this->request('GET', '/');
+        $this->assertMatchesRegularExpression('/^Symfony; hit; ttl=(9|10)$/', $this->response->headers->get('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderReportsANegativeTtlOnAStaleHit()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Skips on windows to avoid permissions issues.');
+        }
+
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->cacheConfig['stale_while_revalidate'] = 10;
+
+        $this->setNextResponse(200, ['Cache-Control' => 'public, s-maxage=5', 'Last-Modified' => 'some while ago'], 'Old response');
+        $this->request('GET', '/'); // warm the cache
+
+        // lock the cache so that the next request serves the stale entry while another process revalidates
+        $this->store->lock(Request::create('/', 'GET'));
+        sleep(10);
+
+        $this->store = $this->createStore(); // another store instance, which does not hold the lock
+        $this->request('GET', '/');
+
+        $this->assertTraceContains('stale-while-revalidate');
+        $this->assertSame('Symfony; hit; ttl=-5', $this->response->headers->get('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderOnRevalidation()
+    {
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->setNextResponse(200, [], 'Hello World', static function ($request, $response) {
+            $response->headers->set('Cache-Control', 'public');
+            $response->headers->set('ETag', '"12345"');
+            if ($response->getETag() == $request->headers->get('IF_NONE_MATCH')) {
+                $response->setStatusCode(304);
+                $response->setContent('');
+            }
+        });
+
+        $this->request('GET', '/');
+        $this->assertSame('Symfony; fwd=miss; stored', $this->response->headers->get('Cache-Status'));
+
+        $this->request('GET', '/');
+        $this->assertSame(200, $this->response->getStatusCode());
+        $this->assertSame('Symfony; fwd=stale; fwd-status=304; stored', $this->response->headers->get('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderOnHeadRevalidation()
+    {
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->setNextResponse(200, [], 'Hello World', static function ($request, $response) {
+            $response->headers->set('Cache-Control', 'public');
+            $response->headers->set('ETag', '"12345"');
+            if ($response->getETag() == $request->headers->get('IF_NONE_MATCH')) {
+                $response->setStatusCode(304);
+                $response->setContent('');
+            }
+        });
+
+        $this->request('HEAD', '/');
+        $this->assertSame('Symfony; fwd=miss; stored', $this->response->headers->get('Cache-Status'));
+
+        $this->request('HEAD', '/');
+        $this->assertSame('Symfony; fwd=stale; fwd-status=304; stored', $this->response->headers->get('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderOnStaleIfError()
+    {
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->setNextResponses([
+            ['status' => 200, 'body' => 'OK', 'headers' => ['Cache-Control' => 'public, max-age=0', 'ETag' => '"some-etag"']],
+            ['status' => 500, 'body' => 'FAIL', 'headers' => []],
+        ]);
+
+        $this->request('GET', '/');
+        $this->request('GET', '/');
+
+        $this->assertSame(200, $this->response->getStatusCode());
+        $this->assertTraceContains('stale-if-error');
+        $this->assertSame('Symfony; fwd=stale; fwd-status=500; stored', $this->response->headers->get('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderOnNonCacheableMethodAndReload()
+    {
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->cacheConfig['allow_reload'] = true;
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=10']);
+
+        $this->request('POST', '/');
+        $this->assertSame('Symfony; fwd=method', $this->response->headers->get('Cache-Status'));
+
+        $this->request('GET', '/', [], [], false, ['Cache-Control' => 'no-cache']);
+        $this->assertSame('Symfony; fwd=request; stored', $this->response->headers->get('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderOnBypass()
+    {
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=10']);
+
+        $this->request('GET', '/', [], [], false, ['Expect' => '100-continue']);
+
+        $this->assertSame('Symfony; fwd=bypass', $this->response->headers->get('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderIsNotAddedWhenTheCacheGeneratesTheResponse()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Skips on windows to avoid permissions issues.');
+        }
+
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->cacheConfig['stale_while_revalidate'] = 0;
+
+        $this->setNextResponse(200, ['Cache-Control' => 'public, s-maxage=5', 'Last-Modified' => 'some while ago'], 'Old response');
+        $this->request('GET', '/'); // warm the cache
+
+        // lock the cache and never release it, so that waiting for the backend times out
+        $this->store->lock(Request::create('/', 'GET'));
+        sleep(10);
+
+        $this->store = $this->createStore(); // another store instance, which does not hold the lock
+        $this->request('GET', '/');
+
+        $this->assertSame(503, $this->response->getStatusCode());
+        $this->assertFalse($this->response->headers->has('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderQuotesTheCacheIdentifier()
+    {
+        $this->cacheConfig['cache_status'] = 'My CDN';
+        $this->setNextResponse(200, ['Cache-Control' => 'public, max-age=10']);
+
+        $this->request('GET', '/');
+
+        $this->assertSame('"My CDN"; fwd=miss; stored', $this->response->headers->get('Cache-Status'));
+    }
+
+    public function testCacheStatusHeaderIsAppendedToTheBackendOne()
+    {
+        $this->cacheConfig['cache_status'] = 'Symfony';
+        $this->setNextResponse(200, ['Cache-Status' => 'Origin; hit']);
+
+        $this->request('GET', '/');
+
+        $this->assertSame(['Origin; hit', 'Symfony; fwd=miss'], $this->response->headers->all('Cache-Status'));
     }
 
     public function testTraceHeaderNameCanBeChanged()

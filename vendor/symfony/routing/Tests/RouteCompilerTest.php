@@ -185,15 +185,11 @@ class RouteCompilerTest extends TestCase
     #[DataProvider('provideCompileImplicitUtf8Data')]
     public function testCompileImplicitUtf8Data($name, $arguments, $prefix, $regex, $variables, $tokens)
     {
-        $this->expectException(\LogicException::class);
         $r = new \ReflectionClass(Route::class);
         $route = $r->newInstanceArgs($arguments);
 
-        $compiled = $route->compile();
-        $this->assertEquals($prefix, $compiled->getStaticPrefix(), $name.' (static prefix)');
-        $this->assertEquals($regex, $compiled->getRegex(), $name.' (regex)');
-        $this->assertEquals($variables, $compiled->getVariables(), $name.' (variables)');
-        $this->assertEquals($tokens, $compiled->getTokens(), $name.' (tokens)');
+        $this->expectException(\LogicException::class);
+        $route->compile();
     }
 
     public static function provideCompileImplicitUtf8Data()
@@ -280,6 +276,63 @@ class RouteCompilerTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
 
         $route->compile();
+    }
+
+    #[DataProvider('provideFirewallAttributes')]
+    public function testRouteWithFirewallAsPathParameter(string $attribute)
+    {
+        $route = new Route('/{'.$attribute.'}');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(\sprintf('cannot contain "%s" as a path parameter', $attribute));
+
+        $route->compile();
+    }
+
+    #[DataProvider('provideFirewallAttributes')]
+    public function testRouteWithFirewallAsHostParameter(string $attribute)
+    {
+        $route = new Route('/admin', [], [], [], '{'.$attribute.'}.example.com');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(\sprintf('cannot contain "%s" as a host parameter', $attribute));
+
+        $route->compile();
+    }
+
+    public static function provideFirewallAttributes(): iterable
+    {
+        yield ['_firewall'];
+        yield ['_firewall_context'];
+    }
+
+    #[DataProvider('provideFirewallMappings')]
+    public function testRouteMappingParameterToFirewall(string $path, string $host, array $defaults, array $options, string $message)
+    {
+        $route = new Route($path, $defaults, [], $options, $host);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $route->compile();
+    }
+
+    public static function provideFirewallMappings(): iterable
+    {
+        yield 'inline' => ['/switch/{name:_firewall}', '', [], [], 'cannot map the "name" path parameter to "_firewall"'];
+        yield 'inline with property' => ['/switch/{name:_firewall.id}', '', [], [], 'cannot map the "name" path parameter to "_firewall"'];
+        yield 'inline context' => ['/switch/{name:_firewall_context}', '', [], [], 'cannot map the "name" path parameter to "_firewall_context"'];
+        yield 'inline in host' => ['/admin', '{name:_firewall}.example.com', [], [], 'cannot map the "name" host parameter to "_firewall"'];
+        yield 'default' => ['/switch/{name}', '', ['_route_mapping' => ['name' => '_firewall_context']], [], 'cannot map the "name" path parameter to "_firewall_context"'];
+        yield 'option' => ['/switch/{name}', '', [], ['mapping' => ['name' => '_firewall']], 'cannot map the "name" path parameter to "_firewall"'];
+        yield 'option with property' => ['/switch/{name}', '{sub}.example.com', [], ['mapping' => ['sub' => ['_firewall_context', 'id']]], 'cannot map the "sub" host parameter to "_firewall_context"'];
+    }
+
+    public function testRouteMappingParameterNextToFirewallDefault()
+    {
+        $route = new Route('/switch/{name:user}', ['_firewall' => 'main'], [], ['mapping' => ['name' => 'user']]);
+
+        $this->assertSame(['name'], $route->compile()->getVariables());
     }
 
     #[DataProvider('getVariableNamesStartingWithADigit')]
@@ -393,6 +446,9 @@ class RouteCompilerTest extends TestCase
         yield ['{^/(?P<foo>(?(b)b))$}sD', '(?(b)b)'];
         yield ['{^/(?P<foo>(*F))$}sD', '(*F)'];
         yield ['{^/(?P<foo>(?:(?:foo)))$}sD', '((foo))'];
+        yield ['{^/(?P<foo>a(?:b)(?:c)(?:d))$}sD', "a(?P<x>b)(?<y>c)(?'z'd)"];
+        yield ['{^/(?P<foo>(?:(?:b)))$}sD', '(?<x>(b))'];
+        yield ['{^/(?P<foo>(?<=a)b(?<!c))$}sD', '(?<=a)b(?<!c)'];
     }
 }
 

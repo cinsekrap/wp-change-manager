@@ -20,7 +20,9 @@ use Symfony\Component\Console\ArgumentResolver\ValueResolver\ServiceValueResolve
 use Symfony\Component\Console\ArgumentResolver\ValueResolver\ValueResolverInterface;
 use Symfony\Component\Console\Attribute\Argument;
 use Symfony\Component\Console\Attribute\Ask;
+use Symfony\Component\Console\Attribute\Interact;
 use Symfony\Component\Console\Attribute\MapDateTime;
+use Symfony\Component\Console\Attribute\MapInput;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Attribute\Reflection\ReflectionMember;
 use Symfony\Component\Console\Command\Command;
@@ -32,8 +34,12 @@ use Symfony\Component\Console\Cursor;
 use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Exception\InvalidOptionException;
 use Symfony\Component\Console\Exception\LogicException;
+use Symfony\Component\Console\Exception\RuntimeException;
+use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Input\File\InputFile;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\NullOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -42,7 +48,10 @@ use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Console\Tests\Fixtures\InvokableTestCommand;
 use Symfony\Component\Console\Tests\Fixtures\InvokableWithCustomValidatorTestCommand;
 use Symfony\Component\Console\Tests\Fixtures\InvokableWithInputFileAndConstraintsTestCommand;
+use Symfony\Component\Console\Tests\Fixtures\InvokableWithInputFilesVariadicTestCommand;
 use Symfony\Component\Console\Tests\Fixtures\InvokableWithServiceArgumentDuringInteractTestCommand;
+use Symfony\Component\Console\Tests\Fixtures\PromotedInputDto;
+use Symfony\Component\Console\Tests\Fixtures\ReadonlyInputDto;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 
 class InvokableCommandTest extends TestCase
@@ -97,6 +106,31 @@ class InvokableCommandTest extends TestCase
         self::assertSame(['ROLE_ADMIN', 'ROLE_USER'], array_map(static fn (Suggestion $s) => $s->getValue(), $suggestions->getValueSuggestions()));
     }
 
+    public function testCommandInputDescriptionFromCallable()
+    {
+        $command = new Command('foo');
+        $command->setCode(static fn (
+            #[Argument(description: [self::class, 'generateBioDescription'])] string $bio = '',
+            #[Option(description: [self::class, 'generateBioDescription'])] string $summary = '',
+        ): int => 0);
+
+        self::assertSame('Generated bio description', $command->getDefinition()->getArgument('bio')->getDescription());
+        self::assertSame('Generated bio description', $command->getDefinition()->getOption('summary')->getDescription());
+    }
+
+    public function testCommandInputDescriptionIsNeverResolvedAsCallable()
+    {
+        $command = new Command('foo');
+        $command->setCode(static fn (
+            // "define" is the name of a PHP function, it must still be taken as a plain description
+            #[Argument(description: 'define')] string $bio = '',
+            #[Option(description: 'define')] string $summary = '',
+        ): int => 0);
+
+        self::assertSame('define', $command->getDefinition()->getArgument('bio')->getDescription());
+        self::assertSame('define', $command->getDefinition()->getOption('summary')->getDescription());
+    }
+
     public function testCommandInputOptionDefinition()
     {
         $command = new Command('foo');
@@ -107,6 +141,8 @@ class InvokableCommandTest extends TestCase
             #[Option(description: 'User groups')] array $groups = [],
             #[Option(suggestedValues: [self::class, 'getSuggestedRoles'])] array $roles = ['ROLE_USER'],
             #[Option] string|bool $opt = false,
+            #[Option(deprecated: true)] bool $old = false,
+            #[Option(hidden: true)] ?string $secret = null,
         ): int {
             \assert(null !== $this); // so PHP CS Fixer knows this callback is actually coupled with `$this` and `static_lambda` rule shall not be applied
 
@@ -159,6 +195,14 @@ class InvokableCommandTest extends TestCase
         self::assertTrue($optInputOption->isValueOptional());
         self::assertFalse($optInputOption->isNegatable());
         self::assertFalse($optInputOption->getDefault());
+
+        $oldInputOption = $command->getDefinition()->getOption('old');
+        self::assertTrue($oldInputOption->isDeprecated());
+        self::assertFalse($oldInputOption->isHidden());
+
+        $secretInputOption = $command->getDefinition()->getOption('secret');
+        self::assertFalse($secretInputOption->isDeprecated());
+        self::assertTrue($secretInputOption->isHidden());
     }
 
     public function testEnumArgument()
@@ -276,6 +320,128 @@ class InvokableCommandTest extends TestCase
         $command->run(new ArrayInput(['--enums' => ['image', 'incorrect']]), new NullOutput());
     }
 
+    public function testEnumListArgument()
+    {
+        $command = new Command('foo');
+        $command->setCode(
+            /** @param list<StringEnum> $enums */
+            static function (
+                #[Argument] array $enums = [],
+            ): int {
+                Assert::assertSame([StringEnum::Image, StringEnum::Video], $enums);
+
+                return 0;
+            }
+        );
+
+        $enumsInputArgument = $command->getDefinition()->getArgument('enums');
+        self::assertFalse($enumsInputArgument->isRequired());
+        self::assertTrue($enumsInputArgument->isArray());
+        self::assertSame([], $enumsInputArgument->getDefault());
+        self::assertTrue($enumsInputArgument->hasCompletion());
+
+        $enumsInputArgument->complete(CompletionInput::fromTokens([], 0), $suggestions = new CompletionSuggestions());
+        self::assertEquals([new Suggestion('image'), new Suggestion('video')], $suggestions->getValueSuggestions());
+
+        $command->run(new ArrayInput(['enums' => ['image', 'video']]), new NullOutput());
+
+        self::expectException(InvalidArgumentException::class);
+        self::expectExceptionMessage('The value "incorrect" is not valid for the "enums" argument. Supported values are "image", "video".');
+
+        $command->run(new ArrayInput(['enums' => ['incorrect']]), new NullOutput());
+    }
+
+    public function testEnumListOption()
+    {
+        $command = new Command('foo');
+        $command->setCode(
+            /**
+             * @param list<StringEnum>      $enums
+             * @param list<StringEnum>|null $nullableEnums
+             */
+            static function (
+                #[Option] array $enums = [],
+                #[Option] ?array $nullableEnums = null,
+            ): int {
+                Assert::assertSame([StringEnum::Image, StringEnum::Video], $enums);
+                Assert::assertNull($nullableEnums);
+
+                return 0;
+            }
+        );
+
+        $enumsInputOption = $command->getDefinition()->getOption('enums');
+        self::assertTrue($enumsInputOption->isValueRequired());
+        self::assertTrue($enumsInputOption->isArray());
+        self::assertSame([], $enumsInputOption->getDefault());
+        self::assertTrue($enumsInputOption->hasCompletion());
+
+        $nullableEnumsInputOption = $command->getDefinition()->getOption('nullable-enums');
+        self::assertTrue($nullableEnumsInputOption->isArray());
+        self::assertSame([], $nullableEnumsInputOption->getDefault());
+
+        $enumsInputOption->complete(CompletionInput::fromTokens([], 0), $suggestions = new CompletionSuggestions());
+        self::assertEquals([new Suggestion('image'), new Suggestion('video')], $suggestions->getValueSuggestions());
+
+        $command->run(new ArrayInput(['--enums' => ['image', 'video']]), new NullOutput());
+
+        self::expectException(InvalidOptionException::class);
+        self::expectExceptionMessage('The value "incorrect" is not valid for the "enums" option. Supported values are "image", "video".');
+
+        $command->run(new ArrayInput(['--enums' => ['incorrect']]), new NullOutput());
+    }
+
+    public function testEnumInputsListTheirCasesInTheirDescription()
+    {
+        $command = new Command('foo');
+        $command->setCode(
+            /** @param list<StringEnum> $enumList */
+            static fn (
+                #[Argument('The type')] StringEnum $enum,
+                #[Argument] array $enumList = [],
+                #[Option('The other type')] StringEnum $otherEnum = StringEnum::Image,
+                #[Option(suggestedValues: ['video'])] ?StringEnum $suggestedEnum = null,
+                #[Option] StringEnum ...$enums,
+            ): int => 0
+        );
+
+        $definition = $command->getDefinition();
+        self::assertSame('The type [possible values: image, video]', $definition->getArgument('enum')->getDescription());
+        self::assertSame('[possible values: image, video]', $definition->getArgument('enum-list')->getDescription());
+        self::assertSame('The other type [possible values: image, video]', $definition->getOption('other-enum')->getDescription());
+        self::assertSame('[possible values: image, video]', $definition->getOption('suggested-enum')->getDescription());
+        self::assertSame('[possible values: image, video]', $definition->getOption('enums')->getDescription());
+
+        $definition->getOption('suggested-enum')->complete(CompletionInput::fromTokens([], 0), $suggestions = new CompletionSuggestions());
+        self::assertEquals([new Suggestion('video')], $suggestions->getValueSuggestions());
+    }
+
+    public function testInputFileInputsCompletePaths()
+    {
+        $command = new Command('foo');
+        $command->setCode(
+            /** @param list<InputFile> $files */
+            static fn (
+                #[Argument] InputFile $file,
+                #[Argument] array $files = [],
+                #[Option] ?InputFile $config = null,
+                #[Option(suggestedValues: ['-'])] ?InputFile $source = null,
+                #[Option] InputFile ...$includes,
+            ): int => 0
+        );
+
+        $definition = $command->getDefinition();
+        foreach ([$definition->getArgument('file'), $definition->getArgument('files'), $definition->getOption('config'), $definition->getOption('includes')] as $input) {
+            $input->complete(CompletionInput::fromTokens([], 0), $suggestions = new CompletionSuggestions());
+            self::assertSame('paths', $suggestions->getPathSuggestion(), $input->getName());
+            self::assertSame([], $suggestions->getValueSuggestions());
+        }
+
+        $definition->getOption('source')->complete(CompletionInput::fromTokens([], 0), $suggestions = new CompletionSuggestions());
+        self::assertNull($suggestions->getPathSuggestion());
+        self::assertEquals([new Suggestion('-')], $suggestions->getValueSuggestions());
+    }
+
     public function testNumericArgumentIsConvertedOrRejected()
     {
         $command = new Command('foo');
@@ -316,6 +482,204 @@ class InvokableCommandTest extends TestCase
         self::expectExceptionMessage('The value "half" is not valid for the "ratio" option. Expected a value of type "float".');
 
         $command->run(new ArrayInput(['--ratio' => 'half']), new NullOutput());
+    }
+
+    public function testIntEnumArgument()
+    {
+        $command = new Command('foo');
+        $command->setCode(static function (
+            #[Argument] IntEnum $enum,
+            #[Argument] IntEnum $enumWithDefault = IntEnum::Two,
+            #[Argument] ?IntEnum $nullableEnum = null,
+        ) use (&$received): int {
+            $received = [$enum, $enumWithDefault, $nullableEnum];
+
+            return Command::SUCCESS;
+        });
+
+        $command->run(new ArrayInput(['enum' => '1']), new NullOutput());
+        self::assertSame([IntEnum::One, IntEnum::Two, null], $received);
+
+        $command->run(new ArrayInput(['enum' => '01', 'enum-with-default' => '1.0']), new NullOutput());
+        self::assertSame([IntEnum::One, IntEnum::One, null], $received);
+    }
+
+    #[DataProvider('provideInvalidIntEnumValues')]
+    public function testIntEnumArgumentRejectsInvalidValue(string $value)
+    {
+        $command = new Command('foo');
+        $command->setCode(static fn (#[Argument] IntEnum $enum): int => Command::SUCCESS);
+
+        self::expectException(InvalidArgumentException::class);
+        self::expectExceptionMessage(\sprintf('The value "%s" is not valid for the "enum" argument. Supported values are "1", "2".', $value));
+
+        $command->run(new ArrayInput(['enum' => $value]), new NullOutput());
+    }
+
+    public function testIntEnumOption()
+    {
+        $command = new Command('foo');
+        $command->setCode(static function (
+            #[Option] IntEnum $enum = IntEnum::Two,
+            #[Option] ?IntEnum $nullableEnum = null,
+        ) use (&$received): int {
+            $received = [$enum, $nullableEnum];
+
+            return Command::SUCCESS;
+        });
+
+        $command->run(new ArrayInput([]), new NullOutput());
+        self::assertSame([IntEnum::Two, null], $received);
+
+        $command->run(new ArrayInput(['--enum' => '1.0', '--nullable-enum' => '02']), new NullOutput());
+        self::assertSame([IntEnum::One, IntEnum::Two], $received);
+    }
+
+    #[DataProvider('provideInvalidIntEnumValues')]
+    public function testIntEnumOptionRejectsInvalidValue(string $value)
+    {
+        $command = new Command('foo');
+        $command->setCode(static fn (#[Option] ?IntEnum $enum = null): int => Command::SUCCESS);
+
+        self::expectException(InvalidOptionException::class);
+        self::expectExceptionMessage(\sprintf('The value "%s" is not valid for the "enum" option. Supported values are "1", "2".', $value));
+
+        $command->run(new ArrayInput(['--enum' => $value]), new NullOutput());
+    }
+
+    public static function provideInvalidIntEnumValues(): \Generator
+    {
+        yield 'non-numeric' => ['abc'];
+        yield 'empty' => [''];
+        yield 'overflow' => ['9223372036854775808'];
+        yield 'unknown int' => ['99'];
+    }
+
+    public function testAskIntEnumArgument()
+    {
+        $invokable = new class {
+            public ?IntEnum $received = null;
+
+            public function __invoke(#[Argument] #[Ask('Pick a value')] IntEnum $enum): int
+            {
+                $this->received = $enum;
+
+                return Command::SUCCESS;
+            }
+        };
+        $command = new Command('foo');
+        $command->setCode($invokable);
+
+        $tester = new CommandTester($command);
+        $tester->setInputs(['1.0']);
+        $tester->execute([], ['interactive' => true]);
+        self::assertSame(IntEnum::One, $invokable->received);
+
+        foreach (['abc', '9223372036854775808'] as $invalid) {
+            $tester = new CommandTester($command);
+            $tester->setInputs([$invalid]);
+            try {
+                $tester->execute([], ['interactive' => true]);
+                self::fail(\sprintf('Expected InvalidArgumentException for "%s".', $invalid));
+            } catch (InvalidArgumentException $e) {
+                self::assertSame(\sprintf('The value "%s" is not valid for the "enum" argument. Supported values are "1", "2".', $invalid), $e->getMessage());
+            }
+        }
+
+        $tester = new CommandTester($command);
+        $tester->setInputs(['']);
+        self::expectException(RuntimeException::class);
+        self::expectExceptionMessage('Not enough arguments (missing: "enum").');
+        $tester->execute([], ['interactive' => true]);
+    }
+
+    public function testAskIntEnumOnMapInputRepromptsOnInvalidInput()
+    {
+        $invokable = new class {
+            public ?IntEnum $received = null;
+
+            public function __invoke(#[MapInput] IntEnumAskInputDto $input): int
+            {
+                $this->received = $input->enum;
+
+                return Command::SUCCESS;
+            }
+        };
+        $command = new Command('foo');
+        $command->setCode($invokable);
+
+        $tester = new CommandTester($command);
+        $tester->setInputs(['abc', '2']);
+        $tester->execute([], ['interactive' => true]);
+
+        self::assertSame(IntEnum::Two, $invokable->received);
+        $display = preg_replace('/\s+/', ' ', $tester->getDisplay());
+        self::assertStringContainsString('The value "abc" is not valid for the "enum" argument. Supported values are "1", "2".', $display);
+    }
+
+    public function testInvalidDateOnMapInputWithInteractMethod()
+    {
+        $command = new Command('foo');
+        $command->setCode(static fn (#[MapInput] DateInteractInputDto $input): int => Command::SUCCESS);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Invalid date given for parameter "$since".');
+
+        (new CommandTester($command))->execute(['--since' => 'garbage'], ['interactive' => true]);
+    }
+
+    public function testTimestampOnMapInputWithInteractMethod()
+    {
+        $command = new Command('foo');
+        $command->setCode(static function (#[MapInput] DateInteractInputDto $input): int {
+            Assert::assertSame('2001-05-11 00:42:00', $input->since->format('Y-m-d H:i:s'));
+
+            return Command::SUCCESS;
+        });
+
+        $tester = new CommandTester($command);
+        $tester->execute(['--since' => '989541720'], ['interactive' => true]);
+
+        $tester->assertCommandIsSuccessful();
+    }
+
+    public function testNumericUnionOptionIsConvertedOrRejected()
+    {
+        $command = new Command('foo');
+        $command->setCode(static function (
+            #[Option] bool|int $limit = false,
+            #[Option] bool|float $ratio = false,
+            #[Option] bool|string $label = false,
+        ) use (&$received): int {
+            $received = [$limit, $ratio, $label];
+
+            return Command::SUCCESS;
+        });
+
+        $command->run(new ArgvInput(['foo']), new NullOutput());
+        self::assertSame([false, false, false], $received);
+
+        $command->run(new ArgvInput(['foo', '--limit', '--ratio', '--label']), new NullOutput());
+        self::assertSame([true, true, true], $received);
+
+        $command->run(new ArgvInput(['foo', '--limit=007', '--ratio=1.5', '--label=abc']), new NullOutput());
+        self::assertSame([7, 1.5, 'abc'], $received);
+
+        $command->run(new ArgvInput(['foo', '--limit=0', '--ratio=0.0']), new NullOutput());
+        self::assertSame([0, 0.0, false], $received);
+
+        foreach ([
+            [['foo', '--limit=abc'], 'The value "abc" is not valid for the "limit" option. Expected a value of type "int".'],
+            [['foo', '--limit='], 'The value "" is not valid for the "limit" option. Expected a value of type "int".'],
+            [['foo', '--ratio=half'], 'The value "half" is not valid for the "ratio" option. Expected a value of type "float".'],
+        ] as [$argv, $expectedMessage]) {
+            try {
+                $command->run(new ArgvInput($argv), new NullOutput());
+                self::fail(\sprintf('Expected InvalidOptionException for %s.', implode(' ', $argv)));
+            } catch (InvalidOptionException $e) {
+                self::assertSame($expectedMessage, $e->getMessage());
+            }
+        }
     }
 
     public function testAskDefaultIsRejectedForArrayArgument()
@@ -553,6 +917,69 @@ class InvokableCommandTest extends TestCase
         $command->run(new ArrayInput(['--a' => null]), new NullOutput());
     }
 
+    public function testIntUnionOptionRejectsOutOfRangeValue()
+    {
+        $command = new Command('foo');
+        $command->setCode(static function (#[Option] bool|int $limit = false) use (&$received): int {
+            $received = $limit;
+
+            return Command::SUCCESS;
+        });
+
+        $command->run(new ArrayInput(['--limit' => (string) \PHP_INT_MAX]), new NullOutput());
+
+        self::assertSame(\PHP_INT_MAX, $received);
+
+        $command->run(new ArrayInput(['--limit' => '1e3']), new NullOutput());
+
+        self::assertSame(1000, $received);
+
+        self::expectException(InvalidOptionException::class);
+        self::expectExceptionMessage('The value "9223372036854775808" is not valid for the "limit" option. Expected a value of type "int".');
+
+        $command->run(new ArrayInput(['--limit' => '9223372036854775808']), new NullOutput());
+    }
+
+    public function testMapInputWithReadonlyProperties()
+    {
+        $command = new Command('foo');
+        $command->setCode(static function (OutputInterface $output, #[MapInput] ReadonlyInputDto $input): int {
+            $output->write($input->name.' '.$input->nested->label);
+
+            return 0;
+        });
+
+        $input = new ArrayInput(['name' => 'Alice', '--label' => 'admin']);
+        $input->setInteractive(false);
+        $command->run($input, $output = new BufferedOutput());
+
+        $this->assertSame('Alice admin', $output->fetch());
+
+        $command->run(new ArrayInput(['--label' => 'admin']), $output);
+
+        $this->assertSame('Bob admin', $output->fetch());
+    }
+
+    public function testMapInputWithPromotedProperties()
+    {
+        $command = new Command('foo');
+        $command->setCode(static function (OutputInterface $output, #[MapInput] PromotedInputDto $input): int {
+            $output->write($input->name.' '.$input->count);
+
+            return 0;
+        });
+
+        $this->assertFalse($command->getDefinition()->getArgument('name')->isRequired());
+
+        $command->run(new ArrayInput([]), $output = new BufferedOutput());
+
+        $this->assertSame('Bob 42', $output->fetch());
+
+        $command->run(new ArrayInput(['name' => 'Alice', '--count' => '7']), $output);
+
+        $this->assertSame('Alice 7', $output->fetch());
+    }
+
     public function testHelpersInjection()
     {
         $command = new Command('foo');
@@ -783,6 +1210,11 @@ class InvokableCommandTest extends TestCase
         return ['ROLE_ADMIN', 'ROLE_USER'];
     }
 
+    public static function generateBioDescription(): string
+    {
+        return 'Generated bio description';
+    }
+
     public function testAskWithInputFileAndConstraints()
     {
         if (!\extension_loaded('fileinfo')) {
@@ -804,6 +1236,28 @@ class InvokableCommandTest extends TestCase
             self::assertStringContainsString('Valid: yes', $tester->getDisplay());
         } finally {
             @unlink($tempFile);
+        }
+    }
+
+    public function testAskWithVariadicInputFilesCollectsAndStacks()
+    {
+        $a = sys_get_temp_dir().'/sf_input_files_a_'.uniqid().'.txt';
+        $b = sys_get_temp_dir().'/sf_input_files_b_'.uniqid().'.txt';
+        file_put_contents($a, 'a');
+        file_put_contents($b, 'b');
+
+        try {
+            $tester = new CommandTester(new InvokableWithInputFilesVariadicTestCommand());
+            // First answer drops two files at once, the second stacks one more, an empty answer ends.
+            $tester->setInputs(["$a $b", $a, '']);
+            $tester->execute([], ['interactive' => true]);
+            $tester->assertCommandIsSuccessful();
+
+            self::assertStringContainsString('Provide files:', $tester->getDisplay());
+            self::assertStringContainsString('Count: 3', $tester->getDisplay());
+        } finally {
+            @unlink($a);
+            @unlink($b);
         }
     }
 
@@ -899,5 +1353,29 @@ class CustomTypeValueResolver implements ValueResolverInterface
         $name = $input->hasArgument('name') ? $input->getArgument('name') : 'default';
 
         yield new CustomType('resolved:from-'.$name);
+    }
+}
+
+enum IntEnum: int
+{
+    case One = 1;
+    case Two = 2;
+}
+
+final class IntEnumAskInputDto
+{
+    #[Argument]
+    #[Ask('Pick a value')]
+    public IntEnum $enum;
+}
+
+final class DateInteractInputDto
+{
+    #[Option]
+    public ?\DateTimeImmutable $since = null;
+
+    #[Interact]
+    public function interact(): void
+    {
     }
 }

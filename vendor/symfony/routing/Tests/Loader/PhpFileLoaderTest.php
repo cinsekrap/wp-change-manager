@@ -17,8 +17,11 @@ use Symfony\Component\Config\FileLocator;
 use Symfony\Component\Config\FileLocatorInterface;
 use Symfony\Component\Config\Loader\LoaderResolver;
 use Symfony\Component\Config\Resource\FileResource;
+use Symfony\Component\Config\Resource\GlobResource;
 use Symfony\Component\Config\Resource\ResourceInterface;
+use Symfony\Component\Routing\Controller\RedirectController;
 use Symfony\Component\Routing\Loader\AttributeClassLoader;
+use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 use Symfony\Component\Routing\Loader\PhpFileLoader;
 use Symfony\Component\Routing\Loader\Psr4DirectoryLoader;
 use Symfony\Component\Routing\Loader\YamlFileLoader;
@@ -247,6 +250,17 @@ class PhpFileLoaderTest extends TestCase
         $this->assertEquals($expectedCollectionObject, $routeCollectionObject);
     }
 
+    public function testRoutingConfiguratorAddCondition()
+    {
+        $locator = new FileLocator([__DIR__.'/../Fixtures']);
+        $loader = new PhpFileLoader($locator);
+        $routeCollection = $loader->load('php_dsl_add_condition.php');
+
+        $this->assertSame('(context.getMethod() == "GET") and (request.isSecure())', $routeCollection->get('with_condition')->getCondition());
+        $this->assertSame('request.isSecure()', $routeCollection->get('without_condition')->getCondition());
+        $this->assertSame('(request.isSecure()) and (context.getMethod() == "GET")', $routeCollection->get('c_foo')->getCondition());
+    }
+
     public function testRoutingConfiguratorCanImportGlobPatterns()
     {
         $locator = new FileLocator([__DIR__.'/../Fixtures/glob']);
@@ -258,6 +272,17 @@ class PhpFileLoaderTest extends TestCase
 
         $route = $routeCollection->get('baz_route');
         $this->assertSame('AppBundle:Baz:view', $route->getDefault('_controller'));
+
+        $this->assertContainsEquals(new GlobResource(__DIR__.'/../Fixtures/glob', '/php_dsl_ba?.php', false), $routeCollection->getResources());
+    }
+
+    public function testRoutingConfiguratorTracksGlobMatchingNoFiles()
+    {
+        $collection = new RouteCollection();
+        $routes = new RoutingConfigurator($collection, new PhpFileLoader(new FileLocator()), __FILE__, __FILE__);
+        $routes->import(__DIR__.'/../Fixtures/glob/*.missing');
+
+        $this->assertEquals([new GlobResource(__DIR__.'/../Fixtures/glob', '/*.missing', false)], $collection->getResources());
     }
 
     public function testRoutingI18nConfigurator()
@@ -389,6 +414,45 @@ class PhpFileLoaderTest extends TestCase
         $this->assertSame('/a', $routes->get('a')->getPath());
         $this->assertSame('/b', $routes->get('b')->getPath());
         $this->assertSame(['GET'], $routes->get('b')->getMethods());
+    }
+
+    public function testLoadsArrayRoutesWithControllerShortcuts()
+    {
+        $loader = new PhpFileLoader(new FileLocator([__DIR__.'/../Fixtures/controller_shortcuts']));
+        $routes = $loader->load('routing.php');
+
+        $this->assertSame('pages/faq.html.twig', $routes->get('faq')->getDefault('_template'));
+        $this->assertSame(RedirectController::class.'::redirectAction', $routes->get('doc_debug_mode')->getDefault('_controller'));
+        $this->assertSame('doc_page', $routes->get('doc_debug_mode')->getDefault('route'));
+        $this->assertSame(RedirectController::class.'::urlRedirectAction', $routes->get('external')->getDefault('_controller'));
+        $this->assertSame('https://example.com/some/path', $routes->get('external')->getDefault('path'));
+    }
+
+    public function testLoadRoutesWithFluentControllerShortcuts()
+    {
+        $locator = new FileLocator([__DIR__.'/../Fixtures/controller_shortcuts']);
+        $routes = new PhpFileLoader($locator)->load('fluent.php');
+        $expectedRoutes = new YamlFileLoader($locator)->load('routing.yml');
+
+        $this->assertCount(8, $routes);
+        foreach ($expectedRoutes as $name => $route) {
+            $this->assertEquals($route, $routes->get($name));
+        }
+
+        $this->assertSame(['_template' => 'pages/faq.html.twig', 'maxAge' => 300], $routes->get('collection_faq')->getDefaults());
+        foreach (['en', 'fr'] as $locale) {
+            $this->assertSame('pages/faq.html.twig', $routes->get('localized_faq.'.$locale)->getDefault('_template'));
+            $this->assertSame($locale, $routes->get('localized_faq.'.$locale)->getDefault('_locale'));
+        }
+
+        $this->assertSame([
+            '_locale' => 'en',
+            '_format' => 'html',
+            '_stateless' => true,
+            '_controller' => RedirectController::class.'::urlRedirectAction',
+            'path' => '/faq.html',
+            'permanent' => true,
+        ], $routes->get('imported_defaults')->getDefaults());
     }
 
     public function testWhenEnvWithArray()

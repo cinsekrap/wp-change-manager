@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Symfony\Component\Mime\Address;
+use Symfony\Component\Mime\Group;
 use Symfony\Component\Mime\Header\DateHeader;
 use Symfony\Component\Mime\Header\Headers;
 use Symfony\Component\Mime\Header\IdentificationHeader;
@@ -29,6 +30,23 @@ class HeadersTest extends TestCase
         $headers = new Headers();
         $headers->addMailboxListHeader('From', ['person@domain']);
         $this->assertNotNull($headers->get('From'));
+    }
+
+    public function testAddMailboxListHeaderTakesGroupsAndStrings()
+    {
+        $headers = new Headers();
+        $headers->addMailboxListHeader('To', [$board = new Group('Board', ['chair@example.com']), 'observer@example.com']);
+
+        $this->assertEquals([$board, new Address('observer@example.com')], $headers->get('To')->getAddressList());
+        $this->assertSame('To: Board: chair@example.com;, observer@example.com', $headers->get('To')->toString());
+    }
+
+    public function testAddHeaderTakesAGroup()
+    {
+        $headers = new Headers();
+        $headers->addHeader('To', $group = new Group('undisclosed-recipients'));
+
+        $this->assertEquals([$group], $headers->get('To')->getAddressList());
     }
 
     public function testAddDateHeaderDelegatesToFactory()

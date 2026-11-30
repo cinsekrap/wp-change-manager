@@ -13,9 +13,11 @@ namespace Symfony\Component\HttpKernel\Tests\EventListener;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Exception\BadRequestException;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
@@ -30,6 +32,8 @@ use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\HttpKernel;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
+use Symfony\Component\Routing\Controller\RedirectController;
+use Symfony\Component\Routing\Exception\InvalidParameterException;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
 use Symfony\Component\Routing\Exception\NoConfigurationException;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
@@ -68,6 +72,82 @@ class RouterListenerTest extends TestCase
             [80, 443, 'https://localhost/', 80, 443],
             [80, 443, 'https://localhost:90/', 80, 90],
         ];
+    }
+
+    public function testSchemeRedirectIsPerformedBeforeOtherListenersRun()
+    {
+        $kernel = $this->createStub(HttpKernelInterface::class);
+        $request = Request::create('http://localhost/foo?bar=baz');
+        $event = new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+
+        $urlMatcher = $this->createStub(UrlMatcherInterface::class);
+        $urlMatcher->method('match')->willReturn([
+            '_controller' => RedirectController::class.'::urlRedirectAction',
+            'path' => '/foo',
+            'permanent' => true,
+            'scheme' => 'https',
+            'httpPort' => 80,
+            'httpsPort' => 443,
+            '_route' => 'foo',
+            '_scheme_redirect' => true,
+        ]);
+
+        $listener = new RouterListener($urlMatcher, new RequestStack(), new RequestContext());
+        $listener->onKernelRequest($event);
+
+        $response = $event->getResponse();
+        $this->assertInstanceOf(RedirectResponse::class, $response);
+        $this->assertSame(301, $response->getStatusCode());
+        $this->assertSame('https://localhost/foo?bar=baz', $response->getTargetUrl());
+
+        // nothing downstream, the firewall included, may act on a request that is not served here
+        $this->assertFalse($request->attributes->has('_route'));
+        $this->assertFalse($request->attributes->has('_controller'));
+        $this->assertTrue($event->isPropagationStopped());
+    }
+
+    public function testSchemeRedirectIsLeftAloneWhenTheMatcherBuildsItsOwnPayload()
+    {
+        $kernel = $this->createStub(HttpKernelInterface::class);
+        $request = Request::create('http://localhost/foo');
+        $event = new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+
+        $urlMatcher = $this->createStub(UrlMatcherInterface::class);
+        $urlMatcher->method('match')->willReturn([
+            '_scheme_redirect' => true,
+            '_controller' => 'app.custom_redirect_controller',
+            '_route' => 'foo',
+        ]);
+
+        $listener = new RouterListener($urlMatcher, new RequestStack(), new RequestContext());
+        $listener->onKernelRequest($event);
+
+        $this->assertNull($event->getResponse());
+        $this->assertSame('app.custom_redirect_controller', $request->attributes->get('_controller'));
+    }
+
+    public function testSlashRedirectStillGoesThroughTheController()
+    {
+        $kernel = $this->createStub(HttpKernelInterface::class);
+        $request = Request::create('http://localhost/foo');
+        $event = new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+
+        $urlMatcher = $this->createStub(UrlMatcherInterface::class);
+        $urlMatcher->method('match')->willReturn([
+            '_controller' => RedirectController::class.'::urlRedirectAction',
+            'path' => '/foo/',
+            'permanent' => true,
+            'scheme' => null,
+            'httpPort' => 80,
+            'httpsPort' => 443,
+            '_route' => 'foo',
+        ]);
+
+        $listener = new RouterListener($urlMatcher, new RequestStack(), new RequestContext());
+        $listener->onKernelRequest($event);
+
+        $this->assertNull($event->getResponse());
+        $this->assertSame('foo', $request->attributes->get('_route'));
     }
 
     private function createRequestEventForUri(string $uri): RequestEvent
@@ -147,6 +227,61 @@ class RouterListenerTest extends TestCase
             [['_route' => 'foo'], 'Matched route "{route}".', ['route' => 'foo', 'route_parameters' => ['_route' => 'foo'], 'request_uri' => 'http://localhost/', 'method' => 'GET']],
             [[], 'Matched route "{route}".', ['route' => 'n/a', 'route_parameters' => [], 'request_uri' => 'http://localhost/', 'method' => 'GET']],
         ];
+    }
+
+    #[DataProvider('provideLoggedRequestUris')]
+    public function testLoggedRequestUriIsTheUriOfTheRequest(Request $request, array $trustedProxies = [])
+    {
+        $logger = new class extends AbstractLogger {
+            public array $contexts = [];
+
+            public function log($level, $message, array $context = []): void
+            {
+                $this->contexts[] = $context;
+            }
+        };
+
+        $requestMatcher = $this->createStub(RequestMatcherInterface::class);
+        $requestMatcher->method('matchRequest')->willReturn(['_route' => 'foo']);
+        $listener = new RouterListener($requestMatcher, new RequestStack(), new RequestContext(), $logger);
+
+        Request::setTrustedProxies($trustedProxies, Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_HOST | Request::HEADER_X_FORWARDED_PORT | Request::HEADER_X_FORWARDED_PROTO);
+
+        try {
+            $listener->onKernelRequest(new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST));
+
+            $this->assertSame($request->getUri(), $logger->contexts[0]['request_uri']);
+        } finally {
+            Request::setTrustedProxies([], -1);
+        }
+    }
+
+    public static function provideLoggedRequestUris(): iterable
+    {
+        yield 'http' => [Request::create('http://localhost/foo')];
+        yield 'https' => [Request::create('https://Example.COM/foo')];
+        yield 'http on a custom port' => [Request::create('http://localhost:8080/foo')];
+        yield 'https on a custom port' => [Request::create('https://localhost:8443/foo')];
+        yield 'http on port 443' => [Request::create('http://localhost:443/foo')];
+        yield 'https on port 80' => [Request::create('https://localhost:80/foo')];
+        yield 'IPv6 host' => [Request::create('http://[::1]:8080/foo')];
+        yield 'query string' => [Request::create('http://localhost/foo?b=2&a=1&c')];
+        yield 'encoded path' => [Request::create('http://localhost/f%20o%2Fo')];
+        yield 'base URL' => [Request::create('http://localhost/app.php/foo', 'GET', [], [], [], ['SCRIPT_FILENAME' => '/var/www/app.php', 'SCRIPT_NAME' => '/app.php', 'PHP_SELF' => '/app.php/foo'])];
+
+        $request = Request::create('http://localhost/foo', 'GET', [], [], [], ['REMOTE_ADDR' => '10.0.0.1']);
+        $request->headers->set('X-Forwarded-Proto', 'https');
+        $request->headers->set('X-Forwarded-Host', 'example.com');
+        $request->headers->set('X-Forwarded-Port', '8443');
+        yield 'trusted proxy' => [$request, ['10.0.0.1']];
+
+        $request = Request::create('http://localhost/foo', 'GET', [], [], [], ['REMOTE_ADDR' => '10.0.0.1']);
+        $request->headers->set('X-Forwarded-Proto', 'https');
+        yield 'trusted proxy without forwarded port' => [$request, ['10.0.0.1']];
+
+        $request = Request::create('http://localhost/foo', 'GET', [], [], [], ['REMOTE_ADDR' => '10.0.0.2']);
+        $request->headers->set('X-Forwarded-Host', 'example.com');
+        yield 'untrusted proxy' => [$request, ['10.0.0.1']];
     }
 
     public function testWithBadRequest()
@@ -288,6 +423,72 @@ class RouterListenerTest extends TestCase
 
         $listener = new RouterListener($urlMatcher, new RequestStack());
         $listener->onKernelRequest($event);
+    }
+
+    public function testDefaultQueryParametersSeedTheQueryBag()
+    {
+        $request = $this->dispatchWithMatchedParameters(
+            'http://localhost/user',
+            ['_route' => 'user', '_query' => ['page' => 1, 'sort' => 'name']],
+        );
+
+        $this->assertSame('1', $request->query->get('page'));
+        $this->assertSame('name', $request->query->get('sort'));
+    }
+
+    public function testDefaultQueryParametersDoNotOverrideTheRequestQueryString()
+    {
+        $request = $this->dispatchWithMatchedParameters(
+            'http://localhost/user?page=2',
+            ['_route' => 'user', '_query' => ['page' => 1, 'sort' => 'name']],
+        );
+
+        $this->assertSame('2', $request->query->get('page'));
+        $this->assertSame('name', $request->query->get('sort'));
+    }
+
+    public function testDefaultQueryParametersDoNotConflictWithAQueryParameterNamedQuery()
+    {
+        $request = $this->dispatchWithMatchedParameters(
+            'http://localhost/user?_query[page]=2',
+            ['_route' => 'user', '_query' => ['page' => 1, 'sort' => 'name']],
+        );
+
+        $this->assertSame(['page' => '2'], $request->query->all('_query'));
+        $this->assertSame('1', $request->query->get('page'));
+        $this->assertSame('name', $request->query->get('sort'));
+    }
+
+    public function testDefaultQueryParametersAreNotExposedAsRouteParams()
+    {
+        $request = $this->dispatchWithMatchedParameters(
+            'http://localhost/user',
+            ['_route' => 'user', '_query' => ['page' => 1]],
+        );
+
+        $this->assertSame([], $request->attributes->get('_route_params'));
+    }
+
+    public function testDefaultQueryParametersMustBeAnArray()
+    {
+        $this->expectException(InvalidParameterException::class);
+        $this->expectExceptionMessage('Default "_query" must be an array of query parameters for route "user".');
+
+        $this->dispatchWithMatchedParameters('http://localhost/user', ['_route' => 'user', '_query' => 'page=1']);
+    }
+
+    private function dispatchWithMatchedParameters(string $uri, array $parameters): Request
+    {
+        $kernel = $this->createStub(HttpKernelInterface::class);
+        $request = Request::create($uri);
+        $event = new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST);
+
+        $requestMatcher = $this->createStub(RequestMatcherInterface::class);
+        $requestMatcher->method('matchRequest')->willReturn($parameters);
+
+        (new RouterListener($requestMatcher, new RequestStack(), new RequestContext()))->onKernelRequest($event);
+
+        return $request;
     }
 
     #[DataProvider('provideRouteMapping')]

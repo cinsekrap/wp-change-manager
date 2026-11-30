@@ -385,7 +385,7 @@ class RequestDataCollectorTest extends TestCase
         $response->headers->set('Content-Type', 'application/json');
         $response->headers->set('X-Foo-Bar', null);
         $response->headers->setCookie(new Cookie('foo', 'bar', 1, '/foo', 'localhost', true, true, false, null));
-        $response->headers->setCookie(new Cookie('bar', 'foo', new \DateTimeImmutable('@946684800'), '/', null, false, true, false, null));
+        $response->headers->setCookie(new Cookie('bar', 'foo', \DateTimeImmutable::createFromTimestamp(946684800), '/', null, false, true, false, null));
         $response->headers->setCookie(new Cookie('bazz', 'foo', '2000-12-12', '/', null, false, true, false, null));
 
         return $response;
@@ -469,6 +469,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertStringStartsWith("curl \\\n  --compressed", $curlCommand);
@@ -482,6 +483,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertStringContainsString('--request POST', $curlCommand);
@@ -495,6 +497,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertStringContainsString('--head', $curlCommand);
@@ -509,6 +512,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertStringContainsString("--header 'Accept: application/json'", $curlCommand);
@@ -522,6 +526,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertStringContainsString('--cookie', $curlCommand);
@@ -543,6 +548,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertStringContainsString("--header 'X-Shell: a`id`b \$(id) & echo'", $curlCommand);
@@ -556,6 +562,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $this->assertStringNotContainsString('--cookie', $c->getCurlCommand());
     }
@@ -566,6 +573,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertStringContainsString('--request PUT', $curlCommand);
@@ -578,6 +586,7 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertSame(1, substr_count($curlCommand, 'foo=bar'));
@@ -590,9 +599,86 @@ class RequestDataCollectorTest extends TestCase
 
         $c = new RequestDataCollector();
         $c->collect($request, $this->createResponse());
+        $c->lateCollect();
 
         $curlCommand = $c->getCurlCommand();
         $this->assertStringNotContainsString('--data-raw', $curlCommand);
+    }
+
+    public function testCurlCommandHidesPassword()
+    {
+        $request = Request::create('http://test.com/login', 'POST', ['_password' => ' _password@123'], [], [], [], '_password=%20_password%40123');
+
+        $c = new RequestDataCollector();
+        $c->collect($request, $this->createResponse());
+        $c->lateCollect();
+
+        $this->assertStringContainsString("--data-raw '_password=******'", $c->getCurlCommand());
+    }
+
+    public function testCurlCommandIsComputedForTheRequestOfEachProfile()
+    {
+        $c = new RequestDataCollector();
+        $c->collect(Request::create('http://test.com/sub'), $this->createResponse());
+        $subRequestCollector = clone $c;
+        $c->collect(Request::create('http://test.com/main'), $this->createResponse());
+
+        $subRequestCollector->lateCollect();
+        $c->lateCollect();
+
+        $this->assertStringContainsString("--url 'http://test.com/sub'", $subRequestCollector->getCurlCommand());
+        $this->assertStringContainsString("--url 'http://test.com/main'", $c->getCurlCommand());
+    }
+
+    public function testCurlCommandDoesNotDuplicateStoredBody()
+    {
+        $body = 'unique-request-body';
+        $request = Request::create('http://test.com/', 'POST', [], [], [], [], $body);
+        $c = new RequestDataCollector();
+        $c->collect($request, $this->createResponse());
+        $this->assertSame('', $c->getCurlCommand());
+        $c->lateCollect();
+
+        $serialized = serialize($c);
+        $this->assertSame(1, substr_count($serialized, $body));
+
+        $restored = unserialize($serialized);
+        $this->assertSame($body, $restored->getContent());
+        $this->assertSame($c->getCurlCommand(), $restored->getCurlCommand());
+        $this->assertStringEndsWith("--data-raw 'unique-request-body'", $restored->getCurlCommand());
+        $this->assertSame($serialized, serialize($c));
+        $this->assertSame($serialized, serialize($restored));
+    }
+
+    public function testCurlCommandFromExistingProfile()
+    {
+        $command = "curl --request POST --data-raw 'existing-body'";
+        $c = new RequestDataCollector();
+        $c->__unserialize(['data' => ['method' => 'POST', 'content' => 'existing-body', 'curlCommand' => $command]]);
+
+        $this->assertSame($command, $c->getCurlCommand());
+    }
+
+    #[DataProvider('provideCurlCommandBodies')]
+    public function testCurlCommandBodyAfterSerialization(string $method, string $body, bool $hasBody)
+    {
+        $c = new RequestDataCollector();
+        $c->collect(Request::create('http://test.com/', $method, [], [], [], [], $body), $this->createResponse());
+        $c->lateCollect();
+        $command = $c->getCurlCommand();
+        $c = unserialize(serialize($c));
+
+        $this->assertSame($command, $c->getCurlCommand());
+        $this->assertSame($hasBody, str_contains($command, '--data-raw'));
+    }
+
+    public static function provideCurlCommandBodies(): iterable
+    {
+        foreach (['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as $method) {
+            foreach (['', '0', "a'b\ntext"] as $body) {
+                yield [$method, $body, (bool) $body && !\in_array($method, ['GET', 'HEAD'], true)];
+            }
+        }
     }
 
     public function testCurlCommandIsEmptyStringWhenNotCollected()

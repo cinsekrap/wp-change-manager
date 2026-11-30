@@ -39,7 +39,10 @@ class RequestTest extends TestCase
         Request::setTrustedHosts([]);
         Request::setAllowedHttpMethodOverride(null);
         Request::setFactory(null);
-        \Closure::bind(static fn () => self::$formats = null, null, Request::class)();
+        \Closure::bind(static function () {
+            self::$formats = null;
+            self::$trustedHosts = [];
+        }, null, Request::class)();
     }
 
     public function testInitialize()
@@ -418,6 +421,11 @@ b'])]
         yield ['https://test.com:8080/foo', '/foo', $message];
         yield ['https://test.com:443/foo', '/foo', $message];
 
+        $message = 'Handle when the scheme and host are on REQUEST_URI without a path.';
+        yield ['http://test.com', '/', $message];
+        yield ['http://test.com?bar=baz', '/?bar=baz', $message];
+        yield ['http://test.com:8080?bar=baz', '/?bar=baz', $message];
+
         $message = 'Fragment should not be included in the URI';
         yield ['http://test.com/foo#bar', '/foo', $message];
         yield ['/foo#bar', '/foo', $message];
@@ -619,6 +627,28 @@ b'])]
             ['tlv', ['application/device-config+tlv']],
             ['pdf', ['application/pdf']],
             ['csv', ['text/csv']],
+        ];
+    }
+
+    #[DataProvider('getStructuredSuffixFormatProvider')]
+    public function testGetStructuredSuffixFormat(?string $expectedFormat, ?string $mimeType)
+    {
+        $this->assertSame($expectedFormat, Request::getStructuredSuffixFormat($mimeType));
+    }
+
+    public static function getStructuredSuffixFormatProvider()
+    {
+        return [
+            'registered alias resolves to its suffix format' => ['json', 'application/vnd.api+json'],
+            'unregistered media type resolves to its suffix format' => ['json', 'application/vnd.acme.error+json'],
+            'xml suffix' => ['xml', 'application/hal+xml'],
+            'last suffix wins' => ['xml', 'application/foo+bar+xml'],
+            'parameters are ignored' => ['json', 'application/vnd.api+json; charset=utf-8'],
+            'no suffix' => [null, 'application/json'],
+            'unknown suffix' => [null, 'application/foo+bar'],
+            'non-application type' => [null, 'image/svg+xml'],
+            'empty mime type' => [null, ''],
+            'null mime type' => [null, null],
         ];
     }
 
@@ -857,6 +887,10 @@ b'])]
             ['../baz/me.png', '/foo/bar/b', '/foo/baz/me.png'],
             ['../../fooz/baz/me.png', '/foo/bar/b', '/fooz/baz/me.png'],
             ['baz/me.png', '/foo/bar/b', 'baz/me.png'],
+            ['./\\\\example.com', '/foo/bar', '/foo/\\\\example.com'],
+            ['./\\/example.com', '/foo/bar', '/foo/\\/example.com'],
+            ['./ //example.com', '/foo/bar', '/foo/ //example.com'],
+            ["./\t//example.com", '/foo/bar', "/foo/\t//example.com"],
         ];
     }
 
@@ -1168,6 +1202,10 @@ b'])]
             [['88.88.88.88'],              '127.0.0.1',                '88.88.88.88',               ['127.0.0.1', '88.88.88.88']],
             // forwarded for with remote IPv4 range trusted
             [['88.88.88.88'],              '123.45.67.89',             '88.88.88.88',               ['123.45.67.0/24']],
+            // forwarded for with remote IPv4-mapped addr in a trusted IPv4 range
+            [['88.88.88.88'],              '::ffff:123.45.67.89',      '88.88.88.88',               ['123.45.67.0/24']],
+            // forwarded for with remote IPv4-mapped addr out of the trusted IPv4 range
+            [['::ffff:123.45.68.89'],      '::ffff:123.45.68.89',      '88.88.88.88',               ['123.45.67.0/24']],
 
             // forwarded for with remote IPv6 addr not trusted
             [['1620:0:1cfe:face:b00c::3'], '1620:0:1cfe:face:b00c::3', '2620:0:1cfe:face:b00c::3',  null],
@@ -1809,6 +1847,21 @@ b'])]
         $request->cookies->set('MOCKSESSID', 'foo');
         $this->assertFalse($request->hasPreviousSession());
         $request->setSession(new Session(new MockArraySessionStorage()));
+        $this->assertTrue($request->hasPreviousSession());
+    }
+
+    public function testHasPreviousSessionDoesNotCreateTheSessionWithoutCookies()
+    {
+        $request = new Request();
+        $request->setSessionFactory(static fn () => new Session(new MockArraySessionStorage()));
+
+        $this->assertFalse($request->hasPreviousSession());
+        $this->assertFalse($request->hasSession(true));
+
+        $request->cookies->set('foo', 'bar');
+        $this->assertFalse($request->hasPreviousSession());
+
+        $request->cookies->set('MOCKSESSID', 'foo');
         $this->assertTrue($request->hasPreviousSession());
     }
 
@@ -3367,6 +3420,23 @@ b'])]
 
     #[Group('legacy')]
     #[IgnoreDeprecations]
+    public function testDirectPropertyWriteIsDeprecatedAfterFailedInitialize()
+    {
+        $request = new Request();
+
+        try {
+            $request->initialize([], [], [], [], ['file' => 'not an uploaded file']);
+            $this->fail('An exception should have been thrown.');
+        } catch (\InvalidArgumentException) {
+        }
+
+        $this->expectUserDeprecationMessage('Since symfony/http-foundation 8.1: Directly setting property "query" of "Symfony\Component\HttpFoundation\Request" is deprecated; pass query parameters as a constructor argument or call "initialize()" instead.');
+
+        $request->query = new InputBag(['k' => 'v']);
+    }
+
+    #[Group('legacy')]
+    #[IgnoreDeprecations]
     public function testDirectPropertyWriteFromSubclassReportsSubclass()
     {
         $request = new NewRequest();
@@ -3374,6 +3444,21 @@ b'])]
         $this->expectUserDeprecationMessage('Since symfony/http-foundation 8.1: Directly setting property "query" of "Symfony\Component\HttpFoundation\Tests\NewRequest" is deprecated; pass query parameters as a constructor argument or call "initialize()" instead.');
 
         $request->query = new InputBag(['k' => 'v']);
+    }
+
+    #[Group('legacy')]
+    #[IgnoreDeprecations]
+    public function testPopulatingTrustedHostsIsDeprecated()
+    {
+        Request::setTrustedHosts(['^trusted\.com$']);
+        \Closure::bind(static fn () => self::$trustedHosts = ['untrusted.com'], null, Request::class)();
+
+        $request = Request::create('/');
+        $request->headers->set('host', 'trusted.com');
+
+        $this->expectUserDeprecationMessage('Since symfony/http-foundation 8.2: Populating the "Symfony\Component\HttpFoundation\Request::$trustedHosts" property is deprecated; it has no effect anymore.');
+
+        $this->assertSame('trusted.com', $request->getHost());
     }
 }
 
