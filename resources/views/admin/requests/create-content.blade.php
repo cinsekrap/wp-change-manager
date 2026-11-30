@@ -77,12 +77,18 @@
 
             <div>
                 <span class="block text-sm font-medium text-gray-700 mb-2">Also appears on</span>
-                @php $also = (array) ($value('additional_site_ids', $editing ? $changeRequest->additionalSites->pluck('id')->all() : []) ?? []); @endphp
-                <div class="flex flex-wrap gap-2">
+                @php
+                    $also = (array) ($value('additional_site_ids', $editing ? $changeRequest->additionalSites->pluck('id')->all() : []) ?? []);
+                    $home = (string) $value('site_id', $changeRequest->site_id ?? null);
+                @endphp
+                {{-- The main home is not also somewhere else it appears, so its chip
+                     is hidden and left out of the post while it is the main home. --}}
+                <div class="flex flex-wrap gap-2" data-also-appears>
                     @foreach($sites as $site)
-                        <label class="cursor-pointer">
+                        @php $isHome = $home === (string) $site->id; @endphp
+                        <label class="cursor-pointer" @if($isHome) hidden @endif>
                             <input type="checkbox" class="sr-only peer" name="additional_site_ids[]" value="{{ $site->id }}"
-                                @checked(in_array($site->id, $also))>
+                                @checked(in_array($site->id, $also)) @disabled($isHome)>
                             <span class="inline-block text-sm px-4 py-2 rounded-full bg-gray-100 text-gray-700 peer-checked:bg-primary peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary">{{ $site->name }}</span>
                         </label>
                     @endforeach
@@ -207,4 +213,18 @@
         <a href="{{ $editing ? route('admin.requests.show', $changeRequest).'#brief' : route('admin.requests.index') }}" class="btn btn-quiet">Cancel</a>
     </x-admin.form-actions>
 </form>
+<script>
+// Keep the main home out of "Also appears on" as the main home changes.
+(function () {
+    var home = document.getElementById('site_id');
+    if (!home) return;
+    home.addEventListener('change', function () {
+        document.querySelectorAll('[data-also-appears] input[name="additional_site_ids[]"]').forEach(function (cb) {
+            var isHome = cb.value === home.value;
+            cb.disabled = isHome;
+            cb.closest('label').hidden = isHome;
+        });
+    });
+})();
+</script>
 @endsection
