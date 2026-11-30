@@ -124,6 +124,64 @@ class SiteHealthCheckTest extends TestCase
         $this->assertSame($check->checked_at->toIso8601String(), $check->failures[0]['first_seen']);
     }
 
+    public function test_a_removed_sitemap_page_is_listed_as_not_found_not_failed(): void
+    {
+        $site = $this->site();
+        $this->page($site, 'https://example.test/old-campaign', 'page', 'Old campaign');
+        $this->pages['https://example.test/old-campaign'] = Http::response('Not found', 404);
+
+        $check = app(SiteHealthService::class)->fullCheck($site);
+
+        $site->refresh();
+        $this->assertSame(Site::HEALTH_OK, $site->health_status);
+        $this->assertSame([], $check->failures);
+        $this->assertSame('missing_page', $check->warnings[0]['type']);
+        $this->assertSame('Old campaign', $site->missingPages()[0]['title']);
+    }
+
+    public function test_the_homepage_returning_not_found_still_fails_the_site(): void
+    {
+        $site = $this->site();
+        $this->pages[SiteHealthService::homepageUrl($site)] = Http::response('Not found', 404);
+
+        app(SiteHealthService::class)->fullCheck($site);
+
+        $site->refresh();
+        $this->assertSame(Site::HEALTH_PROBLEM, $site->health_status);
+        $this->assertSame([], $site->missingPages());
+    }
+
+    public function test_a_broken_page_that_is_later_removed_clears_the_site(): void
+    {
+        $site = $this->site();
+        $this->page($site, 'https://example.test/news/story', 'news', 'Story');
+        $this->pages['https://example.test/news/story'] = Http::response('There has been a critical error on this website.', 500);
+        app(SiteHealthService::class)->fullCheck($site);
+
+        $this->travel(61)->minutes();
+        $this->pages['https://example.test/news/story'] = Http::response('Not found', 404);
+        $check = app(SiteHealthService::class)->recheck($site->fresh());
+
+        $this->assertSame(Site::HEALTH_OK, $site->fresh()->health_status);
+        $this->assertSame('missing_page', $check->warnings[0]['type']);
+    }
+
+    public function test_pages_not_found_show_on_the_sites_list_and_health_page(): void
+    {
+        $site = $this->site();
+        $this->page($site, 'https://example.test/old-campaign', 'page', 'Old campaign');
+        $this->pages['https://example.test/old-campaign'] = Http::response('Not found', 404);
+        app(SiteHealthService::class)->fullCheck($site);
+
+        $this->loginAsAdmin();
+
+        $this->get(route('admin.sites.index'))->assertOk()->assertSee('1 page not found');
+        $this->get(route('admin.sites.health', $site))->assertOk()
+            ->assertSee('Pages not found')
+            ->assertSee('Old campaign')
+            ->assertSee("They don't count against the site's health", false);
+    }
+
     public function test_a_page_failing_again_on_the_hourly_recheck_makes_the_site_failing(): void
     {
         $site = $this->site();

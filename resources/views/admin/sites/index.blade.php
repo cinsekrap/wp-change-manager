@@ -27,6 +27,9 @@
                 <td class="whitespace-nowrap">
                     <a href="{{ route('admin.sites.health', $site) }}" class="inline-flex flex-wrap items-center gap-1.5 hover:opacity-80" title="Site health">
                         @include('admin.partials.health-badge', ['site' => $site])
+                        @if($site->is_active && ($missing = count($site->missingPages())))
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200 whitespace-nowrap">{{ $missing }} {{ Str::plural('page', $missing) }} not found</span>
+                        @endif
                         @if($site->is_active && $site->sslExpiresSoon())
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">SSL {{ $site->ssl_expires_at->isPast() ? 'expired' : 'expires '.$site->ssl_expires_at->format('j M') }}</span>
                         @endif

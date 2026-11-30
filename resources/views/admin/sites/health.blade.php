@@ -99,6 +99,29 @@
             </ul>
         @endif
     </section>
+
+    {{-- Sitemap pages that 404: listed, but not counted against the site. --}}
+    @php $missingPages = $site->missingPages(); @endphp
+    @if($missingPages !== [])
+    <section class="card lg:col-span-2" aria-labelledby="missingTitle">
+        <div class="card-header">
+            <h2 id="missingTitle" class="card-title">Pages not found</h2>
+        </div>
+        <p class="px-5 pt-3 text-sm text-gray-600">
+            These are in the site's sitemap but returned "page not found" on the last daily check. If they were removed on purpose, refresh the sitemap and they will drop out. They don't count against the site's health.
+        </p>
+        <ul class="divide-y divide-gray-100">
+            @foreach($missingPages as $page)
+            <li class="px-5 py-3">
+                <a href="{{ $page['url'] }}" target="_blank" rel="noopener" class="text-sm font-medium text-primary hover:underline break-all">{{ $page['title'] ?: $page['url'] }}</a>
+                @if($page['title'])
+                    <p class="text-xs text-gray-500 break-all">{{ $page['url'] }}</p>
+                @endif
+            </li>
+            @endforeach
+        </ul>
+    </section>
+    @endif
 </div>
 
 {{-- The last 90 days, as runs of trouble rather than every hourly row. --}}

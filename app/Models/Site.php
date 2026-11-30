@@ -67,6 +67,30 @@ class Site extends Model
         return $this->hasOne(SiteHealthCheck::class)->latestOfMany('checked_at');
     }
 
+    /** The last daily check, which is the one that samples the sitemap. */
+    public function latestFullHealthCheck()
+    {
+        return $this->hasOne(SiteHealthCheck::class)->ofMany(
+            ['checked_at' => 'max'],
+            fn ($query) => $query->where('kind', SiteHealthCheck::KIND_FULL),
+        );
+    }
+
+    /**
+     * Sitemap pages that returned 404 on the last daily check. Most likely
+     * removed without the sitemap being refreshed, so they are listed rather
+     * than counted against the site.
+     *
+     * @return array<int, array{url: string, title: ?string, message: string}>
+     */
+    public function missingPages(): array
+    {
+        return collect($this->latestFullHealthCheck?->warnings ?? [])
+            ->where('type', 'missing_page')
+            ->values()
+            ->all();
+    }
+
     /** Sites with a page that failed on their last check. */
     public function scopeUnhealthy($query)
     {
