@@ -10,6 +10,8 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class ContentPublished extends Mailable
 {
+    use Concerns\NamesTheRequest;
+
     public function __construct(
         public ChangeRequest $changeRequest,
         // Set when this is going to a watcher rather than the suggester, so the
@@ -83,6 +85,7 @@ class ContentPublished extends Mailable
     {
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'content_type' => $this->contentTypeLabel(),
             'site_titles' => implode(', ', array_column($this->publishedSites(), 'site')),

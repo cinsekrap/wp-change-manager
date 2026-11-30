@@ -19,6 +19,7 @@ use Illuminate\Queue\SerializesModels;
  */
 class ContentRevisionNeeded extends Mailable
 {
+    use Concerns\NamesTheRequest;
     use Queueable, SerializesModels;
 
     public function __construct(
@@ -50,6 +51,7 @@ class ContentRevisionNeeded extends Mailable
     {
         return Setting::getEmailContent('content_revision_needed', [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'approver_name' => $this->approver->name,
             'content_title' => $this->changeRequest->subjectDescription(),
         ]);

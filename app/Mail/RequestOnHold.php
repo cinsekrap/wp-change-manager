@@ -10,6 +10,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class RequestOnHold extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -57,6 +58,7 @@ class RequestOnHold extends Mailable
 
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $pageTitle,
             'hold_reason' => $this->changeRequest->hold_reason ?? '',

@@ -11,6 +11,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class ClarificationRequested extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -58,6 +59,7 @@ class ClarificationRequested extends Mailable
 
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $pageTitle,
             'clarification_message' => $this->changeRequest->clarification_message ?? '',

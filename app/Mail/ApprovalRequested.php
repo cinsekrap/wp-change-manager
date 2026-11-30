@@ -11,6 +11,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class ApprovalRequested extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -21,7 +22,7 @@ class ApprovalRequested extends Mailable
 
     public function envelope(): Envelope
     {
-        $emailContent = Setting::getEmailContent('approval_requested', $this->placeholderValues());
+        $emailContent = Setting::getEmailContent($this->templateKey(), $this->placeholderValues());
 
         return new Envelope(
             subject: $emailContent['subject'],
@@ -30,8 +31,7 @@ class ApprovalRequested extends Mailable
 
     public function content(): Content
     {
-        $emailContent = Setting::getEmailContent('approval_requested', $this->placeholderValues());
-        $defaults = config('email-templates.approval_requested');
+        $emailContent = Setting::getEmailContent($this->templateKey(), $this->placeholderValues());
 
         return new Content(
             view: 'emails.approval-requested',
@@ -50,10 +50,23 @@ class ApprovalRequested extends Mailable
                 'itemCount' => $this->changeRequest->items->count(),
                 'deadlineDate' => $this->changeRequest->deadline_date,
                 'approvalUrl' => route('approval.show', $this->approver->token),
-                'customBody' => Setting::get('email_approval_requested_body') ? $emailContent['body'] : null,
+                'siteNames' => $this->changeRequest->isContentRequest()
+                    ? $this->changeRequest->allSites()->pluck('name')->join(', ')
+                    : null,
+                'customBody' => Setting::get('email_'.$this->templateKey().'_body') ? $emailContent['body'] : null,
                 'defaultBody' => $emailContent['body'],
             ],
         );
+    }
+
+    /**
+     * A clinician checking copy is being asked something different from a site
+     * approver agreeing to a change, so content has its own wording — and its
+     * own template, so a customised change-lane template cannot leak into it.
+     */
+    protected function templateKey(): string
+    {
+        return $this->changeRequest->isContentRequest() ? 'content_approval_requested' : 'approval_requested';
     }
 
     protected function placeholderValues(): array
@@ -66,6 +79,7 @@ class ApprovalRequested extends Mailable
 
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $pageTitle,
             'approver_name' => $this->approver->name,

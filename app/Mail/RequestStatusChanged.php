@@ -10,6 +10,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class RequestStatusChanged extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -49,8 +50,8 @@ class RequestStatusChanged extends Mailable
                 'recipientName' => $this->changeRequest->access_recipient_name,
                 'itemCount' => $this->changeRequest->items->count(),
                 'items' => $this->changeRequest->items->take(5),
-                'oldStatus' => ucfirst(str_replace('_', ' ', $this->oldStatus)),
-                'newStatus' => ucfirst(str_replace('_', ' ', $this->newStatus)),
+                'oldStatusLabel' => $this->statusLabelFor($this->oldStatus),
+                'newStatusLabel' => $this->statusLabelFor($this->newStatus),
                 'rawStatus' => $this->newStatus,
                 'rejectionReason' => $this->changeRequest->rejection_reason,
                 'trackingUrl' => \App\Http\Controllers\PublicSite\TrackingController::signedUrl($this->changeRequest),
@@ -71,10 +72,11 @@ class RequestStatusChanged extends Mailable
 
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $pageTitle,
-            'old_status' => ucfirst(str_replace('_', ' ', $this->oldStatus)),
-            'new_status' => ucfirst(str_replace('_', ' ', $this->newStatus)),
+            'old_status' => $this->statusLabelFor($this->oldStatus),
+            'new_status' => $this->statusLabelFor($this->newStatus),
             'rejection_reason' => $this->changeRequest->rejection_reason ?? '',
         ];
     }

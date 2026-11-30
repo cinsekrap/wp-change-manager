@@ -11,6 +11,8 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class WatchConfirmation extends Mailable
 {
+    use Concerns\NamesTheRequest;
+
     public function __construct(
         public ChangeRequest $changeRequest,
         public ChangeRequestWatcher $watcher,
@@ -44,6 +46,7 @@ class WatchConfirmation extends Mailable
     {
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'public_title' => (string) $this->changeRequest->public_title,
         ];
     }

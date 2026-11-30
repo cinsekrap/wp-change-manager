@@ -1,13 +1,13 @@
 @extends('emails.layout')
 
-@section('subject', "Change Request {$reference} — {$newStatus}")
+@section('subject', $emailSubject ?? config('app.name'))
 
 @section('content')
     {{-- Status-specific heading with colour accent --}}
     @if($rawStatus === 'done')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#ECFDF5;border-left:4px solid #059669;border-radius:4px;">
-        <h2 style="margin:0 0 4px;color:#065F46;font-size:20px;font-weight:700;">{{ $isAccessRequest ? 'Access has been set up' : 'Your changes are complete' }}</h2>
-        <p style="margin:0;color:#047857;font-size:14px;">Reference {{ $reference }} — all done.</p>
+        <h2 style="margin:0 0 4px;color:#065F46;font-size:20px;font-weight:700;">{{ $isAccessRequest ? 'Access has been set up' : ($isContentRequest ? 'Your content is live' : 'Your changes are complete') }}</h2>
+        <p style="margin:0;color:#047857;font-size:14px;">Reference {{ $reference }} — {{ $isContentRequest ? 'published.' : 'all done.' }}</p>
     </div>
     @elseif($rawStatus === 'training')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#F0F9FF;border-left:4px solid #0284C7;border-radius:4px;">
@@ -21,13 +21,13 @@
     </div>
     @elseif($rawStatus === 'declined' || $rawStatus === 'cancelled')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#FEF2F2;border-left:4px solid #DC2626;border-radius:4px;">
-        <h2 style="margin:0 0 4px;color:#991B1B;font-size:20px;font-weight:700;">Your request has been {{ strtolower($newStatus) }}</h2>
+        <h2 style="margin:0 0 4px;color:#991B1B;font-size:20px;font-weight:700;">Your request has been {{ strtolower($newStatusLabel) }}</h2>
         <p style="margin:0;color:#B91C1C;font-size:14px;">Reference {{ $reference }}</p>
     </div>
     @elseif($rawStatus === 'approved')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#EFF6FF;border-left:4px solid #2563EB;border-radius:4px;">
-        <h2 style="margin:0 0 4px;color:#1E40AF;font-size:20px;font-weight:700;">Your request has been approved</h2>
-        <p style="margin:0;color:#1D4ED8;font-size:14px;">Reference {{ $reference }} — now in the queue.</p>
+        <h2 style="margin:0 0 4px;color:#1E40AF;font-size:20px;font-weight:700;">{{ $isContentRequest ? 'The copy has been clinically approved' : 'Your request has been approved' }}</h2>
+        <p style="margin:0;color:#1D4ED8;font-size:14px;">Reference {{ $reference }} — {{ $isContentRequest ? 'ready to publish.' : 'now in the queue.' }}</p>
     </div>
     @elseif($rawStatus === 'referred' || $rawStatus === 'requires_referral')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#FFF7ED;border-left:4px solid #EA580C;border-radius:4px;">
@@ -47,7 +47,7 @@
     @else
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#f5f5f4;border-left:4px solid #0f766e;border-radius:4px;">
         <h2 style="margin:0 0 4px;color:#44403c;font-size:20px;font-weight:700;">Your request has been updated</h2>
-        <p style="margin:0;color:#78716c;font-size:14px;">Reference {{ $reference }} — status changed to {{ $newStatus }}.</p>
+        <p style="margin:0;color:#78716c;font-size:14px;">Reference {{ $reference }} — status changed to {{ $newStatusLabel }}.</p>
     </div>
     @endif
 
@@ -56,6 +56,8 @@
     <p style="margin:0 0 16px;">
         @if($isAccessRequest)
             Access to {{ $cptName }} has been set up for {{ $recipientName }}. They can now manage this content directly.
+        @elseif($isContentRequest)
+            The content you suggested has been published. Thank you for suggesting it.
         @else
             The changes you requested have been completed. Please check the page and let us know if anything doesn't look right.
         @endif
@@ -65,7 +67,7 @@
         <tr>
             <td style="border-radius:8px;background-color:#059669;">
                 <a href="{{ $pageUrl }}" target="_blank" style="display:inline-block;padding:12px 32px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:8px;">
-                    View Your Page
+                    View your page
                 </a>
             </td>
         </tr>
@@ -93,6 +95,8 @@
     <p style="margin:0 0 16px;">
         @if($isAccessRequest)
             Your access request has been approved. {{ $recipientName }} will receive a training email shortly — access will be set up once they've completed the training.
+        @elseif($isContentRequest)
+            A clinician has checked the copy and approved it. The content team will publish it next, and we'll email you when it is live.
         @else
             Your request has been approved and is now in the queue to be actioned by the marketing team. Please note that approved requests are scheduled based on priority and team capacity — we'll update you when work is complete.
         @endif
@@ -114,7 +118,7 @@
         <tr>
             <td style="border-radius:8px;background-color:#2563EB;">
                 <a href="{{ $respondUrl }}" target="_blank" style="display:inline-block;padding:12px 32px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:8px;">
-                    Respond to This Request
+                    Respond to this request
                 </a>
             </td>
         </tr>
@@ -149,7 +153,7 @@
         @endif
         <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Status</td>
-            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $oldStatus }} &rarr; <strong>{{ $newStatus }}</strong></td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $oldStatusLabel }} &rarr; <strong>{{ $newStatusLabel }}</strong></td>
         </tr>
     </table>
 
@@ -242,7 +246,7 @@
         <tr>
             <td style="border-radius:8px;background-color:#0f766e;">
                 <a href="{{ $trackingUrl }}" target="_blank" style="display:inline-block;padding:12px 32px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:8px;">
-                    Track Your Request
+                    Track your request
                 </a>
             </td>
         </tr>

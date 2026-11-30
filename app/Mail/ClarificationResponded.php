@@ -10,6 +10,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class ClarificationResponded extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -38,7 +39,7 @@ class ClarificationResponded extends Mailable
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'requesterName' => $this->changeRequest->requester_name,
-                'newStatus' => ucfirst(str_replace('_', ' ', $this->changeRequest->status)),
+                'newStatus' => $this->statusLabelFor($this->changeRequest->status),
                 'comment' => $this->comment,
                 'itemsUpdated' => $this->itemsUpdated,
                 'adminUrl' => route('admin.requests.show', $this->changeRequest),
@@ -56,6 +57,7 @@ class ClarificationResponded extends Mailable
 
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $pageTitle,
             'requester_name' => $this->changeRequest->requester_name,

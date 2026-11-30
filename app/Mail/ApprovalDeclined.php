@@ -11,6 +11,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class ApprovalDeclined extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -50,6 +51,7 @@ class ApprovalDeclined extends Mailable
     {
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $this->changeRequest->subjectDescription(),
             'approver_name' => $this->approver->name,

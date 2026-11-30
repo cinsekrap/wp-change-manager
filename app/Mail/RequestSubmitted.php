@@ -10,6 +10,7 @@ use Illuminate\Mail\Mailables\Envelope;
 
 class RequestSubmitted extends Mailable
 {
+    use Concerns\NamesTheRequest;
 
     public function __construct(
         public ChangeRequest $changeRequest,
@@ -50,6 +51,7 @@ class RequestSubmitted extends Mailable
     {
         return [
             'reference' => $this->changeRequest->reference,
+            'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $this->changeRequest->subjectDescription(),
             'item_count' => (string) $this->changeRequest->items->count(),
