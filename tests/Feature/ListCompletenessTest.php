@@ -91,9 +91,9 @@ class ListCompletenessTest extends TestCase
 
         $html = $this->get(route('admin.requests.index'))->assertSuccessful()->getContent();
 
-        foreach (ChangeRequest::SLA_PAUSED_STATUSES as $status) {
-            // These need a reason a bulk action cannot carry, so the controller
-            // 422s them — offering them in the menu is a dead end.
+        foreach (array_merge(ChangeRequest::SLA_PAUSED_STATUSES, ['declined', 'cancelled', 'scheduled']) as $status) {
+            // These need a reason or a date a bulk action cannot carry, so the
+            // controller 422s them — offering them in the menu is a dead end.
             $this->assertStringNotContainsString(
                 "bulkChangeStatus('{$status}'",
                 $html,
@@ -108,9 +108,9 @@ class ListCompletenessTest extends TestCase
 
         $html = $this->get(route('admin.requests.index'))->assertSuccessful()->getContent();
 
-        foreach (array_diff(ChangeRequest::STATUSES, ChangeRequest::SLA_PAUSED_STATUSES) as $status) {
+        foreach (\App\Http\Controllers\Admin\BulkActionController::STATUSES as $status) {
             $this->assertStringContainsString(
-                e(ChangeRequest::statusLabel($status)),
+                "bulkChangeStatus('{$status}', this, '".e(ChangeRequest::statusLabel($status))."')",
                 $html,
                 "The bulk menu does not render the canonical label for '{$status}'"
             );

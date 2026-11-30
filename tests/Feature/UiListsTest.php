@@ -13,7 +13,7 @@ class UiListsTest extends TestCase
 {
     /** Every admin list, and the words it should open with. */
     private const LISTS = [
-        'admin.requests.index' => 'Everything asked for across all sites',
+        'admin.requests.index' => 'Open requests across all sites',
         'admin.sites.index' => 'The websites requests can be made against',
         'admin.cpts.index' => 'The kinds of page each site has',
         'admin.questions.index' => 'Asked before a request is submitted',
