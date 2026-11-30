@@ -44,11 +44,15 @@ class SchedulerHeartbeatTest extends TestCase
         $this->loginAsAdmin();
         Cache::put('scheduler_last_run', now()->subHours(2)->timestamp);
 
-        $this->get(route('admin.dashboard'))
+        $html = $this->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSee('Scheduler not running')
             ->assertSee('Scheduled tasks are not running.')
-            ->assertSee('2 hours ago');
+            ->assertSee('2 hours ago')
+            ->getContent();
+
+        // Said once, in the banner: the chip beside it used to repeat it.
+        $this->assertStringNotContainsString('Scheduler not running', $html);
+        $this->assertStringNotContainsString('Scheduler running', $html);
     }
 
     public function test_the_landing_page_warns_when_no_heartbeat_exists(): void
@@ -57,7 +61,7 @@ class SchedulerHeartbeatTest extends TestCase
 
         $this->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSee('Scheduler not running')
+            ->assertSee('Scheduled tasks are not running.')
             ->assertSee('No heartbeat has ever been recorded.');
     }
 
@@ -71,6 +75,6 @@ class SchedulerHeartbeatTest extends TestCase
 
         $this->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertSee('Scheduler not running');
+            ->assertSee('Scheduled tasks are not running.');
     }
 }
