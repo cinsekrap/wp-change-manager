@@ -39,10 +39,49 @@ class AddressTest extends TestCase
         new Address('fab   pot@symfony.com');
     }
 
+    #[DataProvider('provideValidAddresses')]
+    public function testConstructorWithValidAddress(string $address)
+    {
+        $this->assertSame($address, (new Address($address))->getAddress());
+    }
+
+    public static function provideValidAddresses(): iterable
+    {
+        yield ['user@example.com'];
+        yield ['first.last+tag@mail.example.co.uk'];
+        yield ['o_k-1@a-b.io'];
+        yield ['0123456789abcdef0123456789abcdef@example.com'];
+        yield ["o'brien@example.com"];
+        yield ['user@localhost'];
+        yield ['user@[127.0.0.1]'];
+    }
+
+    #[DataProvider('provideInvalidAddresses')]
+    public function testConstructorWithInvalidAddresses(string $address)
+    {
+        $this->expectException(RfcComplianceException::class);
+
+        new Address($address);
+    }
+
+    public static function provideInvalidAddresses(): iterable
+    {
+        yield ['a..b@example.com'];
+        yield ['.a@example.com'];
+        yield ['a.@example.com'];
+        yield ['a@-example.com'];
+        yield ['a@example-.com'];
+        yield ['a@example..com'];
+        yield ['a@.example.com'];
+        yield ['a@example.com.'];
+        yield ['@example.com'];
+        yield ['a@'];
+    }
+
     public function testConstructorWithUnquotedAtSignInLocalPart()
     {
         $this->expectException(RfcComplianceException::class);
-        $this->expectExceptionMessage('Email "em@il@example.test" does not comply with addr-spec of RFC 2822.');
+        $this->expectExceptionMessage('Email "em@il@example.test" does not comply with addr-spec of RFC 5322.');
         new Address('em@il@example.test');
     }
 
@@ -70,10 +109,10 @@ class AddressTest extends TestCase
         $this->assertSame('"em@il"@[em@il]', $a->getAddress());
     }
 
-    public function testConstructorWithACommentAfterADomainLiteral()
+    public function testConstructorWithAnAtSignInACommentInTheDomain()
     {
-        $a = new Address('user@[em@il] (comment)');
-        $this->assertSame('user@[em@il] (comment)', $a->getAddress());
+        $a = new Address('user@example(c@mment).test');
+        $this->assertSame('user@example(c@mment).test', $a->getAddress());
     }
 
     #[DataProvider('provideAddressesWithControlCharacters')]

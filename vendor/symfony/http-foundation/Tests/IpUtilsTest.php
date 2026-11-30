@@ -47,14 +47,23 @@ class IpUtilsTest extends TestCase
             [true, '192.168.1.1', '192.168.1.0/24'],
             [false, '192.168.1.1', '1.2.3.4/1'],
             [false, '192.168.1.1', '192.168.1.1/33'], // invalid subnet
+            [false, '192.168.1.1', '192.168.1.0/'],
+            [false, '192.168.1.1', '192.168.1.0/24 '],
+            [false, '192.168.1.1', '192.168.1.0/24/8'],
             [true, '192.168.1.1', ['1.2.3.4/1', '192.168.1.0/24']],
             [true, '192.168.1.1', ['192.168.1.0/24', '1.2.3.4/1']],
             [false, '192.168.1.1', ['1.2.3.4/1', '4.3.2.1/1']],
             [true, '1.2.3.4', '0.0.0.0/0'],
             [true, '1.2.3.4', '192.168.1.0/0'],
+            [false, '1.2.3.4', '192.168.1.0/0.5'],
             [false, '1.2.3.4', '256.256.256/0'], // invalid CIDR notation
             [false, 'an_invalid_ip', '192.168.1.0/24'],
             [false, '', '1.2.3.4/1'],
+            [false, '10.5.5.5', '10.0.0.0/8.5'], // non-integer netmask
+            [false, '10.5.5.5', '10.0.0.0/8e0'], // non-integer netmask
+            [false, '10.5.5.5', '10.0.0.0/ 8'],  // non-integer netmask
+            [false, '10.5.5.5', '10.0.0.0/+8'],  // non-integer netmask
+            [false, '10.5.5.5', '10.0.0.0/-1'],  // negative netmask
         ];
     }
 
@@ -90,6 +99,12 @@ class IpUtilsTest extends TestCase
             [false,  '::1', '127.0.0.1'],
             [false,  '::1', '0.0.0.0/8'],
             [true, '::ffff:10.126.42.2', '::ffff:10.0.0.0/0'],
+            [false, '2a01:198::1', '2a01:198::/64.5'],
+            [false, '2a01:198::1', '2a01:198::/1e1'],
+            [false, '2a01:198::1', '2a01:198::/+64'],
+            [false, '2a01:198::1', '2a01:198::/ 64'],
+            [false, '2a01:198::1', '2a01:198::/64 '],
+            [false, '2a01:198::1', '2a01:198::/'],
         ];
     }
 
@@ -148,6 +163,8 @@ class IpUtilsTest extends TestCase
             ['::1:0:1', '::'], // neither mapped nor compatible: regular IPv6 anonymization applies
             ['0000:0000:0000:0000:0000:0001:0000:0001', '::'],
             ['fe80::1fc4:15d8:78db:2319%enp4s0', 'fe80::'], // IPv6 link-local with RFC4007 scoping
+            ['[fe80::1%eth0]', '[fe80::]'],
+            ['[fe80::1%25eth0]', '[fe80::]'],
         ];
     }
 
@@ -255,6 +272,7 @@ class IpUtilsTest extends TestCase
             ['fe80::1',         true],
             ['::ffff:0:1',      true],
             ['fd00::1',         true],
+            ['fec0::1',         true],
             ['::7f00:1',           true],
             ['2002:7f00:1::',      true],
             ['2001::1',            true],
@@ -262,10 +280,35 @@ class IpUtilsTest extends TestCase
             ['2001:0002::1',       true],
             ['64:ff9b::7f00:1',    true],
             ['64:ff9b:1::7f00:1',  true],
+            ['192.0.0.1',          true],
+            ['192.0.0.8',          true],
+            ['192.88.99.1',        true],
+            ['224.0.0.1',          true],
+            ['239.255.255.250',    true],
+            ['233.1.1.1',          true],
+            ['100::1',             true],
+            ['ff02::1',            true],
+            ['ff05::1',            true],
+            ['ff0e::1',            true],
+            // addresses embedding a private IPv4 address
+            ['::ffff:10.0.0.1',                       true],
+            ['2002:a00:1::',                          true],
+            ['2001:0:4136:e378:8000:63bf:f5ff:fffe',  true],
+            ['64:ff9b::a00:1',                        true],
+            // where the IPv4 address sits is unknown, or no host presents such an address
+            ['64:ff9b:1::681a:e06',                   true],
+            ['::104.26.14.6',                         true],
 
             // public
+            ['100:0:0:1::1',            false],
             ['104.26.14.6',             false],
             ['2606:4700:20::681a:e06',  false],
+            // addresses embedding the public IPv4 address 104.26.14.6
+            ['::ffff:104.26.14.6',                    false],
+            ['::ffff:681a:e06',                       false],
+            ['2002:681a:e06::1',                      false],
+            ['2001:0:4136:e378:8000:63bf:97e5:f1f9',  false],
+            ['64:ff9b::681a:e06',                     false],
             // just past the boundary of the ranges above, which pins their prefix lengths
             ['100.128.0.1',             false],
             ['198.20.0.1',              false],
@@ -339,7 +382,7 @@ class IpUtilsTest extends TestCase
     public function testPrivateRangesDoNotCoverAddressesARemoteClientCanPresent(string $ip)
     {
         $this->assertFalse(IpUtils::checkIp($ip, IpUtils::PRIVATE_RANGES));
-        $this->assertTrue(IpUtils::isPrivateIp($ip));
+        $this->assertTrue(IpUtils::checkIp($ip, IpUtils::PRIVATE_SUBNETS));
     }
 
     public static function getAddressesARemoteClientCanPresent(): array

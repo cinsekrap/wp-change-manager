@@ -17,10 +17,13 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
+use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Component\Uid\Exception\InvalidArgumentException;
 use Symfony\Component\Uid\MaxUuid;
 use Symfony\Component\Uid\NilUuid;
 use Symfony\Component\Uid\Tests\Fixtures\CustomUuid;
+use Symfony\Component\Uid\TimeBasedUidInterface;
+use Symfony\Component\Uid\TimeOrderedUidInterface;
 use Symfony\Component\Uid\Ulid;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Uid\UuidV1;
@@ -106,7 +109,7 @@ class UuidTest extends TestCase
 
         $uuid = new UuidV1(self::A_UUID_V1);
 
-        $this->assertEquals(\DateTimeImmutable::createFromFormat('U.u', '1583245966.746458'), $uuid->getDateTime());
+        $this->assertEquals(\DateTimeImmutable::createFromTimestamp(1583245966.746458), $uuid->getDateTime());
         $this->assertSame('3499710062d0', $uuid->getNode());
     }
 
@@ -154,12 +157,77 @@ class UuidTest extends TestCase
         $this->assertSame('3499710062d0', $uuid->getNode());
     }
 
-    public function testV6IsSeeded()
+    public function testV1AndV6DoNotUseTheMacAddress()
     {
-        $uuidV1 = Uuid::v1();
-        $uuidV6 = Uuid::v6();
+        // the multicast bit is set on nodes that are not a MAC address
+        $this->assertSame(1, hexdec(Uuid::v1()->getNode()[1]) & 1);
+        $this->assertSame(1, hexdec(Uuid::v6()->getNode()[1]) & 1);
+    }
 
-        $this->assertNotSame(substr($uuidV1, 24), substr($uuidV6, 24));
+    #[Group('time-sensitive')]
+    public function testV1AndV6ReadTheClock()
+    {
+        $now = microtime(false);
+        $now = substr($now, 11).'.'.substr($now, 2, 6);
+
+        $this->assertSame($now, (new UuidV1())->getDateTime()->format('U.u'));
+        $this->assertSame($now, (new UuidV6())->getDateTime()->format('U.u'));
+    }
+
+    #[Group('time-sensitive')]
+    public function testV6IsMonotonic()
+    {
+        $prev = UuidV6::generate();
+
+        for ($i = 0; $i < 100; ++$i) {
+            $uuid = UuidV6::generate();
+            $this->assertGreaterThan($prev, $uuid);
+            $prev = $uuid;
+        }
+
+        usleep(-1000);
+        $this->assertGreaterThan($prev, UuidV6::generate());
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    public function testV1AndV6NodesAreNotSharedWithForks()
+    {
+        $node = Uuid::v1()->getNode();
+        [$parentSocket, $childSocket] = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+
+        if (!$pid = pcntl_fork()) {
+            fwrite($childSocket, Uuid::v1()->getNode());
+            exit(0);
+        }
+
+        fclose($childSocket);
+        $childNode = stream_get_contents($parentSocket);
+        pcntl_waitpid($pid, $status);
+
+        $this->assertNotSame($node, $childNode);
+    }
+
+    #[Group('time-sensitive')]
+    #[RequiresPhpExtension('pcntl')]
+    public function testV1AndV6NodesAreNotSharedWithForksAfterTheClockWentBackwards()
+    {
+        Uuid::v1();
+        usleep(-100);
+        $node = Uuid::v1()->getNode();
+        [$parentSocket, $childSocket] = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+
+        if (!$pid = pcntl_fork()) {
+            // the fork takes as long as the clock went backwards, so the clock is back to the last timestamp
+            usleep(100);
+            fwrite($childSocket, Uuid::v1()->getNode());
+            exit(0);
+        }
+
+        fclose($childSocket);
+        $childNode = stream_get_contents($parentSocket);
+        pcntl_waitpid($pid, $status);
+
+        $this->assertNotSame($node, $childNode);
     }
 
     public function testV7()
@@ -600,8 +668,64 @@ class UuidTest extends TestCase
     #[TestWith(['1645557742.999999'])]
     public function testV7MicrosecondPrecision(string $time)
     {
-        $uuid = UuidV7::fromString(UuidV7::generate(\DateTimeImmutable::createFromFormat('U.u', $time)));
+        $uuid = UuidV7::fromString(UuidV7::generate(\DateTimeImmutable::createFromTimestamp((float) $time)));
 
         $this->assertSame($time, $uuid->getDateTime()->format('U.u'));
+    }
+
+    public function testUuidV7Boundaries()
+    {
+        // 0x017F22E279B0 is the RFC 9562 example timestamp for UUIDv7
+        $time = \DateTimeImmutable::createFromTimestamp(1645557742);
+        [$min, $max] = UuidV7::createBoundaries($time);
+
+        $this->assertSame('017f22e2-79b0-7000-8000-000000000000', (string) $min);
+        $this->assertSame('017f22e2-79b0-7fff-bfff-ffffffffffff', (string) $max);
+
+        $inside = new UuidV7(UuidV7::generate($time));
+        $this->assertLessThan(0, $min->compare($inside));
+        $this->assertGreaterThan(0, $max->compare($inside));
+        $this->assertSame($time->format('Uv'), $min->getDateTime()->format('Uv'));
+    }
+
+    public function testUuidV6Boundaries()
+    {
+        $time = new \DateTimeImmutable('2026-04-13 09:30:00.123456 UTC');
+        [$min, $max] = UuidV6::createBoundaries($time);
+
+        $this->assertSame('1f1371b5-7c2f-6280-8000-000000000000', (string) $min);
+        $this->assertSame('1f1371b5-7c2f-6280-bfff-ffffffffffff', (string) $max);
+
+        $inside = new UuidV6(UuidV6::generate($time));
+        $this->assertLessThan(0, $min->compare($inside));
+        $this->assertGreaterThan(0, $max->compare($inside));
+        $this->assertSame($time->format('Uv'), $min->getDateTime()->format('Uv'));
+    }
+
+    #[Group('time-sensitive')]
+    public function testUuidV6BoundariesDefaultToNow()
+    {
+        ClockMock::withClockMock(1776072600.123456);
+
+        [$min, $max] = UuidV6::createBoundaries();
+
+        $this->assertSame('1f1371b5-7c2f-6280-8000-000000000000', (string) $min);
+        $this->assertSame('1f1371b5-7c2f-6280-bfff-ffffffffffff', (string) $max);
+    }
+
+    public function testCreateBoundariesLeavesTheGeneratorClockAlone()
+    {
+        UuidV7::createBoundaries(new \DateTimeImmutable('@4102444800'));
+
+        $this->assertLessThan(new \DateTimeImmutable('+1 day'), new UuidV7()->getDateTime());
+    }
+
+    public function testTimeOrderedUids()
+    {
+        $this->assertInstanceOf(TimeOrderedUidInterface::class, new UuidV6());
+        $this->assertInstanceOf(TimeOrderedUidInterface::class, new UuidV7());
+
+        $this->assertInstanceOf(TimeBasedUidInterface::class, new UuidV1());
+        $this->assertNotInstanceOf(TimeOrderedUidInterface::class, new UuidV1());
     }
 }

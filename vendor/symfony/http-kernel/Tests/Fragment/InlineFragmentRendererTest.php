@@ -13,6 +13,7 @@ namespace Symfony\Component\HttpKernel\Tests\Fragment;
 
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -74,7 +75,7 @@ class InlineFragmentRendererTest extends TestCase
         $expectedSubRequest->headers->set('x-forwarded-for', ['127.0.0.1']);
         $expectedSubRequest->server->set('HTTP_X_FORWARDED_FOR', '127.0.0.1');
 
-        $strategy = new InlineFragmentRenderer($this->getKernelExpectingRequest($expectedSubRequest));
+        $strategy = new InlineFragmentRenderer($this->getKernelExpectingRequest($expectedSubRequest, Request::HEADER_X_FORWARDED_FOR));
         $this->assertSame('foo', $strategy->render('/', Request::create('/'))->getContent());
 
         Request::setTrustedProxies([], -1);
@@ -82,13 +83,15 @@ class InlineFragmentRendererTest extends TestCase
 
     public function testRenderExceptionNoIgnoreErrors()
     {
-        $this->expectException(\RuntimeException::class);
         $dispatcher = $this->createMock(EventDispatcherInterface::class);
         $dispatcher->expects($this->never())->method('dispatch');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method($this->anything());
 
-        $strategy = new InlineFragmentRenderer($this->getKernel(new \RuntimeException('foo')), $dispatcher);
+        $strategy = new InlineFragmentRenderer($this->getKernel(new \RuntimeException('foo')), $dispatcher, $logger);
 
-        $this->assertEquals('foo', $strategy->render('/', Request::create('/'))->getContent());
+        $this->expectException(\RuntimeException::class);
+        $strategy->render('/', Request::create('/'));
     }
 
     public function testRenderExceptionIgnoreErrors()
@@ -120,6 +123,47 @@ class InlineFragmentRendererTest extends TestCase
         }));
 
         $this->assertEquals('bar', $strategy->render('/', Request::create('/'), ['ignore_errors' => true, 'alt' => '/foo'])->getContent());
+    }
+
+    public function testRenderExceptionWithAltIsLogged()
+    {
+        $exception = new \RuntimeException('foo');
+        $kernel = $this->getKernel(static fn (Request $subRequest) => '/foo' === $subRequest->getPathInfo() ? new Response('bar') : throw $exception);
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher->expects($this->never())->method('dispatch');
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with(\sprintf('Exception thrown when rendering the "/" fragment, using its "alt" URI instead (RuntimeException: foo at %s line %d)', basename(__FILE__), $exception->getLine()), ['exception' => $exception]);
+
+        $strategy = new InlineFragmentRenderer($kernel, $dispatcher, $logger);
+
+        $this->assertSame('bar', $strategy->render('/', Request::create('/'), ['alt' => '/foo'])->getContent());
+    }
+
+    public function testRenderControllerReferenceExceptionWithAltIsLogged()
+    {
+        $exception = new \RuntimeException('foo');
+        $kernel = $this->getKernel(static fn (Request $subRequest) => '/foo' === $subRequest->getPathInfo() ? new Response('bar') : throw $exception);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with(\sprintf('Exception thrown when rendering the "main_controller" fragment, using its "alt" URI instead (RuntimeException: foo at %s line %d)', basename(__FILE__), $exception->getLine()), ['exception' => $exception]);
+
+        $strategy = new InlineFragmentRenderer($kernel, null, $logger);
+
+        $this->assertSame('bar', $strategy->render(new ControllerReference('main_controller'), Request::create('/'), ['alt' => '/foo'])->getContent());
+    }
+
+    public function testRenderExceptionIgnoreErrorsWithAltIsDispatchedButNotLogged()
+    {
+        $exception = new \RuntimeException('foo');
+        $kernel = $this->getKernel(static fn (Request $subRequest) => '/foo' === $subRequest->getPathInfo() ? new Response('bar') : throw $exception);
+        $request = Request::create('/');
+        $dispatcher = $this->createMock(EventDispatcherInterface::class);
+        $dispatcher->expects($this->once())->method('dispatch')->with(new ExceptionEvent($kernel, $request, $kernel::SUB_REQUEST, $exception), KernelEvents::EXCEPTION);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->never())->method($this->anything());
+
+        $strategy = new InlineFragmentRenderer($kernel, $dispatcher, $logger);
+
+        $this->assertSame('bar', $strategy->render('/', $request, ['ignore_errors' => true, 'alt' => '/foo'])->getContent());
     }
 
     private function getKernel($returnValue)
@@ -185,7 +229,7 @@ class InlineFragmentRendererTest extends TestCase
         $expectedSubRequest->headers->set('forwarded', ['for="127.0.0.1";host="localhost";proto=http']);
         $expectedSubRequest->server->set('HTTP_FORWARDED', 'for="127.0.0.1";host="localhost";proto=http');
 
-        $strategy = new InlineFragmentRenderer($this->getKernelExpectingRequest($expectedSubRequest));
+        $strategy = new InlineFragmentRenderer($this->getKernelExpectingRequest($expectedSubRequest, Request::getTrustedHeaderSet()));
 
         $request = Request::create('/');
         $request->attributes->set('_format', 'foo');
@@ -206,7 +250,7 @@ class InlineFragmentRendererTest extends TestCase
         $expectedSubRequest->headers->set('forwarded', ['for="127.0.0.1";host="localhost";proto=http']);
         $expectedSubRequest->server->set('HTTP_FORWARDED', 'for="127.0.0.1";host="localhost";proto=http');
 
-        $strategy = new InlineFragmentRenderer($this->getKernelExpectingRequest($expectedSubRequest));
+        $strategy = new InlineFragmentRenderer($this->getKernelExpectingRequest($expectedSubRequest, Request::getTrustedHeaderSet()));
 
         $request = Request::create('/');
         $request->headers->set('Surrogate-Capability', 'abc="ESI/1.0"');
@@ -282,7 +326,7 @@ class InlineFragmentRendererTest extends TestCase
         $context = new RequestContext();
         $matcher = $this->createStub(UrlMatcherInterface::class);
         $matcher->method('getContext')->willReturn($context);
-        $matcher->method('match')->willReturn(['_controller' => function () { return new Response('fragment'); }]);
+        $matcher->method('match')->willReturn(['_controller' => static fn () => new Response('fragment')]);
 
         $requestStack = new RequestStack();
         $dispatcher = new EventDispatcher();
@@ -291,7 +335,7 @@ class InlineFragmentRendererTest extends TestCase
         $renderer = new InlineFragmentRenderer($kernel);
 
         $request = Request::create('http://example.com/', 'GET', [], [], [], ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_FORWARDED_HOST' => 'evil.example', 'HTTP_X_FORWARDED_PROTO' => 'https']);
-        $request->attributes->set('_controller', function () use ($renderer, $request, $context) {
+        $request->attributes->set('_controller', static function () use ($renderer, $request, $context) {
             $renderer->render('/fragment', $request);
 
             return new Response($context->getScheme().'://'.$context->getHost());
@@ -309,7 +353,7 @@ class InlineFragmentRendererTest extends TestCase
         $requestStack = new RequestStack();
         $dispatcher = new EventDispatcher();
         $dispatcher->addSubscriber(new RouterListener($matcher, $requestStack, $context));
-        $dispatcher->addListener(KernelEvents::REQUEST, function (RequestEvent $event) {
+        $dispatcher->addListener(KernelEvents::REQUEST, static function (RequestEvent $event) {
             if (!$event->isMainRequest()) {
                 $event->setResponse(new Response('fragment'));
             }
@@ -318,7 +362,7 @@ class InlineFragmentRendererTest extends TestCase
         $renderer = new InlineFragmentRenderer($kernel);
 
         $request = Request::create('http://example.com/', 'GET', [], [], [], ['REMOTE_ADDR' => '127.0.0.1', 'HTTP_X_FORWARDED_HOST' => 'evil.example', 'HTTP_X_FORWARDED_PROTO' => 'https']);
-        $request->attributes->set('_controller', function () use ($renderer, $request, $context) {
+        $request->attributes->set('_controller', static function () use ($renderer, $request, $context) {
             $renderer->render('/fragment', $request);
 
             return new Response($context->getScheme().'://'.$context->getHost());
@@ -404,8 +448,10 @@ class InlineFragmentRendererTest extends TestCase
     /**
      * Creates a Kernel expecting a request equals to $request.
      */
-    private function getKernelExpectingRequest(Request $expectedRequest)
+    private function getKernelExpectingRequest(Request $expectedRequest, int $trustedHeaderSet = -1)
     {
+        $expectedRequest->server->set(Request::SUB_REQUEST_TRUSTED_HEADER_SET, $trustedHeaderSet);
+
         $kernel = $this->createMock(HttpKernelInterface::class);
         $kernel
             ->expects($this->once())
@@ -413,6 +459,8 @@ class InlineFragmentRendererTest extends TestCase
             ->with($this->callback(static function (Request $request) use ($expectedRequest) {
                 $expectedRequest->server->remove('REQUEST_TIME_FLOAT');
                 $request->server->remove('REQUEST_TIME_FLOAT');
+                $expectedRequest->server->remove('REQUEST_TIME');
+                $request->server->remove('REQUEST_TIME');
 
                 return $expectedRequest == $request;
             }))

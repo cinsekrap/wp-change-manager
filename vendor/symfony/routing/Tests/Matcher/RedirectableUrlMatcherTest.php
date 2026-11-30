@@ -11,6 +11,7 @@
 
 namespace Symfony\Component\Routing\Tests\Matcher;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Routing\Exception\ResourceNotFoundException;
 use Symfony\Component\Routing\Matcher\RedirectableUrlMatcher;
 use Symfony\Component\Routing\RequestContext;
@@ -92,7 +93,7 @@ class RedirectableUrlMatcherTest extends UrlMatcherTest
             ->with('/foo/baz', 'foo', 'https')
             ->willReturn(['redirect' => 'value'])
         ;
-        $this->assertEquals(['_route' => 'foo', 'bar' => 'baz', 'redirect' => 'value'], $matcher->match('/foo/baz'));
+        $this->assertEquals(['_scheme_redirect' => true, '_route' => 'foo', 'bar' => 'baz', 'redirect' => 'value'], $matcher->match('/foo/baz'));
     }
 
     public function testSchemeRedirectForRoot()
@@ -106,7 +107,7 @@ class RedirectableUrlMatcherTest extends UrlMatcherTest
             ->method('redirect')
             ->with('/', 'foo', 'https')
             ->willReturn(['redirect' => 'value']);
-        $this->assertEquals(['_route' => 'foo', 'redirect' => 'value'], $matcher->match('/'));
+        $this->assertEquals(['_scheme_redirect' => true, '_route' => 'foo', 'redirect' => 'value'], $matcher->match('/'));
     }
 
     public function testSlashRedirectWithParams()
@@ -134,13 +135,44 @@ class RedirectableUrlMatcherTest extends UrlMatcherTest
         $matcher->match('/foo%3Abar');
     }
 
+    #[DataProvider('provideLeadingDoubleSlash')]
+    public function testSlashRedirectEncodesLeadingDoubleSlash(string $pathinfo, string $redirectPath)
+    {
+        $coll = new RouteCollection();
+        $coll->add('foo', new Route('/{path}/edit/', [], ['path' => '.+']));
+
+        $matcher = $this->getUrlMatcher($coll, null, true);
+        $matcher->expects($this->once())->method('redirect')->with($redirectPath.'/', 'foo')->willReturn([]);
+        $matcher->match($pathinfo);
+    }
+
+    #[DataProvider('provideLeadingDoubleSlash')]
+    public function testSchemeRedirectEncodesLeadingDoubleSlash(string $pathinfo, string $redirectPath)
+    {
+        $coll = new RouteCollection();
+        $coll->add('foo', new Route('/{path}/edit', [], ['path' => '.+'], [], '', ['https']));
+
+        $matcher = $this->getUrlMatcher($coll, null, true);
+        $matcher->expects($this->once())->method('redirect')->with($redirectPath, 'foo', 'https')->willReturn([]);
+        $matcher->match($pathinfo);
+    }
+
+    public static function provideLeadingDoubleSlash(): iterable
+    {
+        yield ['//evil.example/edit', '/%2Fevil.example/edit'];
+        yield ['///evil.example/edit', '/%2F/evil.example/edit'];
+        yield ['/\\evil.example/edit', '/%5Cevil.example/edit'];
+        yield ["/\t/evil.example/edit", "/\t%2Fevil.example/edit"];
+        yield ["/\r\n\\evil.example/edit", "/\r\n%5Cevil.example/edit"];
+    }
+
     public function testSchemeRequirement()
     {
         $coll = new RouteCollection();
         $coll->add('foo', new Route('/foo', [], [], [], '', ['https']));
         $matcher = $this->getUrlMatcher($coll, new RequestContext(), true);
         $matcher->expects($this->once())->method('redirect')->with('/foo', 'foo', 'https')->willReturn([]);
-        $this->assertSame(['_route' => 'foo'], $matcher->match('/foo'));
+        $this->assertSame(['_scheme_redirect' => true, '_route' => 'foo'], $matcher->match('/foo'));
     }
 
     public function testFallbackPage()
@@ -190,8 +222,8 @@ class RedirectableUrlMatcherTest extends UrlMatcherTest
 
         $matcher = $this->getUrlMatcher($coll, null, true);
         $matcher->expects($this->exactly(2))->method('redirect')->with('/foo/', 'a', 'https')->willReturn([]);
-        $this->assertSame(['_route' => 'a'], $matcher->match('/foo'));
-        $this->assertSame(['_route' => 'a'], $matcher->match('/foo/'));
+        $this->assertSame(['_scheme_redirect' => true, '_route' => 'a'], $matcher->match('/foo'));
+        $this->assertSame(['_scheme_redirect' => true, '_route' => 'a'], $matcher->match('/foo/'));
 
         $coll = new RouteCollection();
         $coll->add('a', (new Route('/foo/{bar}/'))->setSchemes(['https']));
@@ -199,8 +231,8 @@ class RedirectableUrlMatcherTest extends UrlMatcherTest
 
         $matcher = $this->getUrlMatcher($coll, null, true);
         $matcher->expects($this->exactly(2))->method('redirect')->with('/foo/baz/', 'a', 'https')->willReturn([]);
-        $this->assertEquals(['_route' => 'a', 'bar' => 'baz'], $matcher->match('/foo/baz'));
-        $this->assertEquals(['_route' => 'a', 'bar' => 'baz'], $matcher->match('/foo/baz/'));
+        $this->assertEquals(['_scheme_redirect' => true, '_route' => 'a', 'bar' => 'baz'], $matcher->match('/foo/baz'));
+        $this->assertEquals(['_scheme_redirect' => true, '_route' => 'a', 'bar' => 'baz'], $matcher->match('/foo/baz/'));
     }
 
     public function testSlashAndVerbPrecedenceWithRedirection()

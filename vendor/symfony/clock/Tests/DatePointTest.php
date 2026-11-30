@@ -37,6 +37,65 @@ class DatePointTest extends TestCase
         $this->assertSame('2022-01-28 15:00:00 Europe/Paris', $date->format('Y-m-d H:i:s e'));
     }
 
+    #[DataProvider('provideDatetimeStrings')]
+    public function testNativeClockGivesSameResultAsReferenceDate(string $datetime, ?string $timezone)
+    {
+        Clock::set(new NativeClock('Europe/Madrid'));
+        $timezone = null === $timezone ? null : new \DateTimeZone($timezone);
+
+        $reference = new \DateTimeImmutable('now', new \DateTimeZone('Europe/Madrid'));
+        $expected = new DatePoint($datetime, $timezone, $reference);
+        $date = new DatePoint($datetime, $timezone);
+
+        $this->assertSame($expected->getTimezone()->getName(), $date->getTimezone()->getName());
+        $this->assertSame(0 === $expected->getMicrosecond(), 0 === $date->getMicrosecond());
+        $this->assertEqualsWithDelta($expected->getTimestamp(), $date->getTimestamp(), 1);
+    }
+
+    public static function provideDatetimeStrings(): iterable
+    {
+        foreach ([null, 'America/New_York'] as $timezone) {
+            yield ['now', $timezone];
+            yield ['+1 day', $timezone];
+            yield ['+90 minutes', $timezone];
+            yield ['2024-01-01', $timezone];
+            yield ['2024-01-01 10:00', $timezone];
+            yield ['2024-03-31 02:30', $timezone];
+            yield ['10:00', $timezone];
+            yield ['tomorrow', $timezone];
+            yield ['midnight', $timezone];
+            yield ['noon', $timezone];
+            yield ['yesterday 14:00', $timezone];
+            yield ['first day of next month', $timezone];
+            yield ['last monday', $timezone];
+            yield ['2024-01-01 10:00 Europe/Paris', $timezone];
+            yield ['now Asia/Tokyo', $timezone];
+            yield ['+1 day Asia/Tokyo', $timezone];
+            yield ['10:00 Asia/Tokyo', $timezone];
+            yield ['+1 hour +05:00', $timezone];
+            yield ['2024-01-01T10:00:00+05:00', $timezone];
+            yield ['@1700000000', $timezone];
+        }
+    }
+
+    public function testEmptyStringIsRejectedWithNativeClock()
+    {
+        Clock::set(new NativeClock());
+
+        $this->expectException(\DateMalformedStringException::class);
+
+        new DatePoint('');
+    }
+
+    public function testUsesTimezoneOfGlobalNativeClock()
+    {
+        Clock::set(new NativeClock('Asia/Tokyo'));
+
+        $this->assertSame('Asia/Tokyo', (new DatePoint())->getTimezone()->getName());
+        $this->assertSame('Asia/Tokyo', (new DatePoint('+1 day'))->getTimezone()->getName());
+        $this->assertSame('UTC', (new DatePoint('now', new \DateTimeZone('UTC')))->getTimezone()->getName());
+    }
+
     public function testNowWithNativeClock()
     {
         Clock::set(new NativeClock('Asia/Tokyo'));
@@ -130,7 +189,7 @@ class DatePointTest extends TestCase
 
         $this->expectException(\DateMalformedStringException::class);
         $this->expectExceptionMessage('Failed to parse time string (Bad Date)');
-        $date->modify('Bad Date');
+        $_ = $date->modify('Bad Date');
     }
 
     public function testMicrosecond()
@@ -146,7 +205,22 @@ class DatePointTest extends TestCase
 
         $this->expectException(\DateRangeError::class);
         $this->expectExceptionMessage('DatePoint::setMicrosecond(): Argument #1 ($microsecond) must be between 0 and 999999, 1000000 given');
-        $date->setMicrosecond(1000000);
+        $_ = $date->setMicrosecond(1000000);
+    }
+
+    public function testNoDiscard()
+    {
+        $methods = [];
+
+        foreach ((new \ReflectionClass(DatePoint::class))->getMethods() as $method) {
+            if ($method->getAttributes('NoDiscard')) {
+                $methods[] = $method->name;
+            }
+        }
+
+        sort($methods);
+
+        $this->assertSame(['add', 'modify', 'setDate', 'setISODate', 'setMicrosecond', 'setTime', 'setTimestamp', 'setTimezone', 'sub'], $methods);
     }
 
     #[TestWith(['2024-04-01 00:00:00.000000', '2024-04'])]

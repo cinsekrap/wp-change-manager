@@ -12,9 +12,15 @@
 namespace Symfony\Component\Mime\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
+use Symfony\Bridge\PhpUnit\ClassExistsMock;
+use Symfony\Bridge\PhpUnit\ClockMock;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Exception\LogicException;
+use Symfony\Component\Mime\Group;
 use Symfony\Component\Mime\Header\Headers;
 use Symfony\Component\Mime\Header\MailboxListHeader;
 use Symfony\Component\Mime\Header\UnstructuredHeader;
@@ -33,6 +39,8 @@ use Symfony\Component\Serializer\Serializer;
 
 class MessageTest extends TestCase
 {
+    use ClockSensitiveTrait;
+
     public function testConstruct()
     {
         $m = new Message();
@@ -96,6 +104,33 @@ class MessageTest extends TestCase
         $this->assertNull($message->getPreparedHeaders()->get('Bcc'));
     }
 
+    public function testGetPreparedHeadersDateFollowsTheClock()
+    {
+        $clock = self::mockTime('2005-10-15 12:34:56');
+
+        $message = new Message();
+        $message->getHeaders()->addMailboxListHeader('From', ['fabien@symfony.com']);
+
+        $this->assertEquals($clock->now(), $message->getPreparedHeaders()->get('Date')->getDateTime());
+    }
+
+    #[RunInSeparateProcess]
+    public function testGetPreparedHeadersDateFollowsClockMockWithoutTheClockComponent()
+    {
+        ClassExistsMock::register(Message::class);
+        ClassExistsMock::withMockedClasses([Clock::class => false]);
+        ClockMock::register(Message::class);
+        ClockMock::withClockMock(1129379696.25);
+        date_default_timezone_set('Europe/Paris');
+
+        $message = new Message();
+        $message->getHeaders()->addMailboxListHeader('From', ['fabien@symfony.com']);
+        $date = $message->getPreparedHeaders()->get('Date');
+
+        $this->assertSame('Sat, 15 Oct 2005 14:34:56 +0200', $date->getBodyAsString());
+        $this->assertSame('1129379696.250000', $date->getDateTime()->format('U.u'));
+    }
+
     public function testGetPreparedHeadersWithNoFrom()
     {
         $this->expectException(\LogicException::class);
@@ -125,6 +160,47 @@ class MessageTest extends TestCase
         $message->getHeaders()->addMailboxListHeader('From', ['fabien@symfony.com', 'lucas@symfony.com']);
         $message->getHeaders()->addMailboxHeader('Sender', 'thomas@symfony.com');
         $this->assertEquals('thomas@symfony.com', $message->getPreparedHeaders()->get('Sender')->getAddress()->getAddress());
+    }
+
+    public function testGetPreparedHeadersCountsTheMailboxesOfAGroupInFrom()
+    {
+        $message = new Message();
+        $message->getHeaders()->addMailboxListHeader('From', [new Group('Friends', ['fabien@symfony.com'])]);
+        $this->assertNull($message->getPreparedHeaders()->get('Sender'));
+
+        $message = new Message();
+        $message->getHeaders()->addMailboxListHeader('From', [new Group('Friends', ['fabien@symfony.com', 'lucas@symfony.com'])]);
+        $this->assertEquals('fabien@symfony.com', $message->getPreparedHeaders()->get('Sender')->getAddress()->getAddress());
+    }
+
+    public function testGetPreparedHeadersWithAnEmptyGroupInFromAndASender()
+    {
+        $message = new Message();
+        $message->getHeaders()->addMailboxListHeader('From', [new Group('Automated System')]);
+        $message->getHeaders()->addMailboxHeader('Sender', 'robot@symfony.com');
+        $headers = $message->getPreparedHeaders();
+
+        $this->assertSame('From: Automated System:;', $headers->get('From')->toString());
+        $this->assertSame('Sender: robot@symfony.com', $headers->get('Sender')->toString());
+        $this->assertStringEndsWith('@symfony.com>', $headers->get('Message-ID')->toString());
+    }
+
+    public function testGenerateMessageIdWithAGroupInFrom()
+    {
+        $message = new Message();
+        $message->getHeaders()->addMailboxListHeader('From', [new Group('Friends', ['fabien@symfony.com'])]);
+        $this->assertStringEndsWith('@symfony.com', $message->generateMessageId());
+    }
+
+    public function testGenerateMessageIdThrowsWhenFromOnlyHasAnEmptyGroup()
+    {
+        $message = new Message();
+        $message->getHeaders()->addMailboxListHeader('From', [new Group('undisclosed-recipients')]);
+
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('A "From" header must have at least one email address.');
+
+        $message->generateMessageId();
     }
 
     public function testGenerateMessageIdThrowsWhenHasFromButNoAddresses()
@@ -222,7 +298,7 @@ class MessageTest extends TestCase
                                     "subtype": "plain",
                                     "disposition": null,
                                     "name": null,
-                                    "encoding": "quoted-printable",%A
+                                    "encoding": null,%A
                                     "headers": [],
                                     "class": "Symfony\\\\Component\\\\Mime\\\\Part\\\TextPart"
                                 },
@@ -232,7 +308,7 @@ class MessageTest extends TestCase
                                     "subtype": "html",
                                     "disposition": null,
                                     "name": null,
-                                    "encoding": "quoted-printable",%A
+                                    "encoding": null,%A
                                     "headers": [],
                                     "class": "Symfony\\\\Component\\\\Mime\\\\Part\\\\TextPart"
                                 }
@@ -248,7 +324,7 @@ class MessageTest extends TestCase
                             "subtype": "octet-stream",
                             "disposition": "attachment",
                             "name": "text.txt",
-                            "encoding": "base64",%A
+                            "encoding": null,%A
                             "headers": [],
                             "class": "Symfony\\\\Component\\\\Mime\\\\Part\\\\DataPart"
                         }

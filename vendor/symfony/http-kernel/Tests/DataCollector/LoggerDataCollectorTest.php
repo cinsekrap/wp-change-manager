@@ -19,7 +19,9 @@ use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\DataCollector\LoggerDataCollector;
 use Symfony\Component\HttpKernel\Log\DebugLoggerInterface;
+use Symfony\Component\HttpKernel\Tests\Fixtures\WakingPayload;
 use Symfony\Component\VarDumper\Cloner\Data;
+use Symfony\Component\VarDumper\Dumper\CliDumper;
 
 class LoggerDataCollectorTest extends TestCase
 {
@@ -82,7 +84,7 @@ class LoggerDataCollectorTest extends TestCase
 
         $this->assertSame('deprecation', $processedLogs[0]['type']);
         $this->assertSame(1, $processedLogs[0]['errorCount']);
-        $this->assertSame($processedLogs[0]['timestamp'], (new \DateTimeImmutable())->setTimestamp(filemtime($path))->format(\DateTimeInterface::RFC3339_EXTENDED));
+        $this->assertSame($processedLogs[0]['timestamp'], \DateTimeImmutable::createFromTimestamp(filemtime($path))->format(\DateTimeInterface::RFC3339_EXTENDED));
         $this->assertSame(100, $processedLogs[0]['priority']);
         $this->assertSame('DEBUG', $processedLogs[0]['priorityName']);
         $this->assertNull($processedLogs[0]['channel']);
@@ -91,6 +93,42 @@ class LoggerDataCollectorTest extends TestCase
         $this->assertInstanceOf(Data::class, $processedLogs[0]['context']);
 
         @unlink($path);
+    }
+
+    public function testDeprecationsLogIsReadWithoutInstantiatingObjects()
+    {
+        WakingPayload::reset();
+
+        $containerPathPrefix = __DIR__.'/';
+        $path = $containerPathPrefix.'Deprecations.log';
+        file_put_contents($path, serialize([[
+            'type' => 16384,
+            'message' => 'The "Foo" class is deprecated.',
+            'file' => '/app/src/Controller/DefaultController.php',
+            'line' => 9,
+            'trace' => [['file' => '/app/src/Kernel.php', 'line' => 9, 'args' => [new WakingPayload()]]],
+            'count' => 1,
+        ]]));
+
+        $logger = $this
+            ->getMockBuilder(DebugLoggerInterface::class)
+            ->onlyMethods(['countErrors', 'getLogs', 'clear'])
+            ->getMock();
+
+        $logger->expects($this->once())->method('countErrors')->willReturn(0);
+        $logger->expects($this->exactly(2))->method('getLogs')->willReturn([]);
+
+        $c = new LoggerDataCollector($logger, $containerPathPrefix);
+
+        try {
+            $c->lateCollect();
+
+            // the log file holds scalars and plain arrays; an attacker who can write to the cache directory must not be able to have an object built out of it
+            $this->assertCount(1, $c->getProcessedLogs());
+            $this->assertFalse(WakingPayload::$awoken);
+        } finally {
+            @unlink($path);
+        }
     }
 
     public function testWithMainRequest()
@@ -216,6 +254,36 @@ class LoggerDataCollectorTest extends TestCase
             0,
             2,
         ];
+    }
+
+    #[DataProvider('provideDeprecations')]
+    public function testDeprecationTracesHaveNoSourceExcerpts(\ErrorException|SilencedErrorContext $deprecation)
+    {
+        $logger = $this->createStub(DebugLoggerInterface::class);
+        $logger->method('getLogs')->willReturn([
+            ['message' => 'deprecated', 'context' => ['exception' => $deprecation], 'priority' => 100, 'priorityName' => 'DEBUG'],
+            ['message' => 'warning', 'context' => ['exception' => new \ErrorException('warning', 0, \E_USER_WARNING, __FILE__, __LINE__)], 'priority' => 300, 'priorityName' => 'WARNING'],
+        ]);
+
+        $c = new LoggerDataCollector($logger);
+        $c->lateCollect();
+
+        $dumper = new CliDumper();
+        $dumper->setColors(false);
+        $traces = [];
+        foreach ($c->getLogs()->getValue() as $log) {
+            $traces[$log['message']] = $dumper->dump($log['context']['exception']['trace'], true);
+        }
+
+        $this->assertStringMatchesFormat("{\n  %sLoggerDataCollectorTest.php:%d\n%A}\n", $traces['deprecated']);
+        $this->assertStringNotContainsString('›', $traces['deprecated']);
+        $this->assertStringContainsString('›', $traces['warning']);
+    }
+
+    public static function provideDeprecations(): iterable
+    {
+        yield 'ErrorException' => [new \ErrorException('deprecated', 0, \E_USER_DEPRECATED, __FILE__, __LINE__)];
+        yield 'SilencedErrorContext' => [new SilencedErrorContext(\E_USER_DEPRECATED, __FILE__, __LINE__, [['file' => __FILE__, 'line' => __LINE__, 'function' => 'provideDeprecations', 'class' => self::class, 'type' => '::']])];
     }
 
     public function testWarningCount()

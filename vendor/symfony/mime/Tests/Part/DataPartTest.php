@@ -131,6 +131,25 @@ class DataPartTest extends TestCase
         ), $p->getPreparedHeaders());
     }
 
+    public function testFromPathWithEncoding()
+    {
+        $p = DataPart::fromPath($file = __DIR__.'/../Fixtures/mimetypes/test.gif', null, null, '8bit');
+        $content = file_get_contents($file);
+        $this->assertSame($content, $p->bodyToString());
+        $this->assertEquals(new Headers(
+            new ParameterizedHeader('Content-Type', 'image/gif', ['name' => 'test.gif']),
+            new UnstructuredHeader('Content-Transfer-Encoding', '8bit'),
+            new ParameterizedHeader('Content-Disposition', 'attachment', ['name' => 'test.gif', 'filename' => 'test.gif'])
+        ), $p->getPreparedHeaders());
+    }
+
+    public function testFromPathWithInvalidEncoding()
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('("foo" given)');
+        DataPart::fromPath(__DIR__.'/../Fixtures/mimetypes/test.gif', null, null, 'foo');
+    }
+
     public function testFromPathWithNotAFile()
     {
         $this->expectException(InvalidArgumentException::class);
@@ -170,6 +189,19 @@ class DataPartTest extends TestCase
         }
     }
 
+    public function testBinaryEncodingPreservesRawBytes()
+    {
+        $body = "\xFF\xFE\x80\x00\x7F\xC3\xA9raw\x01payload";
+        $p = new DataPart($body, 'blob.bin', 'application/octet-stream', 'binary');
+        $this->assertSame($body, $p->bodyToString());
+        $this->assertSame($body, implode('', iterator_to_array($p->bodyToIterable())));
+        $this->assertEquals(new Headers(
+            new ParameterizedHeader('Content-Type', 'application/octet-stream', ['name' => 'blob.bin']),
+            new UnstructuredHeader('Content-Transfer-Encoding', 'binary'),
+            new ParameterizedHeader('Content-Disposition', 'attachment', ['name' => 'blob.bin', 'filename' => 'blob.bin'])
+        ), $p->getPreparedHeaders());
+    }
+
     public function testHasContentId()
     {
         $p = new DataPart('content');
@@ -201,6 +233,17 @@ class DataPartTest extends TestCase
 
         $p = new DataPart('content', 'filename');
         self::assertSame('filename', $p->getFilename());
+    }
+
+    public function testExplicitZeroFilename()
+    {
+        $path = \dirname(__DIR__).'/Fixtures/content.txt';
+        $p = DataPart::fromPath($path, '0', 'text/plain');
+
+        $this->assertSame('0', $p->getFilename());
+        $this->assertSame('0', $p->getPreparedHeaders()->getHeaderParameter('Content-Disposition', 'filename'));
+        $this->assertSame('content.txt', DataPart::fromPath($path, '', 'text/plain')->getFilename());
+        $this->assertSame('content.txt', DataPart::fromPath($path, null, 'text/plain')->getFilename());
     }
 
     public function testGetContentType()

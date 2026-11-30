@@ -11,12 +11,14 @@
 
 namespace Symfony\Component\Console\Tests;
 
+use PHPUnit\Framework\Attributes\BackupGlobals;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
+use Symfony\Component\Config\Resource\ClassExistenceResource;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -54,6 +56,7 @@ use Symfony\Component\Console\Output\StreamOutput;
 use Symfony\Component\Console\SignalRegistry\SignalRegistry;
 use Symfony\Component\Console\Terminal;
 use Symfony\Component\Console\Tester\ApplicationTester;
+use Symfony\Component\Console\Tests\Fixtures\ClassWithOptionalDependency;
 use Symfony\Component\Console\Tests\Fixtures\InvokableExtendingCommandTestCommand;
 use Symfony\Component\Console\Tests\Fixtures\InvokableTestCommand;
 use Symfony\Component\Console\Tests\Fixtures\MockableAppliationWithTerminalWidth;
@@ -89,6 +92,7 @@ class ApplicationTest extends TestCase
 
             // We reset all signals to their default value to avoid side effects
             pcntl_signal(\SIGINT, \SIG_DFL);
+            pcntl_signal(\SIGQUIT, \SIG_DFL);
             pcntl_signal(\SIGTERM, \SIG_DFL);
             pcntl_signal(\SIGUSR1, \SIG_DFL);
             pcntl_signal(\SIGUSR2, \SIG_DFL);
@@ -133,7 +137,7 @@ class ApplicationTest extends TestCase
     protected function ensureStaticCommandHelp(Application $application)
     {
         foreach ($application->all() as $command) {
-            $command->setHelp(str_replace('%command.full_name%', 'app/console %command.name%', $command->getHelp()));
+            $command->setHelp(str_replace(['%command.full_name%', '%command.invocation%'], 'app/console %command.name%', $command->getHelp()));
         }
     }
 
@@ -400,13 +404,11 @@ class ApplicationTest extends TestCase
         $this->assertEquals($foo, $application->get('afoobar'), '->get() returns a command by alias');
 
         $application = new Application();
-        $application->addCommand($foo = new \FooCommand());
-        // simulate --help
-        $r = new \ReflectionObject($application);
-        $p = $r->getProperty('wantHelps');
-        $p->setValue($application, true);
-        $command = $application->get('foo:bar');
-        $this->assertInstanceOf(HelpCommand::class, $command, '->get() returns the help command if --help is provided as the input');
+        $application->setAutoExit(false);
+        $application->addCommand(new \FooCommand());
+        $tester = new ApplicationTester($application);
+        $tester->run(['command' => 'foo:bar', '--help' => true], ['decorated' => false]);
+        $this->assertStringContainsString('Display help for the given command.', $tester->getDisplay(), 'the help command runs if --help is provided as the input');
     }
 
     public function testHasGetWithCommandLoader()
@@ -665,6 +667,20 @@ class ApplicationTest extends TestCase
         } finally {
             putenv('COLUMNS');
         }
+    }
+
+    public function testFindWithAmbiguousAbbreviationsAlignsAndTruncatesByColumns()
+    {
+        putenv('COLUMNS=40');
+        $this->expectException(CommandNotFoundException::class);
+        $this->expectExceptionMessage("Command \"foo:\" is ambiguous.\nDid you mean one of these?\n    foo:bar  日本語日本語日本語...\n    foo:é    c\n    foo:日本 b");
+
+        $application = new Application();
+        $application->addCommand((new Command('foo:bar'))->setDescription(str_repeat('日本語', 10)));
+        $application->addCommand((new Command('foo:é'))->setDescription('c'));
+        $application->addCommand((new Command('foo:日本'))->setDescription('b'));
+
+        $application->find('foo:');
     }
 
     public function testFindWithAmbiguousAbbreviationsFindsCommandIfAlternativesAreHidden()
@@ -1040,6 +1056,35 @@ class ApplicationTest extends TestCase
         $this->assertFalse($application->isAutoExitEnabled());
     }
 
+    #[BackupGlobals(true)]
+    #[TestWith([null, 'composer', false])]
+    #[TestWith(['', 'composer', false])]
+    #[TestWith(['symfony', 'symfony composer', false])]
+    #[TestWith(['symfony', 'symfony composer', true])]
+    #[TestWith(['symfony-local', 'symfony-local composer', false])]
+    #[TestWith(['symfony-local', 'symfony-local composer', true])]
+    #[TestWith(['0', '0 composer', false])]
+    #[TestWith(['symfony', 'symfony composer', false, 32])]
+    #[TestWith(['symfony', 'symfony composer', true, 32])]
+    public function testRenderExceptionAdaptsComposerSuggestions(?string $binary, string $composer, bool $decorated, int $width = 160)
+    {
+        $_SERVER['SYMFONY_CLI_BINARY_NAME'] = $binary;
+        putenv('COLUMNS='.$width);
+        $previous = new \RuntimeException('Try running "composer require symfony/cache".');
+        $exception = new \RuntimeException('Try running "composer require symfony/http-client". Already suggested: "symfony composer require symfony/yaml".', 0, $previous);
+        $output = new BufferedOutput(Output::VERBOSITY_NORMAL, $decorated);
+
+        (new Application())->renderThrowable($exception, $output);
+        $display = preg_replace('/\x1b\[[0-9;]*m/', '', $output->fetch());
+        $display = preg_replace('/\s+/', ' ', $display);
+
+        $this->assertStringContainsString('Try running "'.$composer.' require symfony/http-client".', $display);
+        $this->assertStringContainsString('Try running "'.$composer.' require symfony/cache".', $display);
+        $this->assertStringContainsString('Already suggested: "symfony composer require symfony/yaml".', $display);
+        $this->assertSame('Try running "composer require symfony/http-client". Already suggested: "symfony composer require symfony/yaml".', $exception->getMessage());
+        $this->assertSame('Try running "composer require symfony/cache".', $previous->getMessage());
+    }
+
     public function testRenderException()
     {
         $application = new Application();
@@ -1144,6 +1189,55 @@ class ApplicationTest extends TestCase
 
         $tester->run(['command' => 'foo'], ['decorated' => false]);
         $this->assertStringMatchesFormatFile(self::$fixturesPath.'/application_renderexception_linebreaks.txt', $tester->getDisplay(true), '->renderException() keep multiple line breaks');
+    }
+
+    #[DataProvider('provideWordWrappedExceptionMessages')]
+    public function testRenderExceptionWrapsLinesOnWordBoundaries(string $message, array $expectedBlock)
+    {
+        $application = new Application();
+        $application->setAutoExit(false);
+        putenv('COLUMNS=33');
+        $application->register('foo')->setCode(static function () use ($message) {
+            throw new \Exception($message);
+        });
+        $tester = new ApplicationTester($application);
+
+        $tester->run(['command' => 'foo'], ['decorated' => false, 'capture_stderr_separately' => true]);
+        $this->assertStringMatchesFormat("\nIn ApplicationTest.php line %d:\n".implode("\n", $expectedBlock)."\n\nfoo\n\n", $tester->getErrorOutput(true));
+    }
+
+    public static function provideWordWrappedExceptionMessages(): iterable
+    {
+        yield 'words crossing the width' => ['The value "bogus" is not valid for the "status" option.', [
+            '                                ',
+            '  The value "bogus" is not      ',
+            '  valid for the "status"        ',
+            '  option.                       ',
+            '                                ',
+        ]];
+
+        yield 'word longer than the width' => ['Cannot read /a/very/long/path/to/some/file.yaml now', [
+            '                                ',
+            '  Cannot read                   ',
+            '  /a/very/long/path/to/some/fi  ',
+            '  le.yaml now                   ',
+            '                                ',
+        ]];
+
+        yield 'spaces around the breaks' => ['Errors:'.str_repeat(' ', 30)."\n  The value \"bogus\" is not      valid", [
+            '                                ',
+            '  Errors:                       ',
+            '    The value "bogus" is not    ',
+            '  valid                         ',
+            '                                ',
+        ]];
+
+        yield 'wide characters' => ['The file 設定ファイル.yaml cannot be read', [
+            '                                ',
+            '  The file 設定ファイル.yaml    ',
+            '  cannot be read                ',
+            '                                ',
+        ]];
     }
 
     #[Group('transient-on-windows')]
@@ -1842,7 +1936,6 @@ class ApplicationTest extends TestCase
         $this->expectExceptionMessage('error');
 
         $tester->run(['command' => 'dym']);
-        $this->assertStringContainsString('before.dym.error.after.', $tester->getDisplay(), 'The PHP error did not dispatch events');
     }
 
     public function testRunDispatchesAllEventsWithError()
@@ -2361,6 +2454,174 @@ class ApplicationTest extends TestCase
     }
 
     #[RequiresPhpExtension('pcntl')]
+    public function testAlarmInterruptingTheAutoloadOfAClassNeededByTheSignalHandler()
+    {
+        $class = 'Symfony\\Component\\Console\\Tests\\AutoloadedDuringAlarmHandler'.bin2hex(random_bytes(4));
+        $autoloader = new class($class) {
+            public function __construct(private readonly string $class)
+            {
+            }
+
+            public function loadClass(string $name): void
+            {
+                if ($this->class === $name) {
+                    posix_kill(posix_getpid(), \SIGALRM);
+                    eval('namespace Symfony\\Component\\Console\\Tests; final class '.substr($name, strrpos($name, '\\') + 1).' {}');
+                }
+            }
+        };
+
+        $command = new class($class) extends Command implements SignalableCommandInterface {
+            public int $handled = 0;
+
+            public function __construct(private readonly string $autoloadedClass)
+            {
+                parent::__construct('signal');
+            }
+
+            public function getSubscribedSignals(): array
+            {
+                return [\SIGALRM];
+            }
+
+            public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false
+            {
+                new $this->autoloadedClass();
+                ++$this->handled;
+
+                return false;
+            }
+
+            protected function execute(InputInterface $input, OutputInterface $output): int
+            {
+                new $this->autoloadedClass();
+
+                for ($i = 0; $i < 30 && !$this->handled; ++$i) {
+                    usleep(100000);
+                }
+
+                return Command::SUCCESS;
+            }
+        };
+
+        $application = $this->createSignalableApplication($command, null);
+        $application->setCatchExceptions(false);
+
+        spl_autoload_register([$autoloader, 'loadClass']);
+        try {
+            $this->assertSame(0, $application->run(new ArrayInput(['signal'])));
+        } finally {
+            spl_autoload_unregister([$autoloader, 'loadClass']);
+            pcntl_alarm(0);
+        }
+        $this->assertSame(1, $command->handled);
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    public function testSignalArrivingDuringARetriedAlarmIsHandledAfterItWithoutNesting()
+    {
+        $class = 'Symfony\\Component\\Console\\Tests\\AutoloadedDuringSignals'.bin2hex(random_bytes(4));
+        $handlerClass = 'Symfony\\Component\\Console\\Tests\\AutoloadedBySignalHandler'.bin2hex(random_bytes(4));
+
+        $command = new class($class, $handlerClass) extends Command implements SignalableCommandInterface {
+            public array $trace = [];
+
+            public function __construct(private readonly string $autoloadedClass, private readonly string $handlerClass)
+            {
+                parent::__construct('signal');
+            }
+
+            public function getSubscribedSignals(): array
+            {
+                return [\SIGALRM, \SIGUSR1];
+            }
+
+            public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false
+            {
+                $name = \SIGALRM === $signal ? 'alarm' : 'usr1';
+                $this->trace[] = $name.' start';
+                if (\SIGALRM === $signal) {
+                    new $this->autoloadedClass();
+                    new $this->handlerClass();
+                }
+                $this->trace[] = $name.' end';
+
+                return false;
+            }
+
+            protected function execute(InputInterface $input, OutputInterface $output): int
+            {
+                new $this->autoloadedClass();
+                $this->trace[] = 'loaded';
+
+                for ($i = 0; $i < 30 && \count($this->trace) < 6; ++$i) {
+                    usleep(100000);
+                }
+
+                return Command::SUCCESS;
+            }
+        };
+
+        $autoloader = new class($class, $handlerClass, $command) {
+            public function __construct(private readonly string $class, private readonly string $handlerClass, private readonly object $command)
+            {
+            }
+
+            public function loadClass(string $name): void
+            {
+                if ($this->class === $name) {
+                    posix_kill(posix_getpid(), \SIGALRM);
+                } elseif ($this->handlerClass === $name) {
+                    $this->command->trace[] = 'autoload';
+                    posix_kill(posix_getpid(), \SIGUSR1);
+                } else {
+                    return;
+                }
+                eval('namespace Symfony\\Component\\Console\\Tests; final class '.substr($name, strrpos($name, '\\') + 1).' {}');
+            }
+        };
+
+        $application = $this->createSignalableApplication($command, null);
+        $application->setCatchExceptions(false);
+
+        spl_autoload_register([$autoloader, 'loadClass']);
+        try {
+            $this->assertSame(0, $application->run(new ArrayInput(['signal'])));
+        } finally {
+            spl_autoload_unregister([$autoloader, 'loadClass']);
+            pcntl_alarm(0);
+        }
+        $this->assertSame(['loaded', 'alarm start', 'autoload', 'alarm end', 'usr1 start', 'usr1 end'], $command->trace);
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    public function testOptionalClassCheckInACommandWithSignalHandlers()
+    {
+        $command = new class extends Command {
+            public ?bool $isFresh = null;
+
+            public function __construct()
+            {
+                parent::__construct('check-class');
+            }
+
+            protected function execute(InputInterface $input, OutputInterface $output): int
+            {
+                $this->isFresh = (new ClassExistenceResource(ClassWithOptionalDependency::class, false))->isFresh(0);
+
+                return Command::SUCCESS;
+            }
+        };
+
+        $application = $this->createSignalableApplication($command, new EventDispatcher());
+        $application->setCatchExceptions(false);
+
+        $this->assertSame(0, $application->run(new ArrayInput(['check-class'])));
+        $this->assertFalse($command->isFresh);
+        $this->assertTrue(class_exists(ClassWithOptionalDependency::class, false));
+    }
+
+    #[RequiresPhpExtension('pcntl')]
     public function testSignalDispatchWithoutEventToDispatch()
     {
         $command = new SignableCommand();
@@ -2507,13 +2768,55 @@ class ApplicationTest extends TestCase
         $this->assertSame(51, $tester->run(['signal']));
         $expected = <<<EOTXT
             Still processing...
-            ["handling event",2,0]
+            ["handling event",2,130]
             ["exit code",2,125]
             Wrapping up, wait a sec...
 
             EOTXT;
         $this->assertSame($expected, $tester->getDisplay(true));
         $this->assertTrue($terminateEventDispatched);
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    #[DataProvider('provideSignalExitCodes')]
+    public function testSignalableCommandReceivesTheExitCodeOfTheSignal(string $signalName)
+    {
+        $signal = \constant($signalName);
+
+        foreach ([new EventDispatcher(), null] as $dispatcher) {
+            $command = new SignalExitCodeCommand($signal);
+
+            $application = new Application();
+            $application->setAutoExit(false);
+            if ($dispatcher) {
+                $application->setDispatcher($dispatcher);
+            }
+            $application->addCommand($command);
+            $application->run(new ArrayInput(['signal']));
+
+            $this->assertSame(128 + $signal, $command->previousExitCode);
+        }
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    #[DataProvider('provideSignalExitCodes')]
+    public function testSignalExitsWithTheExitCodeOfTheSignal(string $signalName)
+    {
+        $process = new Process([\PHP_BINARY, __DIR__.'/Fixtures/application_signal_exit_code.php', $signalName]);
+        $process->run();
+
+        $this->assertSame(128 + \constant($signalName), $process->getExitCode(), $process->getErrorOutput());
+        $this->assertStringNotContainsString('should not be displayed', $process->getOutput());
+    }
+
+    public static function provideSignalExitCodes(): iterable
+    {
+        yield 'SIGINT' => ['SIGINT'];
+        yield 'SIGQUIT' => ['SIGQUIT'];
+        yield 'SIGTERM' => ['SIGTERM'];
+        yield 'SIGUSR1' => ['SIGUSR1'];
+        yield 'SIGUSR2' => ['SIGUSR2'];
+        yield 'SIGALRM' => ['SIGALRM'];
     }
 
     #[Group('tty')]
@@ -3212,6 +3515,31 @@ class TerminatableCommand extends BaseSignableCommand
     {
         $this->signaled = true;
         $this->signalHandlers[] = __CLASS__;
+
+        return false;
+    }
+}
+
+#[AsCommand(name: 'signal')]
+class SignalExitCodeCommand extends BaseSignableCommand
+{
+    public int|false|null $previousExitCode = null;
+
+    public function __construct(
+        private int $subscribedSignal,
+    ) {
+        parent::__construct(true, $subscribedSignal);
+    }
+
+    public function getSubscribedSignals(): array
+    {
+        return [$this->subscribedSignal];
+    }
+
+    public function handleSignal(int $signal, int|false $previousExitCode = 0): int|false
+    {
+        $this->signaled = true;
+        $this->previousExitCode = $previousExitCode;
 
         return false;
     }

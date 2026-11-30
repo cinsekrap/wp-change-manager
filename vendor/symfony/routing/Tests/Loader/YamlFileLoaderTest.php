@@ -20,6 +20,8 @@ use Symfony\Component\Config\FileLocator;
 use Symfony\Component\Config\FileLocatorInterface;
 use Symfony\Component\Config\Loader\LoaderResolver;
 use Symfony\Component\Config\Resource\FileResource;
+use Symfony\Component\Config\Resource\GlobResource;
+use Symfony\Component\Routing\Controller\RedirectController;
 use Symfony\Component\Routing\Loader\AttributeClassLoader;
 use Symfony\Component\Routing\Loader\DirectoryLoader;
 use Symfony\Component\Routing\Loader\PhpFileLoader;
@@ -29,6 +31,7 @@ use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 use Symfony\Component\Routing\Tests\Fixtures\Psr4Controllers\MyController;
 use Symfony\Component\Routing\Tests\Fixtures\TraceableAttributeClassLoader;
+use Symfony\Component\Yaml\Parser;
 use Symfony\Component\Yaml\Tag\TaggedValue;
 use Symfony\Component\Yaml\Yaml;
 
@@ -108,6 +111,7 @@ class YamlFileLoaderTest extends TestCase
         $this->assertEquals(['https'], $route->getSchemes());
         $this->assertEquals('context.getMethod() == "GET"', $route->getCondition());
         $this->assertTrue($route->getDefault('_stateless'));
+        $this->assertSame('api', $route->getDefault('_firewall'));
     }
 
     public function testLoadWithResource()
@@ -127,6 +131,17 @@ class YamlFileLoaderTest extends TestCase
             $this->assertSame('', $route->getHost());
             $this->assertSame('context.getMethod() == "POST"', $route->getCondition());
         }
+    }
+
+    public function testLoadWithAddCondition()
+    {
+        $loader = new YamlFileLoader(new FileLocator([__DIR__.'/../Fixtures']));
+        $routeCollection = $loader->load('add_condition.yml');
+
+        $this->assertSame('(context.getMethod() == "GET") and (request.isSecure())', $routeCollection->get('route_with_conditions')->getCondition());
+        $this->assertSame('(context.getMethod() == "GET") and (request.isSecure())', $routeCollection->get('added_blog_show')->getCondition());
+        $this->assertSame('request.isSecure()', $routeCollection->get('added_blog_show_inherited')->getCondition());
+        $this->assertSame('(context.getMethod() == "POST") and (request.isSecure())', $routeCollection->get('replaced_blog_show')->getCondition());
     }
 
     public function testLoadRouteWithControllerAttribute()
@@ -167,6 +182,47 @@ class YamlFileLoaderTest extends TestCase
         $this->expectExceptionMessageMatches('/The routing file "[^"]*" must not specify both the "controller" key and the defaults key "_controller" for "app_blog"/');
 
         $loader->load('override_defaults.yml');
+    }
+
+    public function testLoadRoutesWithControllerShortcuts()
+    {
+        $loader = new YamlFileLoader(new FileLocator([__DIR__.'/../Fixtures/controller_shortcuts']));
+        $routeCollection = $loader->load('routing.yml');
+
+        $this->assertSame(['maxAge' => 300, '_template' => 'pages/faq.html.twig'], $routeCollection->get('faq')->getDefaults());
+        $this->assertSame([
+            'page' => 'configuration/front_controllers_and_kernel',
+            '_fragment' => 'debug-mode',
+            '_controller' => RedirectController::class.'::redirectAction',
+            'route' => 'doc_page',
+        ], $routeCollection->get('doc_debug_mode')->getDefaults());
+        $this->assertSame(['_controller' => RedirectController::class.'::urlRedirectAction', 'path' => '/doc/current/{page}'], $routeCollection->get('doc_index')->getDefaults());
+        $this->assertSame(['_controller' => RedirectController::class.'::urlRedirectAction', 'path' => 'https://example.com/some/path'], $routeCollection->get('external')->getDefaults());
+    }
+
+    #[DataProvider('provideInvalidControllerShortcuts')]
+    public function testLoadThrowsExceptionWithInvalidControllerShortcut(string $file, string $message)
+    {
+        $loader = new YamlFileLoader(new FileLocator([__DIR__.'/../Fixtures/controller_shortcuts']));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $loader->load($file);
+    }
+
+    public static function provideInvalidControllerShortcuts(): iterable
+    {
+        yield ['template_with_controller.yml', 'must not specify both the "template" key and a controller for "faq".'];
+        yield ['redirect_with_controller_default.yml', 'must not specify both the "redirect_to" key and a controller for "external".'];
+        yield ['two_shortcuts.yml', 'must not specify more than one of the "redirect_to_route", "redirect_to" keys for "doc".'];
+        yield ['import_with_shortcut.yml', 'The "template" key for the import "pages" in'];
+        yield ['template_with_template_default.yml', 'must not specify both the "template" key and the defaults key "_template" for "faq".'];
+        yield ['redirect_to_route_with_route_default.yml', 'must not specify both the "redirect_to_route" key and the defaults key "route" for "doc".'];
+        yield ['redirect_to_with_path_default.yml', 'must not specify both the "redirect_to" key and the defaults key "path" for "doc".'];
+        yield ['redirect_to_route_with_route_placeholder.yml', 'must not specify both the "redirect_to_route" key and a "{route}" placeholder for "doc".'];
+        yield ['redirect_to_with_path_placeholder.yml', 'must not specify both the "redirect_to" key and a "{path}" placeholder for "go".'];
+        yield ['redirect_to_with_path_host_placeholder.yml', 'must not specify both the "redirect_to" key and a "{path}" placeholder for "go".'];
     }
 
     #[DataProvider('provideFilesImportingRoutesWithControllers')]
@@ -220,6 +276,8 @@ class YamlFileLoaderTest extends TestCase
 
         $route = $routeCollection->get('baz_route');
         $this->assertSame('AppBundle:Baz:view', $route->getDefault('_controller'));
+
+        $this->assertContainsEquals(new GlobResource(__DIR__.'/../Fixtures/glob', '/ba?.yml', false), $routeCollection->getResources());
     }
 
     public function testImportRouteWithNamePrefix()
@@ -625,6 +683,31 @@ class YamlFileLoaderTest extends TestCase
         $data = (object) ['blog_show' => (object) ['path' => '/blog/{slug}', 'deprecated' => (object) ['package' => 'acme/blog', 'version' => '1.2']]];
 
         $this->assertFalse((new Validator())->validate($data, $schema)->isValid());
+    }
+
+    public function testFileIsTrackedBeforeItIsRead()
+    {
+        $path = tempnam(sys_get_temp_dir(), 'sf_routes_');
+        file_put_contents($path, 'test: { path: /v1 }');
+        $loader = new YamlFileLoader(new FileLocator());
+        (new \ReflectionProperty($loader, 'yamlParser'))->setValue($loader, new class extends Parser {
+            public function parseFile(string $filename, int $flags = 0): mixed
+            {
+                $result = parent::parseFile($filename, $flags);
+                file_put_contents($filename, 'test: { path: /v2 }');
+
+                return $result;
+            }
+        });
+
+        try {
+            $collection = $loader->load($path);
+
+            $this->assertSame('/v1', $collection->get('test')->getPath());
+            $this->assertFalse($collection->getResources()[0]->isFresh(filemtime($path)));
+        } finally {
+            unlink($path);
+        }
     }
 
     private static function toJsonData(mixed $value): mixed

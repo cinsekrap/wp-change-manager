@@ -12,9 +12,11 @@
 namespace Symfony\Component\HttpKernel\Tests\EventListener;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use Symfony\Bridge\PhpUnit\ClockMock;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\HttpFoundation\Cookie;
@@ -502,6 +504,7 @@ class SessionListenerTest extends TestCase
 
         $response = new Response();
         $response->setSharedMaxAge(60);
+        $response->cacheControl('CDN')->setMaxAge(3600);
         $response->headers->set(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER, 'true');
 
         $listener->onKernelResponse(new ResponseEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST, $response));
@@ -511,6 +514,7 @@ class SessionListenerTest extends TestCase
         $this->assertFalse($response->headers->hasCacheControlDirective('private'));
         $this->assertFalse($response->headers->hasCacheControlDirective('must-revalidate'));
         $this->assertSame('60', $response->headers->getCacheControlDirective('s-maxage'));
+        $this->assertSame('max-age=3600', $response->headers->get('CDN-Cache-Control'));
         $this->assertFalse($response->headers->has(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER));
     }
 
@@ -600,12 +604,11 @@ class SessionListenerTest extends TestCase
 
         $response = new Response();
         $response->setPrivate();
-        $expiresHeader = gmdate('D, d M Y H:i:s', time() + 600).' GMT';
         $response->setMaxAge(600);
         $listener->onKernelResponse(new ResponseEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST, $response));
 
         $this->assertTrue($response->headers->has('expires'));
-        $this->assertSame($expiresHeader, $response->headers->get('expires'));
+        $this->assertEqualsWithDelta(time() + 600, $response->getExpires()->getTimestamp(), 1);
         $this->assertFalse($response->headers->has('max-age'));
         $this->assertSame('600', $response->headers->getCacheControlDirective('max-age'));
         $this->assertFalse($response->headers->hasCacheControlDirective('public'));
@@ -629,17 +632,39 @@ class SessionListenerTest extends TestCase
         $listener->onKernelRequest(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
 
         $response = new Response();
-        $expiresHeader = gmdate('D, d M Y H:i:s', time()).' GMT';
         $listener->onKernelResponse(new ResponseEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST, $response));
 
         $this->assertTrue($response->headers->has('expires'));
-        $this->assertSame($expiresHeader, $response->headers->get('expires'));
+        $this->assertEqualsWithDelta(time(), $response->getExpires()->getTimestamp(), 1);
         $this->assertFalse($response->headers->has('max-age'));
         $this->assertSame('0', $response->headers->getCacheControlDirective('max-age'));
         $this->assertFalse($response->headers->hasCacheControlDirective('public'));
         $this->assertTrue($response->headers->hasCacheControlDirective('private'));
         $this->assertTrue($response->headers->hasCacheControlDirective('must-revalidate'));
         $this->assertFalse($response->headers->has(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER));
+    }
+
+    #[Group('time-sensitive')]
+    public function testResponseExpiresIsComputedFromNowIfSessionStarted()
+    {
+        ClockMock::withClockMock(1234567890.5);
+
+        $session = $this->createStub(Session::class);
+        $session->method('getUsageIndex')->willReturn(1);
+
+        $listener = new SessionListener(new Container());
+        $kernel = $this->createStub(HttpKernelInterface::class);
+
+        $request = new Request();
+        $request->setSession($session);
+        $listener->onKernelRequest(new RequestEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST));
+
+        $response = new Response();
+        $response->setPrivate();
+        $response->setMaxAge(600);
+        $listener->onKernelResponse(new ResponseEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST, $response));
+
+        $this->assertSame('Fri, 13 Feb 2009 23:41:30 GMT', $response->headers->get('Expires'));
     }
 
     public function testPrivateResponseMaxAgeIsRespectedIfSessionStarted()
@@ -664,6 +689,29 @@ class SessionListenerTest extends TestCase
         $this->assertTrue($response->headers->hasCacheControlDirective('must-revalidate'));
         $this->assertLessThanOrEqual(new \DateTimeImmutable('now', new \DateTimeZone('UTC')), new \DateTimeImmutable($response->headers->get('Expires')));
         $this->assertFalse($response->headers->has(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER));
+    }
+
+    public function testTargetedCacheControlIsPrivateIfSessionStarted()
+    {
+        $session = $this->createMock(Session::class);
+        $session->expects($this->once())->method('getUsageIndex')->willReturn(1);
+
+        $listener = new SessionListener(new Container());
+        $kernel = $this->createStub(HttpKernelInterface::class);
+
+        $request = new Request();
+        $request->setSession($session);
+
+        $response = new Response();
+        $response->setPublic()->setMaxAge(300);
+        $response->cacheControl('CDN')->setMaxAge(3600)->setStaleIfError(86400);
+        $response->headers->set('Cloudflare-CDN-Cache-Control', 'max-age=7200');
+
+        $listener->onKernelResponse(new ResponseEvent($kernel, $request, HttpKernelInterface::MAIN_REQUEST, $response));
+
+        $this->assertSame('max-age=0, must-revalidate, private', $response->headers->get('Cache-Control'));
+        $this->assertSame('max-age=0, must-revalidate, private', $response->headers->get('CDN-Cache-Control'));
+        $this->assertSame(['max-age=0, must-revalidate, private'], $response->headers->allPreserveCase()['Cloudflare-CDN-Cache-Control'] ?? null);
     }
 
     public function testSurrogateMainRequestIsPublic()

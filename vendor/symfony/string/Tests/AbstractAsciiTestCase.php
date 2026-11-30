@@ -294,6 +294,8 @@ abstract class AbstractAsciiTestCase extends TestCase
     public static function provideIndexOfLast(): array
     {
         return [
+            [4, 'abcdefghij', ['b', 'j', 'e'], -5],
+            [4, 'abcdefghij', ['e', 'j', 'b'], -5],
             [null, 'abc', '', 0],
             [null, 'abc', '', -2],
             [null, 'elegant', 'z', -1],
@@ -567,6 +569,26 @@ abstract class AbstractAsciiTestCase extends TestCase
         ];
     }
 
+    #[DataProvider('provideLowerWithRegexp')]
+    public function testLowerWithRegexp(string $expected, string $origin, string $regexp)
+    {
+        $instance = static::createFromString($origin)->lower($regexp);
+
+        $this->assertNotSame(static::createFromString($origin), $instance);
+        $this->assertSame($expected, (string) $instance);
+    }
+
+    public static function provideLowerWithRegexp()
+    {
+        return [
+            ['hELLO WORLD', 'HELLO WORLD', '/^./'],
+            ['hello world', 'HELLO WORLD', '/./'],
+            ['hELLO wORLD', 'HELLO WORLD', '/\b./'],
+            ['HELLO WORLD', 'HELLO WORLD', '/^\d/'],
+            ['', '', '/^./'],
+        ];
+    }
+
     #[DataProvider('provideUpper')]
     public function testUpper(string $expected, string $origin)
     {
@@ -586,6 +608,26 @@ abstract class AbstractAsciiTestCase extends TestCase
             ['SYMFONY', 'symfony'],
             ['SYMFONY', 'Symfony'],
             ['SYMFONY', 'sYmFOny'],
+        ];
+    }
+
+    #[DataProvider('provideUpperWithRegexp')]
+    public function testUpperWithRegexp(string $expected, string $origin, string $regexp)
+    {
+        $instance = static::createFromString($origin)->upper($regexp);
+
+        $this->assertNotSame(static::createFromString($origin), $instance);
+        $this->assertSame($expected, (string) $instance);
+    }
+
+    public static function provideUpperWithRegexp()
+    {
+        return [
+            ['Hello world', 'hello world', '/^./'],
+            ['HELLO WORLD', 'hello world', '/./'],
+            ['HELLO world', 'hello world', '/^\w+/'],
+            ['hello world', 'hello world', '/^\d/'],
+            ['', '', '/^./'],
         ];
     }
 
@@ -610,6 +652,50 @@ abstract class AbstractAsciiTestCase extends TestCase
             ['Symfony', 'symfony', false],
             ['Symfony', 'Symfony', false],
             ['SYmFOny', 'sYmFOny', false],
+        ];
+    }
+
+    #[DataProvider('provideTitleWithRegexp')]
+    public function testTitleWithRegexp(string $expected, string $origin, string $regexp)
+    {
+        $instance = static::createFromString($origin)->title(false, $regexp);
+
+        $this->assertNotSame(static::createFromString($origin), $instance);
+        $this->assertSame($expected, (string) $instance);
+    }
+
+    public static function provideTitleWithRegexp()
+    {
+        return [
+            ['Hello world', 'hello world', '/^./'],
+            ['Hello World', 'hello world', '/\b./'],
+            ['Hello world', 'hELLO world', '/^\w+/'],
+            ['Hello World', 'hello world', '/.+/'],
+            ['Hello World', 'hELLO wORLD', '/.+/'],
+            [' hello world', ' hello world', '/^./'],
+            ['', '', '/^./'],
+        ];
+    }
+
+    public function testTitleWithRegexpIgnoresAllWords()
+    {
+        $this->assertSame('Hello World', (string) static::createFromString('hello world')->title(false, '/\b./'));
+        $this->assertSame('Hello world', (string) static::createFromString('hello world')->title(true, '/^./'));
+    }
+
+    #[DataProvider('provideCaseWithInvalidRegexp')]
+    public function testCaseWithInvalidRegexp(string $method)
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        static::createFromString('hello world')->$method('/[/');
+    }
+
+    public static function provideCaseWithInvalidRegexp()
+    {
+        return [
+            ['lower'],
+            ['upper'],
         ];
     }
 
@@ -918,6 +1004,16 @@ abstract class AbstractAsciiTestCase extends TestCase
         $this->assertEquals(static::createFromString($expected), $result);
     }
 
+    public function testBeforeAndAfterLastWithMultipleNeedlesAndNegativeOffset()
+    {
+        $string = static::createFromString('abcdefghij');
+
+        foreach ([['b', 'j', 'e'], ['e', 'j', 'b']] as $needles) {
+            $this->assertSame('abcd', $string->beforeLast($needles, false, -5)->toString());
+            $this->assertSame('fghij', $string->afterLast($needles, false, -5)->toString());
+        }
+    }
+
     public static function provideBeforeAfterLast()
     {
         return [
@@ -983,9 +1079,10 @@ abstract class AbstractAsciiTestCase extends TestCase
     }
 
     #[DataProvider('provideReplace')]
-    public function testReplace(string $expectedString, int $expectedCount, string $origin, string $from, string $to)
+    public function testReplace(string $expectedString, int $expectedCount, string $origin, string $from, string $to, ?int $form = null)
     {
         $origin = static::createFromString($origin);
+        $origin = $form ? $origin->normalize($form) : $origin;
         $result = $origin->replace($from, $to);
 
         $this->assertEquals(static::createFromString($expectedString), $result);
@@ -1112,7 +1209,25 @@ abstract class AbstractAsciiTestCase extends TestCase
             ['url_value', 'URLValue'],
             ['io_error', 'IOError'],
             ['symfony5', 'SYMFONY5'],
+            ['abbr_value', 'ABBRValue'],
+            ['a_json_data', 'aJSONData'],
+            ['parse_url_now', 'parseURLNow'],
+            ['https_connection', 'HTTPSConnection'],
+            ['abcdefghij', 'ABCDEFGHIJ'],
         ];
+    }
+
+    public function testSnakeWithLongUppercaseRun()
+    {
+        // a pattern that gives an uppercase run back one letter at a time exceeds a low limit
+        $backtrackLimit = ini_set('pcre.backtrack_limit', '1000');
+
+        try {
+            $this->assertEquals(static::createFromString(str_repeat('a', 2000)), static::createFromString(str_repeat('A', 2000))->snake());
+            $this->assertEquals(static::createFromString(str_repeat('a', 2000).'_ab'), static::createFromString(str_repeat('A', 2001).'b')->snake());
+        } finally {
+            ini_set('pcre.backtrack_limit', $backtrackLimit);
+        }
     }
 
     #[DataProvider('provideKebab')]

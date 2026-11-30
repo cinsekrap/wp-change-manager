@@ -8,10 +8,12 @@ route_with_null_values:
     host: ~
     schemes: ~
     condition: ~
+    add_condition: ~
     locale: ~
     format: ~
     utf8: ~
     stateless: ~
+    firewall: ~
 
 import_with_null_values:
     resource: validpattern.yml
@@ -26,9 +28,11 @@ import_with_null_values:
     host: ~
     schemes: ~
     condition: ~
+    add_condition: ~
     trailing_slash_on_root: ~
     locale: ~
     format: ~
     utf8: ~
     exclude: ~
     stateless: ~
+    firewall: ~

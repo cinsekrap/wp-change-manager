@@ -17,9 +17,11 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\Exception\LogicException;
+use Symfony\Component\Mime\Group;
 use Symfony\Component\Mime\Part\DataPart;
 use Symfony\Component\Mime\Part\File;
 use Symfony\Component\Mime\Part\Multipart\AlternativePart;
+use Symfony\Component\Mime\Part\Multipart\FormDataPart;
 use Symfony\Component\Mime\Part\Multipart\MixedPart;
 use Symfony\Component\Mime\Part\Multipart\RelatedPart;
 use Symfony\Component\Mime\Part\TextPart;
@@ -205,6 +207,27 @@ class EmailTest extends TestCase
         $e->replyTo('lucas@symfony.com');
         $e->replyTo($caramel);
         $this->assertSame([$caramel], $e->getReplyTo());
+    }
+
+    public function testToWithAnEmptyGroup()
+    {
+        $e = (new Email())->from('fabien@symfony.com')->bcc('helene@symfony.com')->text('content');
+        $e->getHeaders()->addMailboxListHeader('To', [$group = new Group('undisclosed-recipients')]);
+
+        $this->assertSame([], $e->getTo());
+        $this->assertSame([$group], $e->getHeaders()->get('To')->getAddressList());
+        $this->assertSame('To: undisclosed-recipients:;', $e->getHeaders()->get('To')->toString());
+
+        $e->ensureValidity();
+    }
+
+    public function testGetToFlattensTheGroups()
+    {
+        $e = (new Email())->from('fabien@symfony.com');
+        $e->getHeaders()->addMailboxListHeader('To', [new Group('Board', [$chair = new Address('chair@symfony.com')]), $observer = new Address('observer@symfony.com')]);
+
+        $this->assertSame([$chair, $observer], $e->getTo());
+        $this->assertSame('To: Board: chair@symfony.com;, observer@symfony.com', $e->getHeaders()->get('To')->toString());
     }
 
     public function testTo()
@@ -552,6 +575,17 @@ class EmailTest extends TestCase
         $this->assertStringNotContainsString('name='.$inlinePart->getContentId(), $headers);
     }
 
+    public function testInlinedPartWithZeroName()
+    {
+        $e = (new Email())->from('me@example.com')->to('you@example.com');
+        $e->html('<img src="cid:0">');
+        $part = new DataPart('content', '0', 'image/gif');
+        $e->addPart($part->asInline());
+
+        $this->assertInlinedImagesAreReferencedViaTheirContentId($e, 1);
+        $this->assertSame('0', $part->getName());
+    }
+
     public function testGenerateBodyWithInlinedImagesWhoseCidNamesArePrefixesOfEachOther()
     {
         // "logo" is a strict prefix of "logo_2", the shorter one is added first
@@ -692,7 +726,7 @@ class EmailTest extends TestCase
                         "subtype": "octet-stream",
                         "disposition": "attachment",
                         "name": "test.txt",
-                        "encoding": "base64",
+                        "encoding": null,
                         "headers": [],
                         "class": "Symfony\\\Component\\\Mime\\\Part\\\DataPart"
                     }
@@ -738,6 +772,53 @@ class EmailTest extends TestCase
         $expected->from('fabien@symfony.com');
         $this->assertEquals($expected->getHeaders(), $n->getHeaders());
         $this->assertEquals($expected->getBody(), $n->getBody());
+    }
+
+    public function testSymfonySerializeKeepsDefaultEncodingInForms()
+    {
+        $e = new Email();
+        $e->to('you@example.com');
+        $e->text('Text content');
+        $e->addPart(new DataPart('Some Text file', 'default.txt'));
+        $e->addPart(new DataPart('Some Text file', 'explicit.txt', null, 'base64'));
+
+        $serializer = self::createMimeSerializer();
+        $n = $serializer->deserialize($serializer->serialize($e, 'json'), Email::class, 'json');
+        [$default, $explicit] = (new FormDataPart($n->getAttachments()))->getParts();
+
+        $this->assertSame('8bit', $default->getPreparedHeaders()->getHeaderBody('Content-Transfer-Encoding'));
+        $this->assertSame('base64', $explicit->getPreparedHeaders()->getHeaderBody('Content-Transfer-Encoding'));
+    }
+
+    public function testSymfonyDeserializeKeepsEncodingOfPayloadNormalizedBeforeSymfony82()
+    {
+        $e = new Email();
+        $e->to('you@example.com');
+        $e->text('Text content');
+        $e->addPart(new DataPart('Some Text file', 'default.txt'));
+
+        $serializer = self::createMimeSerializer();
+        // payloads normalized before Symfony 8.2 contain the resolved encoding, which cannot be told apart from an explicit one
+        $json = str_replace('"encoding":null', '"encoding":"base64"', $serializer->serialize($e, 'json'), $count);
+        $this->assertSame(1, $count);
+
+        $n = $serializer->deserialize($json, Email::class, 'json');
+        [$part] = (new FormDataPart($n->getAttachments()))->getParts();
+
+        $this->assertSame('base64', $part->getPreparedHeaders()->getHeaderBody('Content-Transfer-Encoding'));
+    }
+
+    private static function createMimeSerializer(): Serializer
+    {
+        $extractor = new PhpDocExtractor();
+        $propertyNormalizer = new PropertyNormalizer(null, null, $extractor);
+
+        return new Serializer([
+            new ArrayDenormalizer(),
+            new MimeMessageNormalizer($propertyNormalizer),
+            new ObjectNormalizer(null, null, null, $extractor),
+            $propertyNormalizer,
+        ], [new JsonEncoder()]);
     }
 
     public function testMissingHeaderDoesNotThrowError()
