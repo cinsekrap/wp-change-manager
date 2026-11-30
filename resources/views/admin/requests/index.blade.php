@@ -153,7 +153,7 @@
 {{-- Results --}}
 <div class="card overflow-hidden">
     <div class="overflow-x-auto">
-    <table class="table">
+    <table class="table table-compact">
         <thead class="bg-gray-50">
             <tr>
                 <th class="w-8">
@@ -204,8 +204,14 @@
                 <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
                     <a href="{{ route('admin.requests.show', $req) }}" class="text-primary hover:underline font-medium text-sm whitespace-nowrap">{{ $req->reference }}</a>
                 </td>
-                <td class="text-gray-600 max-w-[150px] truncate cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">{{ $req->site->name ?? '—' }}</td>
-                <td class="text-gray-600 cursor-pointer whitespace-nowrap" onclick="window.location='{{ route('admin.requests.show', $req) }}'">{{ $req->requester_name ?: '—' }}</td>
+                {{-- Free-text columns are capped and cut short with an ellipsis (full text
+                     on hover), so one long name cannot push the table into a sideways scroll. --}}
+                <td class="text-gray-600 cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
+                    <span class="block max-w-[120px] truncate" title="{{ $req->site->name ?? '' }}">{{ $req->site->name ?? '—' }}</span>
+                </td>
+                <td class="text-gray-600 cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
+                    <span class="block max-w-[150px] truncate" title="{{ $req->requester_name }}">{{ $req->requester_name ?: '—' }}</span>
+                </td>
                 <td class="text-gray-600 cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
                     <div class="flex items-center space-x-1.5">
                         @if($req->items_count > 0)
@@ -220,9 +226,9 @@
                 </td>
                 <td class="text-gray-600 cursor-pointer whitespace-nowrap" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
                     @if($req->assignee)
-                        <span class="inline-flex items-center">
-                            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold mr-1.5">{{ strtoupper(substr($req->assignee->name, 0, 1)) }}</span>
-                            <span class="text-sm">{{ $req->assignee->name }}</span>
+                        <span class="inline-flex items-center" title="{{ $req->assignee->name }}">
+                            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold mr-1.5 flex-shrink-0">{{ strtoupper(substr($req->assignee->name, 0, 1)) }}</span>
+                            <span class="text-sm max-w-[120px] truncate">{{ $req->assignee->name }}</span>
                         </span>
                     @else
                         <span class="text-gray-300">—</span>
