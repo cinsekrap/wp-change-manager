@@ -117,8 +117,17 @@ class ChangeRequest extends Model
         return self::STATUS_COLORS[$status] ?? 'bg-gray-100 text-gray-800';
     }
 
-    public static function statusLabel(string $status): string
+    /**
+     * The one place a status gets its name. Pass the request type wherever the
+     * status belongs to a specific request: content that is done has gone live,
+     * and says so, while changes and access keep "Done".
+     */
+    public static function statusLabel(string $status, ?string $requestType = null): string
     {
+        if ($status === 'done' && $requestType === 'content') {
+            return 'Live';
+        }
+
         return self::STATUS_LABELS[$status] ?? ucfirst(str_replace('_', ' ', $status));
     }
 
@@ -771,6 +780,102 @@ class ChangeRequest extends Model
         }
 
         return $this->countBusinessHours($now, $deadline);
+    }
+
+    /**
+     * Whether the turnaround clock applies. Content is slow by design and is
+     * judged by its needed-by date and how long it has sat in a stage, so a
+     * change-lane countdown on it would only ever end in "Overdue".
+     */
+    public function hasSla(): bool
+    {
+        return ! $this->isContentRequest();
+    }
+
+    /**
+     * Working days until the SLA deadline: positive before it, 0 on the day,
+     * negative once past it. The deadline is counted in 8-hour days, so this
+     * is the honest unit — "8 hours" really meant one working day.
+     */
+    public function slaWorkingDaysLeft(): int
+    {
+        $deadline = $this->slaDeadline();
+        $now = now();
+
+        if ($now->greaterThan($deadline)) {
+            return -intdiv($this->businessHoursBetween($deadline, $now), 8);
+        }
+
+        return intdiv($this->businessHoursBetween($now, $deadline), 8);
+    }
+
+    /**
+     * Why the clock is stopped, for display, or null while it runs. The status
+     * alone isn't enough: every pause used to read "Scheduled".
+     */
+    public function slaPausedLabel(): ?string
+    {
+        if (! $this->slaStopped()) {
+            return null;
+        }
+
+        return match ($this->status) {
+            'awaiting_user' => 'Paused: waiting on requester'
+                .(($since = $this->clarification_requested_at ?? $this->sla_paused_at) ? ' since '.$since->format('j M') : ''),
+            'on_hold' => 'Paused: on hold',
+            'scheduled' => 'Paused: scheduled'.($this->scheduled_date ? ' for '.$this->scheduled_date->format('j M') : ''),
+            'training' => 'Paused: waiting on training confirmation',
+            default => 'Paused',
+        };
+    }
+
+    /**
+     * The SLA as people read it: a state for colour, a short line for the chip,
+     * and the working-day detail behind it. Null when there is nothing to
+     * show — closed, or a lane without an SLA.
+     *
+     * @return array{state: string, text: string, detail: ?string}|null
+     */
+    public function slaSummary(): ?array
+    {
+        if (! $this->isActive() || ! $this->hasSla()) {
+            return null;
+        }
+
+        if ($paused = $this->slaPausedLabel()) {
+            return ['state' => 'paused', 'text' => $paused, 'detail' => null];
+        }
+
+        $state = $this->slaStatus();
+        $due = $this->slaDeadline();
+        $days = $this->slaWorkingDaysLeft();
+        $workingDays = fn (int $n) => $n.' working '.($n === 1 ? 'day' : 'days');
+
+        if ($state === 'overdue') {
+            return [
+                'state' => $state,
+                'text' => $days === 0 ? 'Overdue today' : 'Overdue by '.$workingDays(-$days),
+                'detail' => 'was due '.$due->format('D j M'),
+            ];
+        }
+
+        return [
+            'state' => $state,
+            'text' => $days === 0 ? 'Due today' : 'Due '.$due->format('D j M'),
+            'detail' => $days === 0 ? null : $workingDays($days).' left',
+        ];
+    }
+
+    /**
+     * Whole days since the request entered its current status — the measure
+     * that means something on content, where there is no SLA to count down.
+     */
+    public function daysInCurrentStage(): int
+    {
+        $since = $this->statusLogs->where('new_status', $this->status)->last()?->created_at
+            ?? $this->created_at;
+
+        return (int) floor($since->diffInDays(now()));
     }
 
     /**
