@@ -14,7 +14,7 @@ class SiteController extends Controller
 {
     public function index()
     {
-        $sites = Site::with('defaultAssignee')
+        $sites = Site::with(['defaultAssignee', 'latestFullHealthCheck'])
             ->withCount('sitemapPages')
             ->orderBy('name')
             ->paginate(25);

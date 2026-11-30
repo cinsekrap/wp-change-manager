@@ -64,7 +64,7 @@ class SiteHealthService
         $now = now();
 
         $pages = $this->pagesForFullCheck($site);
-        $failures = $this->probe($pages);
+        ['failures' => $failures, 'missing' => $missing] = $this->probePages($pages, self::homepageUrl($site));
 
         $sampled = array_filter(array_column($pages, 'id'));
         if ($sampled !== []) {
@@ -72,7 +72,7 @@ class SiteHealthService
         }
 
         $sslExpiresAt = $this->certificates->expiresAt($site->domain);
-        $warnings = [];
+        $warnings = $missing;
         if ($sslExpiresAt !== null && $sslExpiresAt->lte($now->copy()->addDays(Site::SSL_WARNING_DAYS))) {
             $warnings[] = [
                 'type' => 'ssl',
@@ -104,7 +104,9 @@ class SiteHealthService
 
         $pages = $failing->map(fn (array $f) => ['url' => $f['url'], 'title' => $f['title'] ?? null, 'id' => null])->values()->all();
 
-        return $this->record($site, SiteHealthCheck::KIND_RECHECK, $now, $started, count($pages), $this->probe($pages), []);
+        ['failures' => $failures, 'missing' => $missing] = $this->probePages($pages, self::homepageUrl($site));
+
+        return $this->record($site, SiteHealthCheck::KIND_RECHECK, $now, $started, count($pages), $failures, $missing);
     }
 
     /**
@@ -167,8 +169,22 @@ class SiteHealthService
      */
     public function probe(array $pages): array
     {
+        return $this->probePages($pages)['failures'];
+    }
+
+    /**
+     * Fetch every page, a few at a time. A sitemap page that now returns 404
+     * has most likely been removed and the sitemap not yet refreshed, so it is
+     * kept apart as missing rather than failing the site. The homepage is never
+     * given that benefit of the doubt.
+     *
+     * @param  array<int, array{url: string, title: ?string}>  $pages
+     * @return array{failures: array<int, array>, missing: array<int, array>}
+     */
+    public function probePages(array $pages, ?string $homeUrl = null): array
+    {
         if ($pages === []) {
-            return [];
+            return ['failures' => [], 'missing' => []];
         }
 
         $results = Http::pool(function (Pool $pool) use ($pages) {
@@ -183,20 +199,36 @@ class SiteHealthService
         }, self::CONCURRENCY);
 
         $failures = [];
+        $missing = [];
         foreach ($pages as $i => $page) {
             $problem = self::classify($results[(string) $i] ?? null);
 
-            if ($problem !== null) {
-                $failures[] = [
+            if ($problem === null) {
+                continue;
+            }
+
+            $isHome = $homeUrl !== null && self::urlKey($page['url']) === self::urlKey($homeUrl);
+
+            if ($homeUrl !== null && ! $isHome && $problem['status_code'] === 404) {
+                $missing[] = [
+                    'type' => 'missing_page',
                     'url' => $page['url'],
                     'title' => $page['title'] ?? null,
-                    'reason' => $problem['reason'],
-                    'status_code' => $problem['status_code'],
+                    'message' => 'Page not found (HTTP 404)',
                 ];
+
+                continue;
             }
+
+            $failures[] = [
+                'url' => $page['url'],
+                'title' => $page['title'] ?? null,
+                'reason' => $problem['reason'],
+                'status_code' => $problem['status_code'],
+            ];
         }
 
-        return $failures;
+        return ['failures' => $failures, 'missing' => $missing];
     }
 
     /**
