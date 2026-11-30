@@ -112,6 +112,8 @@ class ApprovalController extends Controller
             'approved_content_snapshot' => $boundCopy,
         ]);
 
+        ApprovalWorkflowService::recordDecision($changeRequest, $approver, 'pending');
+
         $changeRequest = $approver->changeRequest;
         $changeRequest->refresh();
 
@@ -120,9 +122,15 @@ class ApprovalController extends Controller
             ApprovalWorkflowService::handleGroupSatisfied($changeRequest, $approver);
         }
 
-        // Auto-advance to approved if all approvers have approved
+        // Auto-advance to approved if all approvers have approved. Whoever
+        // suggested content hears when a clinician asks for changes, so they
+        // hear when the copy is approved too.
         if ($changeRequest->approvalsAllApproved()) {
-            ApprovalWorkflowService::advanceToApproved($changeRequest, userId: null, notifyRequester: false);
+            ApprovalWorkflowService::advanceToApproved(
+                $changeRequest,
+                userId: null,
+                notifyRequester: $changeRequest->isContentRequest(),
+            );
         }
 
         // Auto-decline if an approver rejected and request is at referred

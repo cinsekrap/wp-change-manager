@@ -55,7 +55,8 @@
                 <div id="briefDuplicateList" class="space-y-1"></div>
             </div>
             <div id="briefExistsDetailWrap" class="hidden">
-                <input type="text" id="briefExistsDetail" placeholder="Where is it? A link or a description is fine."
+                <label for="briefExistsDetail" class="field-label">Where is it?</label>
+                <input type="text" id="briefExistsDetail" placeholder="A link or a description is fine."
                     class="field-input bg-white">
             </div>
         </div>

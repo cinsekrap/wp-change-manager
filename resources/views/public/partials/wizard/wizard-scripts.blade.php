@@ -193,15 +193,17 @@
         checkStepValid();
     }
 
-    // The access form has its own button. Next and Back beside it competed
-    // with it (Next could never work there), so they step aside while it shows.
+    // The access form has its own button. Next beside it competed with it
+    // (Next could never work there), so it steps aside while the form shows;
+    // Back stays, as the way out of a content type chosen by mistake.
     function syncNavForAccessForm() {
         const accessForm = currentStep === 2 && lane === 'change' && isCurrentCptSelfService();
         // The gate and the reading-age warning carry their own buttons too.
-        const paused = !document.getElementById('governanceGate').classList.contains('hidden')
-            || !document.getElementById('readingAgeWarning').classList.contains('hidden');
+        const gateOpen = !document.getElementById('governanceGate').classList.contains('hidden');
+        const paused = gateOpen || !document.getElementById('readingAgeWarning').classList.contains('hidden');
         document.getElementById('navButtonGroup').classList.toggle('hidden', accessForm || paused);
-        document.getElementById('prevBtn').classList.toggle('hidden', accessForm || currentStep === 1);
+        // The gate has its own "Back to page"; two back buttons is one too many.
+        document.getElementById('prevBtn').classList.toggle('hidden', gateOpen || currentStep === 1);
     }
 
     function initSelfServiceForm() {
@@ -1362,6 +1364,8 @@
         govChecks.forEach(c => { c.checked = remembered; });
         refreshGovContinue();
         document.getElementById('navButtonGroup').classList.add('hidden');
+        // It has its own way back, so the step's Back steps aside.
+        prevBtn.classList.add('hidden');
         governanceGate.classList.remove('hidden');
         // The buttons that had focus are now hidden; keep keyboard users in place.
         (remembered ? govContinue : govChecks[0]).focus();
@@ -1387,6 +1391,7 @@
         fastForward = false;
         governanceGate.classList.add('hidden');
         document.getElementById('navButtonGroup').classList.remove('hidden');
+        prevBtn.classList.toggle('hidden', currentStep === 1);
         nextBtn.focus();
     });
 

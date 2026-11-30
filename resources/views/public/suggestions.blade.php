@@ -44,7 +44,7 @@
                 <p class="text-xs text-gray-500 mt-1">{{ $entry->reference }} · suggested {{ $entry->created_at->diffForHumans() }}</p>
             </div>
             <span class="text-xs font-semibold px-3 py-1 rounded-full whitespace-nowrap {{ $isLive ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700' }}">
-                {{ \App\Models\ChangeRequest::statusLabel($entry->status, 'content') }}
+                {{ \App\Models\ChangeRequest::publicStatusLabel($entry->status, 'content') }}
             </span>
         </div>
 

@@ -11,7 +11,7 @@
     </div>
 
     <h1 class="page-title mb-2">Request closed</h1>
-    <p class="text-gray-600 mb-6">Hi {{ $approver->name }}, {{ $changeRequest->subjectDescription() }} ({{ $changeRequest->reference }}) has been {{ strtolower(\App\Models\ChangeRequest::statusLabel($changeRequest->status, $changeRequest->request_type)) }}, so your {{ $changeRequest->isContentRequest() ? 'review' : 'approval' }} is no longer needed.</p>
+    <p class="text-gray-600 mb-6">Hi {{ $approver->displayName() }}, {{ $changeRequest->subjectDescription() }} ({{ $changeRequest->reference }}) has been {{ strtolower(\App\Models\ChangeRequest::statusLabel($changeRequest->status, $changeRequest->request_type)) }}, so your {{ $changeRequest->isContentRequest() ? 'review' : 'approval' }} is no longer needed.</p>
 
     <p class="text-sm text-gray-500">You can close this page.</p>
 </div>

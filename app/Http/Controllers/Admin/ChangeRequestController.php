@@ -158,7 +158,7 @@ class ChangeRequestController extends Controller
 
     public function show(ChangeRequest $changeRequest)
     {
-        $changeRequest->load(['site', 'items.files', 'notes.user', 'statusLogs.user', 'approvers.recordedByUser', 'assignee', 'approvalOverriddenByUser', 'emailLogs']);
+        $changeRequest->load(['site', 'items.files', 'notes.user', 'statusLogs.user', 'approvers.recordedByUser', 'decisionLogs', 'assignee', 'approvalOverriddenByUser', 'emailLogs']);
 
         // Page history only means something for a real page. Every content request
         // shares the placeholder page_url, so this would list all of them as prior
@@ -193,14 +193,17 @@ class ChangeRequestController extends Controller
             ]);
         }
 
-        foreach ($changeRequest->approvers->where('status', '!=', 'pending') as $approver) {
+        // Every round's answers, from the record made when each was given:
+        // the approver rows are reset when the copy changes.
+        foreach ($changeRequest->approvalDecisions() as $decision) {
             $activities->push((object) [
                 'type' => 'approval',
-                'date' => $approver->responded_at ?? $approver->updated_at,
-                'user' => $approver->name,
-                'approval_status' => $approver->status,
-                'notes' => $approver->notes,
-                'content_hash' => $approver->approved_content_hash,
+                'date' => $decision->responded_at,
+                'user' => \Illuminate\Support\Str::before($decision->name, ' — '),
+                'approval_status' => $decision->status,
+                'notes' => $decision->notes,
+                'content_hash' => $decision->content_hash,
+                'recorded_by' => $decision->recorded_by,
             ]);
         }
 

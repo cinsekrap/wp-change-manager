@@ -70,6 +70,45 @@ class ApprovalWorkflowService
     }
 
     /**
+     * Keep an approver's answer for good, the moment it is given. Their row
+     * holds only the latest answer and is reset when the copy changes, which
+     * erased who approved the copy that went live and every earlier round.
+     * History and the dashboard read these entries instead.
+     */
+    public static function recordDecision(
+        ChangeRequest $changeRequest,
+        ChangeRequestApprover $approver,
+        ?string $previousStatus = null,
+    ): void {
+        $said = match (true) {
+            $approver->status === 'approved' => 'approved',
+            $changeRequest->isContentRequest() => 'asked for changes to',
+            default => 'rejected',
+        };
+        $recordedBy = $approver->recorded_by ? auth()->user()?->name : null;
+
+        AuditService::log(
+            action: ChangeRequest::DECISION_ACTION,
+            model: $changeRequest,
+            description: "{$approver->name} {$said} {$changeRequest->reference}"
+                .($recordedBy ? " (recorded by {$recordedBy})" : ''),
+            oldValues: $previousStatus === null ? null : ['approver_status' => $previousStatus],
+            newValues: [
+                'approver_id' => $approver->id,
+                'approver_name' => $approver->name,
+                'approver_email' => $approver->email,
+                'decision' => $approver->status,
+                'notes' => $approver->notes,
+                'approved_content_hash' => $approver->approved_content_hash,
+                // Kept here because the row's own dates are cleared next round.
+                'asked_at' => ($approver->requested_at ?? $approver->created_at)?->toIso8601String(),
+                'responded_at' => $approver->responded_at?->toIso8601String(),
+                'recorded_by' => $recordedBy,
+            ],
+        );
+    }
+
+    /**
      * Email one approver asking for their decision, and record when. Returns
      * false when nothing was sent: no address, a withdrawn link, content with
      * no copy to approve yet, or a send that failed.
@@ -256,12 +295,9 @@ class ApprovalWorkflowService
             'new_status' => $newStatus,
         ]);
 
+        // History shows the request for changes from recordDecision(), so it
+        // is not written down a second time here.
         if ($changeRequest->isContentRequest()) {
-            $changeRequest->notes()->create([
-                'user_id' => $userId,
-                'note' => 'Asked for changes: '.$approver->displayName().(filled($notes) ? " — {$notes}" : ' (no notes given).'),
-            ]);
-
             // The designer wrote the copy and is the only person who can act on
             // the feedback. Nobody was telling them.
             EmailLog::dispatch(

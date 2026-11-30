@@ -53,6 +53,11 @@ class RequestStatusChanged extends Mailable
                 'oldStatusLabel' => $this->statusLabelFor($this->oldStatus),
                 'newStatusLabel' => $this->statusLabelFor($this->newStatus),
                 'rawStatus' => $this->newStatus,
+                // Content let through by a super admin has no clinician's
+                // sign-off, so the email must not say it has one.
+                'approvedBy' => $this->newStatus === 'approved' && $this->changeRequest->isContentRequest() && $this->changeRequest->approval_overridden
+                    ? ($this->changeRequest->approvalOverriddenByUser->name ?? 'The content team')
+                    : null,
                 'rejectionReason' => $this->changeRequest->rejection_reason,
                 'trackingUrl' => \App\Http\Controllers\PublicSite\TrackingController::signedUrl($this->changeRequest),
                 'respondUrl' => $this->newStatus === 'awaiting_user' ? \App\Http\Controllers\PublicSite\ClarificationController::respondUrl($this->changeRequest) : null,

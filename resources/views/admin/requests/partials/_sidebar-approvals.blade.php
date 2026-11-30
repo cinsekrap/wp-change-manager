@@ -179,6 +179,9 @@
         @php
             $clinicalApprovers = \App\Models\ClinicalApprover::active()->ordered()->get();
             $hasCopy = filled($changeRequest->draft_content);
+            // Someone already on this request can't be added twice; shown but
+            // not choosable, so the list still says who has been asked.
+            $alreadyAsked = $changeRequest->approvers->pluck('email')->filter()->map(fn ($e) => strtolower($e))->all();
         @endphp
         <form method="POST" action="{{ route('admin.requests.approvers.add', $changeRequest) }}" class="border-t border-gray-100 pt-3">
             @csrf
@@ -194,7 +197,8 @@
                     class="field-input">
                     <option value="">Choose an approver...</option>
                     @foreach($clinicalApprovers as $ca)
-                        <option value="{{ $ca->id }}" data-expertise="{{ $ca->areas_of_expertise }}">{{ $ca->label() }}</option>
+                        @php $asked = in_array(strtolower($ca->email), $alreadyAsked, true); @endphp
+                        <option value="{{ $ca->id }}" data-expertise="{{ $ca->areas_of_expertise }}" @disabled($asked)>{{ $ca->label() }}{{ $asked ? ' (already asked)' : '' }}</option>
                     @endforeach
                 </select>
 

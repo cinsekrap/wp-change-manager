@@ -61,7 +61,7 @@
                         @if($activity->notes)
                             <p class="text-xs text-gray-500 mt-0.5">{{ $activity->notes }}</p>
                         @endif
-                        <p class="text-xs text-gray-400 mt-0.5">{{ $activity->date->format('d M Y H:i') }} &middot; {{ $activity->date->diffForHumans() }}</p>
+                        <p class="text-xs text-gray-400 mt-0.5">{{ $activity->date->format('d M Y H:i') }} &middot; {{ $activity->date->diffForHumans() }}@if($activity->recorded_by ?? null) &middot; recorded by {{ $activity->recorded_by }}@endif</p>
                     </div>
                 @elseif($activity->type === 'override')
                     <div class="flex-shrink-0 w-6 h-6 rounded-full bg-amber-100 flex items-center justify-center ring-4 ring-white z-10">

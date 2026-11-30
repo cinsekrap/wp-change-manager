@@ -174,7 +174,7 @@ class EmailTemplateController extends Controller
 
         // The change-lane approval email, even when the latest request is content:
         // content has its own template and preview.
-        if ($template === 'approval-requested' && $sample->request_type === 'content') {
+        if (in_array($template, ['approval-requested', 'approval-overridden']) && $sample->request_type === 'content') {
             $sample->request_type = 'change';
         }
 
@@ -201,6 +201,7 @@ class EmailTemplateController extends Controller
             'approval-requested' => new ApprovalRequested($sample, $sampleApprover),
             'content-approval-requested' => new ApprovalRequested($sample, $sampleApprover),
             'approval-overridden' => new ApprovalOverridden($sample, $sampleApprover),
+            'content-approval-overridden' => new ApprovalOverridden($sample, $sampleApprover),
             'approval-declined' => new ApprovalDeclined($sample, $sampleApprover),
             'request-chase' => new RequestChase($sample),
             'scheduled-today' => new ScheduledForActionToday($sample),

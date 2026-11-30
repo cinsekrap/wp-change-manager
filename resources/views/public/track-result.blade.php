@@ -8,7 +8,7 @@
         <h1 class="page-title font-mono">{{ $changeRequest->reference }}</h1>
         @php
             $badgeColor = \App\Models\ChangeRequest::statusColor($changeRequest->status);
-            $badgeLabel = \App\Models\ChangeRequest::statusLabel($changeRequest->status, $changeRequest->request_type);
+            $badgeLabel = \App\Models\ChangeRequest::publicStatusLabel($changeRequest->status, $changeRequest->request_type);
         @endphp
         <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium {{ $badgeColor }}">
             {{ $badgeLabel }}
@@ -326,7 +326,7 @@
                 @foreach ($changeRequest->statusLogs as $log)
                     @php
                         $logColor = \App\Models\ChangeRequest::statusColor($log->new_status);
-                        $logLabel = \App\Models\ChangeRequest::statusLabel($log->new_status, $changeRequest->request_type);
+                        $logLabel = \App\Models\ChangeRequest::publicStatusLabel($log->new_status, $changeRequest->request_type);
                     @endphp
                     <li class="ml-4">
                         <div class="absolute -left-1.5 mt-1.5 w-3 h-3 rounded-full border-2 border-white bg-gray-300"></div>

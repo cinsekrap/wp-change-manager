@@ -26,7 +26,7 @@
     </div>
     @elseif($rawStatus === 'approved')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#EFF6FF;border-left:4px solid #2563EB;border-radius:4px;">
-        <h2 style="margin:0 0 4px;color:#1E40AF;font-size:20px;font-weight:700;">{{ $isContentRequest ? 'The copy has been clinically approved' : 'Your request has been approved' }}</h2>
+        <h2 style="margin:0 0 4px;color:#1E40AF;font-size:20px;font-weight:700;">{{ $isContentRequest ? ($approvedBy ? 'The copy has been approved' : 'The copy has been clinically approved') : 'Your request has been approved' }}</h2>
         <p style="margin:0;color:#1D4ED8;font-size:14px;">Reference {{ $reference }} — {{ $isContentRequest ? 'ready to publish.' : 'now in the queue.' }}</p>
     </div>
     @elseif($rawStatus === 'referred' || $rawStatus === 'requires_referral')
@@ -95,6 +95,8 @@
     <p style="margin:0 0 16px;">
         @if($isAccessRequest)
             Your access request has been approved. {{ $recipientName }} will receive a training email shortly — access will be set up once they've completed the training.
+        @elseif($isContentRequest && $approvedBy)
+            {{ $approvedBy }} approved the copy without clinical sign-off. The content team will publish it next, and we'll email you when it is live.
         @elseif($isContentRequest)
             A clinician has checked the copy and approved it. The content team will publish it next, and we'll email you when it is live.
         @else

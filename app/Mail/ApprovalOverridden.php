@@ -22,7 +22,7 @@ class ApprovalOverridden extends Mailable
 
     public function envelope(): Envelope
     {
-        $emailContent = Setting::getEmailContent('approval_overridden', $this->placeholderValues());
+        $emailContent = Setting::getEmailContent($this->templateKey(), $this->placeholderValues());
 
         return new Envelope(
             subject: $emailContent['subject'],
@@ -31,8 +31,7 @@ class ApprovalOverridden extends Mailable
 
     public function content(): Content
     {
-        $emailContent = Setting::getEmailContent('approval_overridden', $this->placeholderValues());
-        $defaults = config('email-templates.approval_overridden');
+        $emailContent = Setting::getEmailContent($this->templateKey(), $this->placeholderValues());
 
         return new Content(
             view: 'emails.approval-overridden',
@@ -41,11 +40,21 @@ class ApprovalOverridden extends Mailable
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'pageTitle' => $this->changeRequest->subjectDescription(),
-                'customBody' => Setting::get('email_approval_overridden_body') ? $emailContent['body'] : null,
+                'isContentRequest' => $this->changeRequest->isContentRequest(),
+                'customBody' => Setting::get('email_'.$this->templateKey().'_body') ? $emailContent['body'] : null,
                 'defaultBody' => $emailContent['body'],
                 'overriddenBy' => $this->changeRequest->approvalOverriddenByUser->name ?? 'The marketing team',
             ],
         );
+    }
+
+    /**
+     * A clinician asked to check content is not progressing a page change,
+     * so content has its own template, as the approval request does.
+     */
+    protected function templateKey(): string
+    {
+        return $this->changeRequest->isContentRequest() ? 'content_approval_overridden' : 'approval_overridden';
     }
 
     protected function placeholderValues(): array
@@ -55,8 +64,10 @@ class ApprovalOverridden extends Mailable
             'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $this->changeRequest->subjectDescription(),
+            'content_title' => $this->changeRequest->subjectDescription(),
             'approver_name' => $this->approver->displayName(),
-            'overridden_by' => $this->changeRequest->approvalOverriddenByUser->name ?? 'Unknown',
+            'overridden_by' => $this->changeRequest->approvalOverriddenByUser->name
+                ?? ($this->changeRequest->isContentRequest() ? 'The content team' : 'Unknown'),
         ];
     }
 }

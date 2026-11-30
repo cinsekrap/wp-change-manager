@@ -27,10 +27,13 @@
             </button>
 
             @if($canAsk)
-                <button type="submit" class="btn btn-secondary"
+                {{-- A long name is cut short on a phone rather than pushing the
+                     button off the screen; the title still gives it in full. --}}
+                <button type="submit" class="btn btn-secondary max-w-full min-w-0"
+                    title="Send as a question to {{ $changeRequest->requester_name }}"
                     onclick="document.getElementById('noteKind').value = 'question';
                              this.form.dataset.confirm = 'This emails {{ addslashes($changeRequest->requester_name) }} and holds the request until they reply. Continue?';">
-                    Send as a question to {{ $changeRequest->requester_name }}
+                    <span class="min-w-0 truncate">Send as a question to {{ $changeRequest->requester_name }}</span>
                 </button>
             @endif
         </div>

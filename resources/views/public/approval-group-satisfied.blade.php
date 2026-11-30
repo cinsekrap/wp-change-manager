@@ -11,7 +11,7 @@
     </div>
 
     <h1 class="page-title mb-2">Approval no longer needed</h1>
-    <p class="text-gray-600 mb-6">Hi {{ $approver->name }}, another member of the <strong>{{ $approver->group }}</strong> group has already responded to {{ $changeRequest->subjectDescription() }} ({{ $changeRequest->reference }}). Your approval is no longer needed.</p>
+    <p class="text-gray-600 mb-6">Hi {{ $approver->displayName() }}, another member of the <strong>{{ $approver->group }}</strong> group has already responded to {{ $changeRequest->subjectDescription() }} ({{ $changeRequest->reference }}). Your approval is no longer needed.</p>
 
     <p class="text-sm text-gray-500">You can close this page.</p>
 

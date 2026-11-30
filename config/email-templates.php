@@ -91,10 +91,18 @@ return [
 
     'approval_overridden' => [
         'name' => 'Approval Overridden',
-        'description' => 'Sent to pending approvers when a super-admin overrides the approval gate.',
+        'description' => 'Sent to pending approvers when a super-admin overrides the approval gate on a change or access request. Content has its own template below.',
         'subject' => 'No longer needed: your review of {subject}',
         'body' => '{overridden_by} has progressed this change request, so your approval is no longer required. No action is needed from you.',
         'placeholders' => ['subject', 'reference', 'site_name', 'page_title', 'approver_name', 'overridden_by'],
+    ],
+
+    'content_approval_overridden' => [
+        'name' => 'Clinical Approval Overridden',
+        'description' => 'Sent to clinicians who had the copy when a super-admin approves content without waiting for their sign-off.',
+        'subject' => 'No longer needed: your review of {subject}',
+        'body' => '{overridden_by} has approved {content_title} without your sign-off, so you don\'t need to do anything.',
+        'placeholders' => ['subject', 'reference', 'content_title', 'approver_name', 'overridden_by'],
     ],
 
     'group_approval_satisfied' => [
