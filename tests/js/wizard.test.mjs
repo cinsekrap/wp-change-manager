@@ -26,6 +26,10 @@ const fakeFilename = () => `00000000-0000-4000-8000-${String(++uploadSeq).padSta
  *   refresh   — the /api/sitemap/refresh body
  *   delay     — ms to hold the status call (a slow site)
  *   holdUploads — when true, uploads wait until ctx.releaseUploads() is called
+ *   session   — a saved wizard draft to put in sessionStorage before the page runs
+ *   pages     — the /api/pages body
+ *   search    — the /api/suggestions/search results
+ *   submitOk  — when true, the submit stub reports success
  */
 async function loadWizard(opts = {}) {
     let html;
@@ -50,15 +54,14 @@ async function loadWizard(opts = {}) {
     });
     virtualConsole.on('warn', (...args) => warnings.push(args.join(' ')));
 
-    const dom = new JSDOM(html, { runScripts: 'dangerously', url: BASE + '/', virtualConsole });
-    const { window } = dom;
-
     // Stub the endpoints the wizard calls, honouring their real shapes:
-    // cpts is an array of slug strings.
+    // cpts is an array of slug strings. Installed before the page's scripts
+    // run, because restoring a saved draft loads the site's pages at once.
     let submitted = null;
     const deleted = [];
+    const searches = [];
     let heldUploads = [];
-    window.fetch = async (url, o = {}) => {
+    const stubFetch = async (url, o = {}) => {
         const u = String(url);
         if (u.includes('/api/sitemap/status/')) {
             if (opts.delay) await wait(opts.delay);
@@ -66,7 +69,7 @@ async function loadWizard(opts = {}) {
         }
         if (u.includes('/api/sitemap/refresh/')) return { ok: true, json: async () => (opts.refresh || { success: true }) };
         if (u.includes('/api/pages/')) {
-            return { ok: true, json: async () => ({
+            return { ok: true, json: async () => (opts.pages || {
                 pages: [
                     { id: 1, url: '/contact-us', title: 'Contact us', page_title: 'Contact us', cpt_slug: 'pages' },
                     { id: 2, url: '/opening-times', title: 'Opening times', page_title: 'Opening times', cpt_slug: 'pages' },
@@ -74,7 +77,10 @@ async function loadWizard(opts = {}) {
                 cpts: ['pages'],
             }) };
         }
-        if (u.includes('/api/suggestions/search')) return { ok: true, json: async () => ({ results: [] }) };
+        if (u.includes('/api/suggestions/search')) {
+            searches.push(new URL(u, BASE).searchParams.get('q'));
+            return { ok: true, json: async () => ({ results: opts.search || [] }) };
+        }
         if (u.includes('/api/upload/') && o.method === 'DELETE') {
             deleted.push(u.split('/').pop());
             return { ok: true, json: async () => ({ success: true }) };
@@ -87,13 +93,24 @@ async function loadWizard(opts = {}) {
         }
         if (u.includes('/submit')) {
             submitted = JSON.parse(o.body);
-            return { ok: true, json: async () => ({ reference: 'CR-TEST', redirect: '/' }) };
+            const body = { reference: 'CR-TEST', redirect: '/', ...(opts.submitOk ? { success: true } : {}) };
+            return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) };
         }
         return { ok: true, json: async () => ({}) };
     };
 
+    const dom = new JSDOM(html, {
+        runScripts: 'dangerously', url: BASE + '/', virtualConsole,
+        beforeParse(window) {
+            window.fetch = stubFetch;
+            if (opts.session) window.sessionStorage.setItem('acme_change_wizard', JSON.stringify(opts.session));
+        },
+    });
+    const { window } = dom;
+
     return {
-        window, doc: window.document, errors, warnings, deleted,
+        window, doc: window.document, errors, warnings, deleted, searches,
+        saved: () => JSON.parse(window.sessionStorage.getItem('acme_change_wizard') || 'null'),
         getSubmitted: () => submitted,
         releaseUploads: () => { heldUploads.forEach((r) => r()); heldUploads = []; },
     };
@@ -149,7 +166,10 @@ async function contentLane() {
     await wait(40);
     check('content lane hides the page picker', $('lanePickerWrap').classList.contains('hidden'));
 
-    await passGovernance(ctx, 'govNewChecks');
+    // New content has no governance gate: the brief asks whether it already exists.
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('the content lane skips the governance gate', $('governanceGate').classList.contains('hidden'));
     check('content step 3 is the brief', visible(doc, 'brief'));
 
     // Next with nothing filled in says what's missing, beside each field.
@@ -272,7 +292,7 @@ async function changeLane() {
     click(window, $('nextBtn'));
     await wait(40);
     check('next without a page asks for one', $('governanceGate').classList.contains('hidden')
-        && errorsIn(doc.querySelector('[data-panel="page"]')).includes('Choose the page you want to change'));
+        && errorsIn(doc.querySelector('[data-panel="page"]')).includes("Choose the page you want to change, or paste its address if it isn't listed"));
 
     // Arrow keys on a radio fire change without a click; that must select too.
     const second = doc.querySelectorAll('#pageList input[name="wizard_page"]')[1];
@@ -468,11 +488,376 @@ async function siteLoading() {
     }
 }
 
+// Fills step 4 (change lane) and step 5, then lands on review.
+async function finishChangeLane({ window, doc }) {
+    const $ = (id) => doc.getElementById(id);
+    const noDeadline = doc.querySelector('input[name="has_deadline"][value="no"]');
+    noDeadline.checked = true; fire(window, noDeadline, 'change');
+    doc.querySelectorAll('.question-group:not(.hidden)').forEach((g) => {
+        const r = g.querySelector('input[data-pass="1"]') || g.querySelector('input[type="radio"]');
+        if (r) { r.checked = true; fire(window, r, 'change'); }
+    });
+    click(window, $('nextBtn'));
+    await wait(60);
+    setValue(window, $('requesterName'), 'Sam Carer');
+    setValue(window, $('requesterEmail'), 'sam@example.com');
+    click(window, $('nextBtn'));
+    await wait(80);
+}
+
+async function questionsByLane() {
+    const ctx = await loadWizard();
+    const { window, doc } = ctx;
+    const groups = [...doc.querySelectorAll('.question-group')];
+    check('every check question says which requests it applies to', groups.length > 0 && groups.every((g) => g.dataset.appliesTo));
+    // One question asked on both lanes, so both cases are covered.
+    groups[0].dataset.appliesTo = 'both';
+
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="content"]'));
+    await wait(40);
+    check('the content lane hides change-only questions', groups.slice(1).every((g) => g.classList.contains('hidden')));
+    check('the content lane asks a question that applies to both', !groups[0].classList.contains('hidden'));
+
+    // Content never goes straight to approval, so a "No" carries no warning there.
+    const fail = groups[0].querySelector('input[data-pass="0"]');
+    fail.checked = true; fire(window, fail, 'change');
+    check('no extra-review note on the content lane', groups[0].querySelector('.check-note').classList.contains('hidden'));
+
+    click(window, doc.querySelector('.lane-option[data-lane="change"]'));
+    await wait(40);
+    check('the change lane asks the change questions', groups.every((g) => !g.classList.contains('hidden')));
+    // #50: a failing answer says the request will need extra review.
+    check('a failing answer explains the extra review', !groups[0].querySelector('.check-note').classList.contains('hidden')
+        && /extra review/.test(groups[0].querySelector('.check-note').textContent));
+    const pass = groups[0].querySelector('input[data-pass="1"]');
+    pass.checked = true; fire(window, pass, 'change');
+    check('a passing answer clears the note', groups[0].querySelector('.check-note').classList.contains('hidden'));
+}
+
+// #37 and #34: a page that isn't listed, and the gate that confirms the page.
+async function pastedAddressAndGate() {
+    const ctx = await loadWizard();
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+    const domain = doc.querySelector('.site-option').dataset.domain;
+
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="change"]'));
+    await wait(40);
+
+    // The gate shows the chosen page and remembers its ticks for that page.
+    const opening = doc.querySelectorAll('#pageList input[name="wizard_page"]')[1];
+    opening.checked = true; fire(window, opening, 'change');
+    click(window, $('nextBtn'));
+    await wait(40);
+    check('the gate names the chosen page', $('govPageTitle').textContent === 'Opening times');
+    check('the gate links to the page', $('govPageLink').getAttribute('href') === `https://${domain}/opening-times`);
+    check('the gate points new content at "Something new"', /Something new/.test($('governanceGate').textContent) && !/This is a new page/.test($('governanceGate').textContent));
+    await passGovernance(ctx, 'govExistingChecks');
+    click(window, $('prevBtn'));
+    await wait(40);
+    click(window, $('nextBtn'));
+    await wait(40);
+    check('the gate remembers its ticks for the same page', !$('governanceGate').classList.contains('hidden')
+        && [...doc.querySelectorAll('#govExistingChecks .gov-check')].every((c) => c.checked) && !$('govContinue').disabled);
+    click(window, $('govBack'));
+    await wait(20);
+
+    // Can't find it? Paste the address.
+    check('a page that is not listed can be pasted', /Can't find it\? Paste the page address/.test($('pageUrlToggle').textContent));
+    click(window, $('pageUrlToggle'));
+    await wait(20);
+    check('the paste field opens', !$('pageUrlWrap').classList.contains('hidden') && $('pageUrlToggle').getAttribute('aria-expanded') === 'true');
+    check('the paste field names the site to use', $('pageUrlWrap').textContent.includes(domain));
+    check('a contact route is given if still stuck', /Contact the web team/.test($('pageUrlWrap').textContent));
+
+    setValue(window, $('pageUrlInput'), 'https://elsewhere.example/page');
+    click(window, $('nextBtn'));
+    await wait(40);
+    check('an address on another site is refused', visible(doc, 'page')
+        && errorsIn(doc.querySelector('[data-panel="page"]')).some((e) => e.includes(`isn't on ${domain}`)));
+    check('typing an address unpicks the listed page', !doc.querySelector('#pageList .page-option.selected'));
+
+    setValue(window, $('pageUrlInput'), `${domain}/missing-page`);
+    await wait(20);
+    check('the message goes once the address is on the site', errorsIn(doc.querySelector('[data-panel="page"]')).length === 0);
+    click(window, $('nextBtn'));
+    await wait(40);
+    check('the gate shows the pasted address', $('govPageTitle').textContent === `https://${domain}/missing-page`
+        && $('govPageLink').getAttribute('href') === `https://${domain}/missing-page`);
+    check('a different page needs the ticks again', $('govContinue').disabled);
+    doc.querySelectorAll('#govExistingChecks .gov-check').forEach((c) => { c.checked = true; fire(window, c, 'change'); });
+    click(window, $('govContinue'));
+    await wait(60);
+
+    // #21: beside "Current content", a link to the page to copy from.
+    const item = doc.querySelector('.line-item');
+    const change = item.querySelector('.action-type[value="change"]');
+    change.checked = true; fire(window, change, 'change');
+    const link = item.querySelector('.open-page-link');
+    check('change items link to the page in a new tab', !link.classList.contains('hidden')
+        && link.getAttribute('href') === `https://${domain}/missing-page` && link.target === '_blank');
+    check('the action type is a labelled group', !!doc.getElementById(item.querySelector('.action-type-group').getAttribute('aria-labelledby')));
+    setValue(window, item.querySelector('.item-current'), 'Open Monday to Friday.');
+    setValue(window, item.querySelector('.item-description'), 'Open Monday to Saturday.');
+    click(window, $('nextBtn'));
+    await wait(60);
+    if (!$('readingAgeWarning').classList.contains('hidden')) { click(window, $('readingAgeSubmitAnyway')); await wait(40); }
+    await finishChangeLane(ctx);
+    check('review says the address was pasted', /address you pasted/.test($('reviewContent').textContent));
+
+    click(window, $('submitBtn'));
+    await wait(200);
+    const payload = ctx.getSubmitted();
+    check('a pasted address is sent as the page', payload?.page_url === `https://${domain}/missing-page` && payload?.page_entered === true);
+    check('a pasted address has no page title', payload?.page_title === null);
+    check('check answers name their question', (payload?.check_answers || []).every((a) => a.question_id));
+    if (ctx.errors.length) console.log('  errors:', JSON.stringify(ctx.errors.slice(0, 3)));
+    check('the pasted-address flow raised no errors', ctx.errors.length === 0);
+}
+
+// #38 and the duplicate check (#35).
+async function contentHomeAndDuplicates() {
+    const ctx = await loadWizard({ search: [{
+        reference: 'CR-1', title: 'Winter vaccinations for children', status: 'Live', live: true,
+        url: '/suggestions?q=Winter+vaccinations+for+children', sites: ['Community Health'],
+    }] });
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+    const sites = [...doc.querySelectorAll('.site-option')];
+
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="content"]'));
+    await wait(40);
+    check('step 2 no longer promises no content type', !/choose a content type/.test($('laneContentPreview').textContent));
+    click(window, $('nextBtn'));
+    await wait(60);
+
+    const sentence = 'Parents keep ringing to ask when the winter vaccinations for children start.';
+    setValue(window, $('briefAchieve'), sentence);
+    await wait(500);
+    check('the duplicate check sends the whole sentence', ctx.searches.at(-1) === sentence);
+    const dup = $('briefDuplicateList');
+    check('possible duplicates are shown', !$('briefDuplicateMatches').classList.contains('hidden') && /Winter vaccinations/.test(dup.textContent));
+    check('a Live duplicate says so and links to the search', /Live/.test(dup.textContent)
+        && dup.querySelector('a').getAttribute('href') === '/suggestions?q=Winter+vaccinations+for+children');
+
+    setValue(window, $('briefKnowOrDo'), 'When to book.');
+    const aud = doc.querySelector('.brief-audience');
+    aud.checked = true; fire(window, aud, 'change');
+    const no = doc.querySelector('input[name="brief_exists"][value="no"]');
+    no.checked = true; fire(window, no, 'change');
+    click(window, $('nextBtn'));
+    await wait(60);
+
+    const where = doc.querySelector('[data-panel="where"]');
+    check('content types carry no internal tag pills', !/This is an?\s/.test(where.textContent));
+    const home = $('contentHomeSite');
+    check('the main home is a real choice', home.tagName === 'SELECT' && !!doc.querySelector('label[for="contentHomeSite"]'));
+    check('the main home starts as the step 1 site', home.value === sites[0].dataset.value);
+    const extras = () => [...doc.querySelectorAll('.additional-site')].map((cb) => cb.value);
+    check('the home is not offered as an extra site', !extras().includes(home.value) && extras().length === sites.length - 1);
+
+    if (sites.length >= 3) {
+        const keep = doc.querySelector(`.additional-site[value="${sites[2].dataset.value}"]`);
+        keep.checked = true; fire(window, keep, 'change');
+        home.value = sites[1].dataset.value; fire(window, home, 'change');
+        await wait(20);
+        check('changing the home rebuilds the extra sites', !extras().includes(sites[1].dataset.value) && extras().includes(sites[0].dataset.value));
+        check('ticked extra sites survive the rebuild', doc.querySelector(`.additional-site[value="${sites[2].dataset.value}"]`).checked);
+
+        // The leftover from step 1: a new main site must not leave a stale list.
+        click(window, $('step2ChangeSite'));
+        await wait(20);
+        const prevBtnStep = () => /Step (\d)/.exec($('stepLabel').textContent)[1];
+        check('Change site returns to step 1', prevBtnStep() === '1');
+        click(window, sites[2]);
+        await wait(150);
+        click(window, $('nextBtn'));
+        await wait(40);
+        click(window, $('nextBtn'));
+        await wait(40);
+        check('the home follows a new step 1 site', home.value === sites[2].dataset.value);
+        check('the extra sites follow a new step 1 site', !extras().includes(sites[2].dataset.value) && extras().includes(sites[0].dataset.value));
+    }
+
+    const ct = doc.querySelector('input[name="content_type"]');
+    ct.checked = true; fire(window, ct, 'change');
+    const extra = doc.querySelector('.additional-site');
+    extra.checked = true; fire(window, extra, 'change');
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('the content lane skips change-only questions', [...doc.querySelectorAll('.question-group')].every((g) => g.classList.contains('hidden')) || [...doc.querySelectorAll('.question-group:not(.hidden)')].every((g) => g.dataset.appliesTo !== 'change'));
+    setValue(window, $('requesterName'), 'Jo Parent');
+    setValue(window, $('requesterEmail'), 'jo@example.com');
+    const noDeadline = doc.querySelector('input[name="has_deadline"][value="no"]');
+    noDeadline.checked = true; fire(window, noDeadline, 'change');
+    click(window, $('nextBtn'));
+    await wait(80);
+    check('review shows the chosen main home', $('reviewContent').textContent.includes(home.selectedOptions[0].textContent.trim()));
+    click(window, $('submitBtn'));
+    await wait(200);
+    const payload = ctx.getSubmitted();
+    check('new content is sent with its main home as the site', String(payload?.site_id) === home.value);
+    check('the home is not among the extra sites', !(payload?.additional_site_ids || []).map(String).includes(home.value) && payload.additional_site_ids.length === 1);
+    check('no change-only answers are sent with new content', (payload?.check_answers || []).length === 0);
+}
+
+// #51: self-service types show the access form alone, with friendly tab names.
+async function selfService() {
+    const ctx = await loadWizard({ pages: {
+        pages: [
+            { id: 1, url: '/contact-us', page_title: 'Contact us', cpt_slug: 'page' },
+            { id: 2, url: '/news/new-clinic', page_title: 'New clinic', cpt_slug: 'news' },
+            { id: 3, url: '/jobs/nurse', page_title: 'Nurse', cpt_slug: 'vacancies' },
+        ],
+        cpts: ['page', 'news', 'vacancies'],
+    } });
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="change"]'));
+    await wait(40);
+    const tab = (slug) => doc.querySelector(`.cpt-tab[data-cpt="${slug}"]`);
+    check('tabs use the content type name, not its slug', tab('news').textContent === 'News Articles');
+    click(window, tab('vacancies'));
+    await wait(30);
+    check('the access form shows for a self-service type', !$('selfServiceCptMessage').classList.contains('hidden'));
+    check('Next and Back step aside for the access form', $('navButtonGroup').classList.contains('hidden') && $('prevBtn').classList.contains('hidden'));
+    check('the access button is in sentence case', $('ssSubmitBtn').textContent.trim() === 'Request access');
+    click(window, tab(''));
+    await wait(30);
+    check('Next and Back come back with another type', !$('navButtonGroup').classList.contains('hidden') && !$('prevBtn').classList.contains('hidden'));
+}
+
+// #21: a reload keeps the request, and Start again clears it.
+async function draftsSurviveReload() {
+    // Change lane, stopped at step 3.
+    const a = await loadWizard();
+    {
+        const { window, doc } = a;
+        const $ = (id) => doc.getElementById(id);
+        await chooseSiteAndReachStepTwo(a);
+        click(window, doc.querySelector('.lane-option[data-lane="change"]'));
+        await wait(40);
+        const opening = doc.querySelectorAll('#pageList input[name="wizard_page"]')[1];
+        opening.checked = true; fire(window, opening, 'change');
+        await passGovernance(a, 'govExistingChecks');
+        const first = doc.querySelector('.line-item');
+        const change = first.querySelector('.action-type[value="change"]');
+        change.checked = true; fire(window, change, 'change');
+        setValue(window, first.querySelector('.item-current'), 'Open Monday to Friday.');
+        setValue(window, first.querySelector('.item-description'), 'Open Monday to Saturday.');
+        chooseFiles(window, first.querySelector('.file-input'), ['rota.pdf']);
+        click(window, $('addItemBtn'));
+        await wait(20);
+        const second = doc.querySelectorAll('.line-item')[1];
+        const add = second.querySelector('.action-type[value="add"]');
+        add.checked = true; fire(window, add, 'change');
+        setValue(window, second.querySelector('.item-description'), 'Add the Saturday clinic.');
+        await wait(200);
+    }
+    const changeDraft = a.saved();
+    check('the draft keeps the line items', changeDraft?.items?.length === 2 && changeDraft.items[0].current === 'Open Monday to Friday.');
+    check('the draft keeps no files', !JSON.stringify(changeDraft).includes('rota.pdf') && changeDraft.hadFiles === true);
+
+    const b = await loadWizard({ session: changeDraft });
+    {
+        const { window, doc } = b;
+        const $ = (id) => doc.getElementById(id);
+        await wait(250);
+        check('a reload returns to the saved step', visible(doc, 'changes') && /Step 3/.test($('stepLabel').textContent));
+        check('a reload keeps the chosen page', doc.querySelector('#pageList .page-option.selected')?.dataset.title === 'Opening times');
+        const items = doc.querySelectorAll('.line-item');
+        check('a reload keeps every change', items.length === 2
+            && items[0].querySelector('.action-type:checked')?.value === 'change'
+            && items[0].querySelector('.item-current').value === 'Open Monday to Friday.'
+            && items[0].querySelector('.item-description').value === 'Open Monday to Saturday.'
+            && items[1].querySelector('.item-description').value === 'Add the Saturday clinic.');
+        check('a restored draft says so and offers Start again', !$('draftRestored').classList.contains('hidden') && !!$('startAgainBtn'));
+        check('a restored draft asks for files again', !$('draftFilesNote').classList.contains('hidden'));
+        check('the restored change still links to its page', items[0].querySelector('.open-page-link').getAttribute('href')?.endsWith('/opening-times'));
+        check('the gate is not asked again on the way back', $('governanceGate').classList.contains('hidden'));
+        setValue(window, $('requesterName'), 'Sam Carer');
+        await wait(150);
+        click(window, $('startAgainBtn'));
+        click(window, $('startAgainBtn'));
+        await wait(20);
+        const kept = b.saved();
+        check('Start again clears the request', kept && !kept.siteId && !kept.items && !kept.lane);
+        check('Start again keeps your details', kept?.requesterName === 'Sam Carer');
+        if (b.errors.length) console.log('  errors:', JSON.stringify(b.errors.slice(0, 3)));
+        check('restoring a change draft raised no errors', b.errors.length === 0);
+    }
+
+    // Content lane, stopped at step 4; then submitted, which clears the draft.
+    const c = await loadWizard();
+    {
+        const { window, doc } = c;
+        const $ = (id) => doc.getElementById(id);
+        await chooseSiteAndReachStepTwo(c);
+        click(window, doc.querySelector('.lane-option[data-lane="content"]'));
+        await wait(40);
+        click(window, $('nextBtn'));
+        await wait(60);
+        setValue(window, $('briefAchieve'), 'Fewer calls about the first appointment.');
+        setValue(window, $('briefKnowOrDo'), 'What to bring.');
+        const aud = doc.querySelectorAll('.brief-audience')[1];
+        aud.checked = true; fire(window, aud, 'change');
+        const yes = doc.querySelector('input[name="brief_exists"][value="yes"]');
+        yes.checked = true; fire(window, yes, 'change');
+        setValue(window, $('briefExistsDetail'), 'An old leaflet.');
+        click(window, $('nextBtn'));
+        await wait(60);
+        const ct = doc.querySelectorAll('input[name="content_type"]')[2];
+        ct.checked = true; fire(window, ct, 'change');
+        const extra = doc.querySelector('.additional-site');
+        extra.checked = true; fire(window, extra, 'change');
+        await wait(200);
+    }
+    const contentDraft = c.saved();
+    const d = await loadWizard({ session: contentDraft, submitOk: true });
+    {
+        const { window, doc } = d;
+        const $ = (id) => doc.getElementById(id);
+        await wait(250);
+        check('a content draft returns to its step', visible(doc, 'where') && /Step 4/.test($('stepLabel').textContent));
+        check('a content draft keeps the brief', $('briefAchieve').value === 'Fewer calls about the first appointment.'
+            && doc.querySelectorAll('.brief-audience')[1].checked
+            && doc.querySelector('input[name="brief_exists"][value="yes"]').checked
+            && $('briefExistsDetail').value === 'An old leaflet.');
+        check('a content draft keeps the type and extra sites', doc.querySelectorAll('input[name="content_type"]')[2].checked
+            && doc.querySelector(`.additional-site[value="${contentDraft.additionalSites[0]}"]`)?.checked);
+        check('a draft without files says nothing about files', $('draftFilesNote').classList.contains('hidden'));
+
+        click(window, $('nextBtn'));
+        await wait(60);
+        setValue(window, $('requesterName'), 'Jo Parent');
+        setValue(window, $('requesterEmail'), 'jo@example.com');
+        const noDeadline = doc.querySelector('input[name="has_deadline"][value="no"]');
+        noDeadline.checked = true; fire(window, noDeadline, 'change');
+        click(window, $('nextBtn'));
+        await wait(80);
+        click(window, $('submitBtn'));
+        await wait(200);
+        check('submitting sends the restored brief', d.getSubmitted()?.content_brief?.achieve === 'Fewer calls about the first appointment.');
+        check('a successful submit clears the draft', d.saved() === null);
+        if (d.errors.length) console.log('  errors:', JSON.stringify(d.errors.slice(0, 3)));
+        check('restoring a content draft raised no errors', d.errors.length === 0);
+    }
+}
+
 console.log(`\nWizard tests against ${BASE}\n`);
 await contentLane();
 await changeLane();
 await sitePickerKeyboard();
 await siteLoading();
+await questionsByLane();
+await pastedAddressAndGate();
+await contentHomeAndDuplicates();
+await selfService();
+await draftsSurviveReload();
 
 let passed = 0;
 for (const [name, ok] of results) {

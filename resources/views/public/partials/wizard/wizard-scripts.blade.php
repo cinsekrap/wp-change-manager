@@ -2,6 +2,12 @@
 (function() {
     const STORAGE_KEY = 'acme_change_wizard';
     const cptTypesData = @json($cptTypes->keyBy('slug'));
+    const CONTACT_EMAIL = @json($contactEmail);
+
+    // Where to turn when the wizard can't help: the team's inbox if one is set.
+    function contactSentence() {
+        return CONTACT_EMAIL ? `Contact the web team at ${CONTACT_EMAIL}.` : 'Contact the web team.';
+    }
 
     function esc(str) {
         const d = document.createElement('div');
@@ -74,7 +80,7 @@
     }
 
     function readingAgeBadgeHtml(age) {
-        if (age === null) return '<span class="text-gray-400">Reading age: not enough text</span>';
+        if (age === null) return '<span class="text-gray-500">Reading age: not enough text</span>';
         let colour, dotColour;
         if (age <= 11) { colour = 'text-green-600'; dotColour = 'bg-green-500'; }
         else if (age <= 13) { colour = 'text-amber-600'; dotColour = 'bg-amber-500'; }
@@ -182,8 +188,21 @@
         const selfService = mode === 'self_service';
         document.getElementById('pageSearchWrap').classList.toggle('hidden', selfService);
         document.getElementById('pageList').classList.toggle('hidden', selfService);
+        document.getElementById('pageNotListed').classList.toggle('hidden', selfService);
 
+        syncNavForAccessForm();
         checkStepValid();
+    }
+
+    // The access form has its own button. Next and Back beside it competed
+    // with it (Next could never work there), so they step aside while it shows.
+    function syncNavForAccessForm() {
+        const accessForm = currentStep === 2 && lane === 'change' && isCurrentCptSelfService();
+        // The gate and the reading-age warning carry their own buttons too.
+        const paused = !document.getElementById('governanceGate').classList.contains('hidden')
+            || !document.getElementById('readingAgeWarning').classList.contains('hidden');
+        document.getElementById('navButtonGroup').classList.toggle('hidden', accessForm || paused);
+        document.getElementById('prevBtn').classList.toggle('hidden', accessForm || currentStep === 1);
     }
 
     function initSelfServiceForm() {
@@ -330,7 +349,7 @@
             header.className = 'flex items-center space-x-3 p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors';
             header.innerHTML = `<input type="checkbox" class="area-checkbox h-4 w-4 text-primary border-gray-300 rounded accent-primary" data-area-idx="${idx}">` +
                 `<span class="flex-1"><span class="text-sm font-medium text-gray-900">${esc(areaObj.name)}</span>` +
-                `<span class="ml-2 text-xs text-gray-400">${esc(typeLabel)}</span></span>`;
+                `<span class="ml-2 text-xs text-gray-500">${esc(typeLabel)}</span></span>`;
 
             // Collapsible panel (hidden by default)
             const panel = document.createElement('div');
@@ -402,7 +421,7 @@
         } else {
             html += `<div class="mb-4 pt-3 border-t border-gray-100">`;
             html += `<p class="field-help font-medium">What do you want to do?</p>`;
-            html += `<div class="flex flex-wrap gap-2">`;
+            html += `<div class="flex flex-wrap gap-2" role="group" aria-label="What do you want to do with ${esc(area.name)}?">`;
             if (allowAdd) {
                 html += `<button type="button" class="area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-green-300 text-green-700 hover:bg-green-50 transition-colors" data-action="add">Add</button>`;
             }
@@ -452,11 +471,14 @@
                     card.classList.remove('border-gray-200', 'border-green-300', 'border-gray-300');
                     card.classList.add('border-red-300');
                 }
+                // Colour alone shouldn't be the only sign of which one is chosen.
+                card.querySelectorAll('.area-action-btn').forEach(b => b.setAttribute('aria-pressed', b === this ? 'true' : 'false'));
 
                 renderAreaFields(card, area, action);
                 checkStepValid();
             });
         });
+        card.querySelectorAll('.area-action-btn').forEach(b => b.setAttribute('aria-pressed', 'false'));
 
         // For new pages, auto-trigger "add" action immediately
         const preset = card.querySelector('.area-action-preset');
@@ -465,6 +487,54 @@
             card.classList.add('border-green-300');
             renderAreaFields(card, area, 'add');
         }
+    }
+
+    // Ties each bare label in a rendered block to the control that follows it,
+    // so screen readers name the fields the script draws.
+    let tiedLabelSeq = 0;
+    function tieLabels(scope) {
+        const controls = [...scope.querySelectorAll('input:not([type="hidden"]), textarea, select')];
+        scope.querySelectorAll('label').forEach(label => {
+            if (label.htmlFor || label.querySelector('input, textarea, select')) return;
+            const control = controls.find(c => label.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
+            if (!control) return;
+            if (!control.id) control.id = 'wizard-field-' + (++tiedLabelSeq);
+            label.htmlFor = control.id;
+        });
+    }
+
+    // A page address someone can open: sitemap entries can be relative.
+    function pageHref(url) {
+        if (!url) return null;
+        if (/^https?:\/\//i.test(url)) return url;
+        const domain = selectedSiteDomain();
+        if (url.startsWith('/') && domain) return `https://${domain}${url}`;
+        return null;
+    }
+
+    function selectedSiteDomain() {
+        const opt = document.querySelector(`.site-option[data-value="${document.getElementById('siteSelect').value}"]`);
+        return opt ? (opt.dataset.domain || '') : '';
+    }
+
+    function openPageLinkHtml() {
+        return `<a href="#" target="_blank" rel="noopener noreferrer" class="open-page-link hidden text-xs text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">Open this page in a new tab</a>`;
+    }
+
+    function currentContentLabelHtml() {
+        return `<div class="flex flex-wrap items-baseline justify-between gap-x-3 mb-1">` +
+            `<label class="block text-xs font-medium text-gray-700">What's currently on the page?</label>${openPageLinkHtml()}</div>`;
+    }
+
+    // Points every "Open this page" link at the chosen page, so the current
+    // wording can be copied from it rather than retyped from memory.
+    function refreshOpenPageLinks() {
+        const href = pageHref(selectedPage && selectedPage.url);
+        document.querySelectorAll('.open-page-link').forEach(a => {
+            a.classList.toggle('hidden', !href);
+            if (href) a.href = href;
+            else a.removeAttribute('href');
+        });
     }
 
     function renderAreaFields(card, area, action) {
@@ -493,10 +563,11 @@
             fieldHtml += `<label class="field-label">What should be removed? <span class="text-red-500">*</span></label>`;
             fieldHtml += `<p class="field-help">Copy/paste the content or describe what needs to be removed.</p>`;
             fieldHtml += `<textarea class="sf-input ${inputClass}" rows="4" placeholder="Paste or describe the content to remove..."></textarea>`;
-            fieldHtml += `<label class="field-label mt-3">Reason for removal <span class="text-gray-400 font-normal">(optional)</span></label>`;
+            fieldHtml += `<label class="field-label mt-3">Reason for removal <span class="text-gray-500 font-normal">(optional)</span></label>`;
             fieldHtml += `<input type="text" class="sf-delete-reason ${inputClass}" placeholder="e.g. Outdated, no longer relevant...">`;
 
             fieldsContainer.innerHTML = fieldHtml;
+            tieLabels(fieldsContainer);
             fieldsContainer.querySelectorAll('input, textarea').forEach(el => {
                 el.addEventListener('input', checkStepValid);
             });
@@ -507,11 +578,11 @@
             // Change: "current content" box + typed field for new content
             if (areaObj.type === 'group') {
                 fieldHtml += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
-                fieldHtml += `<label class="block text-xs font-medium text-gray-700 mb-1">What's currently on the page?</label>`;
+                fieldHtml += currentContentLabelHtml();
                 fieldHtml += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Describe what's currently on the page..."></textarea>`;
                 fieldHtml += `</div>`;
                 fieldHtml += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg space-y-3">`;
-                fieldHtml += `<label class="block text-xs font-medium text-green-700 mb-1">What should it be?</label>`;
+                fieldHtml += `<p class="block text-xs font-medium text-green-700 mb-1">What should it be?</p>`;
                 (areaObj.sub_fields || []).forEach(sf => {
                     fieldHtml += `<div>`;
                     fieldHtml += `<label class="block text-xs font-medium text-gray-600 mb-1">${esc(sf.name)}</label>`;
@@ -525,7 +596,7 @@
                 fieldHtml += `</div>`;
             } else {
                 fieldHtml += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
-                fieldHtml += `<label class="block text-xs font-medium text-gray-700 mb-1">What's currently on the page?</label>`;
+                fieldHtml += currentContentLabelHtml();
                 fieldHtml += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Paste or describe what's currently on the page..."></textarea>`;
                 fieldHtml += `</div>`;
                 fieldHtml += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg">`;
@@ -533,7 +604,7 @@
                 fieldHtml += renderTypedField(areaObj, inputClass, true);
                 fieldHtml += `</div>`;
                 fieldHtml += `<div class="sf-diff-container mt-3">`;
-                fieldHtml += `<label class="block text-xs font-medium text-gray-500 mb-1">Preview of your changes</label>`;
+                fieldHtml += `<p class="block text-xs font-medium text-gray-500 mb-1">Preview of your changes</p>`;
                 fieldHtml += `<div class="sf-diff-preview text-sm text-gray-800 whitespace-pre-wrap leading-relaxed p-3 bg-gray-50 border border-gray-200 rounded-lg min-h-[2.5rem]"></div>`;
                 fieldHtml += `</div>`;
             }
@@ -558,6 +629,8 @@
         }
 
         fieldsContainer.innerHTML = fieldHtml;
+        tieLabels(fieldsContainer);
+        refreshOpenPageLinks();
 
         // Attach validation listeners
         fieldsContainer.querySelectorAll('.sf-input').forEach(input => {
@@ -606,11 +679,11 @@
                 const limit = parseInt(wordCounter.dataset.limit);
                 wordCounter.textContent = wc + ' / ' + limit + ' words';
                 if (wc > limit) {
-                    wordCounter.classList.remove('text-gray-400');
+                    wordCounter.classList.remove('text-gray-500');
                     wordCounter.classList.add('text-red-600', 'font-medium');
                 } else {
                     wordCounter.classList.remove('text-red-600', 'font-medium');
-                    wordCounter.classList.add('text-gray-400');
+                    wordCounter.classList.add('text-gray-500');
                 }
             });
         }
@@ -671,11 +744,11 @@
 
             if (action === 'change') {
                 html += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
-                html += `<label class="block text-xs font-medium text-gray-700 mb-1">What's currently on the page?</label>`;
+                html += currentContentLabelHtml();
                 html += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Describe what's currently on the page..."></textarea>`;
                 html += `</div>`;
                 html += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg space-y-3">`;
-                html += `<label class="block text-xs font-medium text-green-700 mb-1">What should it be?</label>`;
+                html += `<p class="block text-xs font-medium text-green-700 mb-1">What should it be?</p>`;
                 (areaObj.sub_fields || []).forEach(sf => {
                     html += `<div>`;
                     html += `<label class="block text-xs font-medium text-gray-600 mb-1">${esc(sf.name)}</label>`;
@@ -703,6 +776,8 @@
 
             instance.innerHTML = html;
             instancesContainer.appendChild(instance);
+            tieLabels(instance);
+            refreshOpenPageLinks();
 
             // Attach remove handler
             const removeBtn = instance.querySelector('.remove-instance');
@@ -730,7 +805,7 @@
 
         const addBtn = document.createElement('button');
         addBtn.type = 'button';
-        addBtn.className = 'mt-3 btn btn-secondary';
+        addBtn.className = 'sf-add-instance mt-3 btn btn-secondary';
         addBtn.innerHTML = `<svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg> Add another ${esc(areaObj.name)}`;
         addBtn.addEventListener('click', addInstance);
         fieldsContainer.appendChild(addBtn);
@@ -770,13 +845,13 @@
 
         // Word counter for text/textarea/richtext with word_limit
         if (areaObj.word_limit && ['text', 'textarea', 'richtext'].includes(areaObj.type)) {
-            html += `<div class="sf-word-counter text-xs text-gray-400 mt-1" data-limit="${areaObj.word_limit}">0 / ${areaObj.word_limit} words</div>`;
+            html += `<div class="sf-word-counter text-xs text-gray-500 mt-1" data-limit="${areaObj.word_limit}">0 / ${areaObj.word_limit} words</div>`;
         }
 
         // Reading age indicator for textarea/richtext with reading_age enabled
         if ((areaObj.reading_age ?? true) && ['textarea', 'richtext'].includes(areaObj.type)) {
             html += `<div class="sf-reading-age text-xs mt-1 text-right">`;
-            html += `<span class="sf-reading-age-badge text-gray-400">Reading age: not enough text</span>`;
+            html += `<span class="sf-reading-age-badge text-gray-500">Reading age: not enough text</span>`;
             html += `<div class="mt-0.5"><a href="https://readability.ncldata.dev/" target="_blank" rel="noopener noreferrer" class="text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current inline-flex items-center gap-1">NHS Readability Tool <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg></a></div>`;
             html += `</div>`;
         }
@@ -1136,6 +1211,16 @@
     let problemsShownFor = null; // the step whose validation messages are on screen
     let problemSeq = 0;
     const INVALID_CLASS = 'aria-[invalid=true]:border-red-500';
+    // The page address the governance ticks were given for. Coming back to the
+    // gate for the same page finds them still ticked.
+    let govAckFor = null;
+    // True while a saved draft is being put back, so half-restored answers
+    // aren't saved over it.
+    let restoring = false;
+    let pendingDraft = null; // applied once the restored site's pages have loaded
+    // Set once the request is sent or cleared: a save still queued from the
+    // last keystroke must not write the draft back on the way out.
+    let draftClosed = false;
 
     // Both lanes are six steps, so the progress bar needs no special-casing.
     // A step maps to the panels it shows; the content lane folds the check
@@ -1171,11 +1256,6 @@
     // continue buttons resume it.
     let fastForward = false;
 
-    // Initialize
-    loadState();
-    addLineItem();
-    updateUI({ moveFocus: false });
-
     // Event listeners
     prevBtn.addEventListener('click', () => { if (currentStep > 1) { currentStep--; updateUI(); } });
     nextBtn.addEventListener('click', () => {
@@ -1196,10 +1276,16 @@
             fastForward = false;
             return false;
         }
-        // Governance acknowledgement on leaving step 2 (page selection)
-        if (currentStep === 2 && !governancePassed) {
-            showGovernanceGate();
-            return false;
+        // Governance acknowledgement on leaving step 2 with a page chosen. New
+        // content has no gate: its brief asks whether something similar exists.
+        if (currentStep === 2 && lane === 'change' && !governancePassed) {
+            // Ticked already for this page: "Back to review" needn't stop here.
+            if (fastForward && selectedPage && govAckFor === selectedPage.url) {
+                governancePassed = true;
+            } else {
+                showGovernanceGate();
+                return false;
+            }
         }
         // Reading age warnings on leaving step 3: absolute (too high) and/or
         // changes that raise the reading age. Both share one panel + bypass.
@@ -1255,34 +1341,41 @@
     // Governance acknowledgement gate (leaving step 2)
     const governanceGate = document.getElementById('governanceGate');
     const govExistingChecks = document.getElementById('govExistingChecks');
-    const govNewChecks = document.getElementById('govNewChecks');
     const govContinue = document.getElementById('govContinue');
     const govBack = document.getElementById('govBack');
-    let govActiveGroup = null;
+    const govChecks = [...govExistingChecks.querySelectorAll('.gov-check')];
 
     function refreshGovContinue() {
-        if (!govActiveGroup) return;
-        const checks = [...govActiveGroup.querySelectorAll('.gov-check')];
-        govContinue.disabled = !(checks.length && checks.every(c => c.checked));
+        govContinue.disabled = !govChecks.every(c => c.checked);
     }
 
     function showGovernanceGate() {
-        const isNew = lane === 'content';
-        govActiveGroup = isNew ? govNewChecks : govExistingChecks;
-        govExistingChecks.classList.toggle('hidden', isNew);
-        govNewChecks.classList.toggle('hidden', !isNew);
-        govActiveGroup.querySelectorAll('.gov-check').forEach(c => { c.checked = false; });
-        govContinue.disabled = true;
+        // Show the page being confirmed, with a way to look at it.
+        const page = selectedPage || {};
+        document.getElementById('govPageTitle').textContent = page.title || page.url || '';
+        const link = document.getElementById('govPageLink');
+        const href = pageHref(page.url);
+        link.classList.toggle('hidden', !href);
+        if (href) link.href = href;
+        link.textContent = page.title ? 'Open the page in a new tab' : 'Open the address you pasted in a new tab';
+
+        const remembered = !!selectedPage && govAckFor === selectedPage.url;
+        govChecks.forEach(c => { c.checked = remembered; });
+        refreshGovContinue();
         document.getElementById('navButtonGroup').classList.add('hidden');
         governanceGate.classList.remove('hidden');
         // The buttons that had focus are now hidden; keep keyboard users in place.
-        govActiveGroup.querySelector('.gov-check')?.focus();
+        (remembered ? govContinue : govChecks[0]).focus();
     }
 
-    governanceGate.querySelectorAll('.gov-check').forEach(c => c.addEventListener('change', refreshGovContinue));
+    govChecks.forEach(c => c.addEventListener('change', () => {
+        refreshGovContinue();
+        if (!c.checked) govAckFor = null;
+    }));
 
     govContinue.addEventListener('click', () => {
         governancePassed = true;
+        govAckFor = selectedPage ? selectedPage.url : null;
         governanceGate.classList.add('hidden');
         document.getElementById('navButtonGroup').classList.remove('hidden');
         currentStep++;
@@ -1368,6 +1461,7 @@
             const data = await res.json();
 
             if (data.success) {
+                draftClosed = true;
                 sessionStorage.removeItem(STORAGE_KEY);
                 window.location.href = data.redirect;
             } else if (data.errors) {
@@ -1382,7 +1476,7 @@
             ssError.classList.remove('hidden');
         } finally {
             ssBtn.disabled = false;
-            ssBtn.textContent = 'Request Access';
+            ssBtn.textContent = 'Request access';
         }
     }
 
@@ -1430,7 +1524,12 @@
         allSiteOptions.forEach(o => o.setAttribute('aria-selected', o === opt ? 'true' : 'false'));
         closeSiteOptions();
         // A page from the previous site would otherwise ride along unseen.
-        if (changed) selectedPage = null;
+        if (changed) {
+            selectedPage = null;
+            document.getElementById('pageUrlInput').value = '';
+            // The content's main home follows the new site until it's chosen again.
+            delete document.getElementById('contentHomeSite').dataset.chosen;
+        }
         loadSitePages(opt.dataset.value);
         checkStepValid();
     }
@@ -1518,9 +1617,12 @@
         document.getElementById('laneContentPreview').classList.toggle('hidden', next !== 'content');
         if (next === 'content') {
             selectedPage = null;
+            document.getElementById('pageUrlInput').value = '';
             markSelectedPage();
         }
         governancePassed = false;
+        updateQuestionsForLane();
+        syncNavForAccessForm();
         checkStepValid();
         saveState();
     }
@@ -1548,25 +1650,48 @@
         if (chip) chip.textContent = selectedSiteName();
     }
 
-    function renderWhereItLives() {
-        document.getElementById('contentHomeSite').textContent = selectedSiteName();
+    const contentHomeSelect = document.getElementById('contentHomeSite');
 
-        const homeId = document.getElementById('siteSelect').value;
-        const wrap = document.getElementById('additionalSites');
-        if (!wrap.dataset.rendered) {
-            wrap.innerHTML = [...document.querySelectorAll('.site-option')]
-                .filter(o => o.dataset.value !== homeId)
-                .map(o => `
-                    <label class="flex items-center gap-3 p-3 border border-gray-200 rounded-lg cursor-pointer bg-white">
-                        <input type="checkbox" class="additional-site h-4 w-4 rounded border-gray-300 accent-primary" value="${esc(o.dataset.value)}">
-                        <span class="text-sm font-semibold text-gray-700">${esc(o.querySelector('span').textContent)}</span>
-                        <span class="text-xs text-gray-500">${esc(o.dataset.domain || '')}</span>
-                    </label>`).join('') || '<p class="text-sm text-gray-500">There are no other sites to share this with.</p>';
-            wrap.dataset.rendered = '1';
-            wrap.querySelectorAll('.additional-site').forEach(cb =>
-                cb.addEventListener('change', () => { updateSharedNotice(); checkStepValid(); saveState(); }));
+    // The content's main home: the step 1 site unless someone picks another.
+    function contentHomeId() {
+        return contentHomeSelect.value || document.getElementById('siteSelect').value;
+    }
+
+    function renderWhereItLives(keepChecked = null) {
+        if (!contentHomeSelect.dataset.chosen) {
+            contentHomeSelect.value = document.getElementById('siteSelect').value;
         }
+        renderAdditionalSites(keepChecked);
+    }
+
+    // Rebuilt whenever the home changes, so the home is never offered as one
+    // of its own extra sites. Ticks on the other sites survive the rebuild.
+    function renderAdditionalSites(keepChecked = null) {
+        const homeId = contentHomeId();
+        const wrap = document.getElementById('additionalSites');
+        const checked = new Set(keepChecked || collectAdditionalSiteIds().map(String));
+        wrap.innerHTML = [...document.querySelectorAll('.site-option')]
+            .filter(o => o.dataset.value !== homeId)
+            .map(o => `
+                <label class="flex items-center gap-3 p-3 border border-gray-200 rounded-lg cursor-pointer bg-white">
+                    <input type="checkbox" class="additional-site h-4 w-4 rounded border-gray-300 accent-primary" value="${esc(o.dataset.value)}"${checked.has(o.dataset.value) ? ' checked' : ''}>
+                    <span class="text-sm font-semibold text-gray-700">${esc(o.querySelector('span').textContent)}</span>
+                    <span class="text-xs text-gray-500">${esc(o.dataset.domain || '')}</span>
+                </label>`).join('') || '<p class="text-sm text-gray-500">There are no other sites to share this with.</p>';
+        wrap.querySelectorAll('.additional-site').forEach(cb =>
+            cb.addEventListener('change', () => { updateSharedNotice(); checkStepValid(); saveState(); }));
         updateSharedNotice();
+    }
+
+    contentHomeSelect.addEventListener('change', () => {
+        contentHomeSelect.dataset.chosen = '1';
+        renderAdditionalSites();
+        saveState();
+    });
+
+    function contentHomeName() {
+        const opt = contentHomeSelect.selectedOptions && contentHomeSelect.selectedOptions[0];
+        return opt ? opt.textContent.trim() : selectedSiteName();
     }
 
     function updateSharedNotice() {
@@ -1700,13 +1825,15 @@
         clearTimeout(duplicateTimer);
         duplicateTimer = setTimeout(async () => {
             try {
-                const res = await fetch(`/api/suggestions/search?q=${encodeURIComponent(term.slice(0, 60))}`);
+                // The whole sentence goes: the server picks out the words that
+                // matter and matches them against titles.
+                const res = await fetch(`/api/suggestions/search?q=${encodeURIComponent(term.slice(0, 500))}`);
                 const data = await res.json();
                 if (!data.results || data.results.length === 0) { wrap.classList.add('hidden'); return; }
                 list.innerHTML = data.results.map(r => `
-                    <p class="text-xs text-gray-500">
-                        <a href="/suggestions?q=${encodeURIComponent(r.title)}" target="_blank" class="text-primary underline">${esc(r.title)}</a>
-                        — ${esc(r.status)}${r.sites.length ? ' · ' + esc(r.sites.join(', ')) : ''}
+                    <p class="text-xs text-gray-600">
+                        <a href="${esc(r.url || '/suggestions?q=' + encodeURIComponent(r.title))}" target="_blank" rel="noopener" class="text-primary underline">${esc(r.title)}</a>
+                        — ${r.live ? '<strong class="font-semibold text-gray-700">Live</strong>' : esc(r.status)}${(r.sites || []).length ? ' · ' + esc(r.sites.join(', ')) : ''}
                     </p>`).join('');
                 wrap.classList.remove('hidden');
             } catch (e) { wrap.classList.add('hidden'); }
@@ -1735,14 +1862,110 @@
 
     document.getElementById('pageSearch').addEventListener('input', filterPages);
 
+    // ---- "Can't find it? Paste the page address" ----
+    const pageUrlInput = document.getElementById('pageUrlInput');
+    const pageUrlToggle = document.getElementById('pageUrlToggle');
+    const pageUrlWrap = document.getElementById('pageUrlWrap');
+
+    function showPageUrlField(show) {
+        pageUrlWrap.classList.toggle('hidden', !show);
+        pageUrlToggle.setAttribute('aria-expanded', show ? 'true' : 'false');
+        document.querySelectorAll('.page-url-domain').forEach(el => { el.textContent = selectedSiteDomain(); });
+    }
+
+    // A bare "www.example.org/page" is what people often copy; read it as https.
+    function normalisePastedUrl(value) {
+        const v = (value || '').trim();
+        if (!v) return '';
+        return /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : 'https://' + v.replace(/^\/+/, '');
+    }
+
+    // Must be an http(s) page on the chosen site or one of its subdomains,
+    // matching the server's check. Returns what's wrong, or null.
+    function pastedUrlProblem(value) {
+        const domain = selectedSiteDomain();
+        let url;
+        try { url = new URL(normalisePastedUrl(value)); } catch (e) { url = null; }
+        if (!url || !/^https?:$/.test(url.protocol) || !url.hostname.includes('.')) {
+            return 'Enter the full page address, like https://' + (domain || 'example.org') + '/page';
+        }
+        const base = domain.toLowerCase().replace(/:\d+$/, '').replace(/^www\./, '');
+        const host = url.hostname.toLowerCase().replace(/\.$/, '');
+        if (base && host !== base && !host.endsWith('.' + base)) {
+            return `That address isn't on ${domain}. Paste the address of a page on this website.`;
+        }
+        return null;
+    }
+
+    // Typing an address replaces any page picked from the list.
+    function applyPastedUrl() {
+        const raw = pageUrlInput.value.trim();
+        if (raw && !pastedUrlProblem(raw)) {
+            selectedPage = {
+                id: null,
+                url: new URL(normalisePastedUrl(raw)).href,
+                title: '',
+                cpt_slug: selectedCpt || 'page',
+                entered: true,
+            };
+        } else if (raw || (selectedPage && selectedPage.entered)) {
+            selectedPage = null;
+        }
+        markSelectedPage();
+        refreshAllContentAreaFields();
+        updateBlockedState();
+    }
+
+    pageUrlToggle.addEventListener('click', () => {
+        const open = pageUrlWrap.classList.contains('hidden');
+        showPageUrlField(open);
+        if (open) pageUrlInput.focus();
+    });
+    pageUrlInput.addEventListener('input', applyPastedUrl);
+
     // Step 5 inputs
     ['requesterName', 'requesterEmail'].forEach(id => {
         document.getElementById(id).addEventListener('input', checkStepValid);
     });
 
-    // Check questions
+    // ---- Check questions ----
+    // Each question applies to change requests, new content, or both.
+    function questionAppliesToLane(group) {
+        const appliesTo = group.dataset.appliesTo || 'change';
+        return appliesTo === 'both' || appliesTo === (lane || 'change');
+    }
+
+    function laneQuestionGroups() {
+        return [...document.querySelectorAll('.question-group')].filter(questionAppliesToLane);
+    }
+
+    function updateQuestionsForLane() {
+        document.querySelectorAll('.question-group').forEach(group => {
+            group.classList.toggle('hidden', !questionAppliesToLane(group));
+            updateCheckNote(group);
+        });
+    }
+
+    // A failing answer stops a change going straight to approval. Say so,
+    // rather than let the request quietly take longer. Content never goes
+    // straight to approval, so the note would mislead there.
+    function updateCheckNote(group) {
+        const note = group.querySelector('.check-note');
+        if (!note) return;
+        const checked = group.querySelector('input[type="radio"]:checked');
+        const canPass = !!group.querySelector('input[type="radio"][data-pass="1"]');
+        const fails = lane !== 'content' && canPass && !!checked && checked.dataset.pass !== '1';
+        note.textContent = fails
+            ? 'Requests without this need an extra review before they go ahead, so yours may take longer.'
+            : '';
+        note.classList.toggle('hidden', !fails);
+    }
+
     document.querySelectorAll('#checkQuestions input[type="radio"]').forEach(radio => {
-        radio.addEventListener('change', checkStepValid);
+        radio.addEventListener('change', () => {
+            updateCheckNote(radio.closest('.question-group'));
+            checkStepValid();
+        });
     });
 
     // Deadline toggle
@@ -1801,7 +2024,11 @@
         if (govGate) govGate.classList.add('hidden');
         if (currentStep === 2) governancePassed = false;
 
+        updateQuestionsForLane();
+        syncNavForAccessForm();
+        refreshOpenPageLinks();
         checkStepValid();
+        saveState();
         window.scrollTo({ top: 0, behavior: 'smooth' });
 
         // Start screen readers and keyboard users at the top of the new step,
@@ -1922,8 +2149,13 @@
                 } else if (isCurrentCptSelfService()) {
                     add(document.getElementById('ssReason'), "This type of page isn't changed through requests. Use the access form instead.", { inline: false });
                 } else if (selectedPage === null) {
-                    const first = list.querySelector('input[name="wizard_page"]') || document.getElementById('pageSearch');
-                    add(first, 'Choose the page you want to change', { anchor: list });
+                    const pasted = pageUrlInput.value.trim();
+                    if (pasted) {
+                        add(pageUrlInput, pastedUrlProblem(pasted) || 'Check the page address');
+                    } else {
+                        const first = list.querySelector('input[name="wizard_page"]') || document.getElementById('pageSearch');
+                        add(first, "Choose the page you want to change, or paste its address if it isn't listed", { anchor: list });
+                    }
                 }
                 break;
             }
@@ -1941,7 +2173,7 @@
                     if (!date.value) add(date, "Enter the date it's needed by");
                     if (!reason.value.trim()) add(reason, 'Say why this date matters');
                 }
-                document.querySelectorAll('.question-group[data-required="1"]').forEach(group => {
+                laneQuestionGroups().filter(group => group.dataset.required === '1').forEach(group => {
                     const qId = group.dataset.questionId;
                     if (!group.querySelector(`input[name="check_q_${qId}"]:checked`)) {
                         add(group.querySelector('input[type="radio"]'), 'Choose an answer', { anchor: group.querySelector('.question-options') });
@@ -2166,6 +2398,9 @@
         link(item.querySelector('.item-current-container label'), item.querySelector('.item-current'), 'current');
         link(item.querySelector('.item-description-label').closest('label'), item.querySelector('.item-description'), 'description');
         link(item.querySelector('.file-input').previousElementSibling, item.querySelector('.file-input'), 'files');
+        const actionLabel = item.querySelector('.action-type-label');
+        actionLabel.id = `${id}-action-label`;
+        item.querySelector('.action-type-group').setAttribute('aria-labelledby', actionLabel.id);
 
         // Remove button
         item.querySelector('.remove-item').addEventListener('click', function() {
@@ -2177,6 +2412,7 @@
                 item.remove();
                 renumberItems();
                 checkStepValid();
+                saveState();
             };
             if (item.querySelector('.item-description').value.trim()) {
                 armConfirm(this, 'Remove this change?', doRemove);
@@ -2236,7 +2472,9 @@
         updateChangeUI();
 
         container.appendChild(clone);
+        refreshOpenPageLinks();
         checkStepValid();
+        return item;
     }
 
     function renumberItems() {
@@ -2321,7 +2559,7 @@
             if (!status.has_data || status.needs_refresh) {
                 const refreshed = await refreshSitemap(siteId);
                 if (!refreshed.success && !status.has_data) {
-                    if (seq === siteLoadSeq) fail(refreshed.message || 'Could not load site data. Please contact the marketing team.');
+                    if (seq === siteLoadSeq) fail(refreshed.message || 'Could not load the pages for this website. ' + contactSentence());
                 } else if (!refreshed.success) {
                     // One slow or broken site shouldn't stop anyone: the pages
                     // already held are good enough to choose from.
@@ -2339,7 +2577,7 @@
                 siteData = data;
 
                 if (!siteData.pages || siteData.pages.length === 0) {
-                    fail('No pages found for this site. The sitemap may not be configured correctly. Please contact the marketing team.');
+                    fail('No pages were found for this website, so its page list may not be set up correctly. ' + contactSentence());
                 } else {
                     hideSiteError();
                     renderCptTabs();
@@ -2348,7 +2586,7 @@
             }
         } catch (err) {
             console.error('Failed to load pages:', err);
-            if (seq === siteLoadSeq) fail('Something went wrong loading site data. Please try again or contact the marketing team.');
+            if (seq === siteLoadSeq) fail('Something went wrong loading this website. Try again, or ' + contactSentence().charAt(0).toLowerCase() + contactSentence().slice(1));
         } finally {
             clearTimeout(overlayTimer);
             if (seq === siteLoadSeq) {
@@ -2359,6 +2597,17 @@
 
         if (seq !== siteLoadSeq) return;
         checkStepValid();
+
+        // A reload put this site back: carry on where the draft left off.
+        if (pendingDraft) {
+            const draft = pendingDraft;
+            pendingDraft = null;
+            if (!siteLoadError) {
+                applyDraft(draft);
+                return;
+            }
+            restoring = false;
+        }
 
         // Auto-advance to step 2 after successful site load
         if (!siteLoadError && currentStep === 1) {
@@ -2399,6 +2648,12 @@
         if (el) el.classList.add('hidden');
     }
 
+    // Tabs use the content type's own name ("Vacancies"), not its slug.
+    function cptTabLabel(slug) {
+        const name = cptTypesData[slug] && cptTypesData[slug].name;
+        return name || (slug.charAt(0).toUpperCase() + slug.slice(1).replace(/[-_]+/g, ' '));
+    }
+
     function cptTabClass(active) {
         return `cpt-tab px-3 py-1.5 rounded-full text-sm font-medium ${active ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`;
     }
@@ -2419,14 +2674,18 @@
             container.appendChild(btn);
         };
         addTab(null, 'All');
-        (siteData.cpts || []).forEach(cpt => addTab(cpt, cpt.charAt(0).toUpperCase() + cpt.slice(1)));
+        (siteData.cpts || []).forEach(cpt => addTab(cpt, cptTabLabel(cpt)));
     }
 
     function selectCpt(cpt) {
         selectedCpt = cpt;
         // A page picked under another tab would otherwise keep deciding the
         // request mode via getCurrentCptSlug — drop it when it no longer fits.
-        if (selectedPage && cpt && selectedPage.cpt_slug !== cpt) {
+        if (selectedPage && selectedPage.entered) {
+            // A pasted address has no type of its own; it takes the tab's.
+            selectedPage.cpt_slug = cpt || 'page';
+            refreshAllContentAreaFields();
+        } else if (selectedPage && cpt && selectedPage.cpt_slug !== cpt) {
             selectedPage = null;
             refreshAllContentAreaFields();
         }
@@ -2449,6 +2708,10 @@
             const radio = el.querySelector('input[name="wizard_page"]');
             if (radio) radio.checked = on;
         });
+        refreshOpenPageLinks();
+        // The gate confirms one page; choosing another closes it until Next.
+        document.getElementById('governanceGate').classList.add('hidden');
+        syncNavForAccessForm();
     }
 
     // Each page is a native radio inside its row, so the list works with Tab,
@@ -2462,10 +2725,11 @@
         if (selectedCpt) pages = pages.filter(p => p.cpt_slug === selectedCpt);
         if (search) pages = pages.filter(p => (p.page_title || '').toLowerCase().includes(search) || (p.url || '').toLowerCase().includes(search));
 
-        if (status) status.textContent = pages.length === 0 ? 'No pages found.' : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'} listed.`;
+        const none = "No pages match. If the page isn't listed, paste its address below.";
+        if (status) status.textContent = pages.length === 0 ? none : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'} listed.`;
 
         if (pages.length === 0) {
-            container.innerHTML = '<div class="p-4 text-center text-sm text-gray-500">No pages found.</div>';
+            container.innerHTML = `<div class="p-4 text-center text-sm text-gray-500">${esc(none)}</div>`;
             return;
         }
 
@@ -2488,6 +2752,9 @@
                     title: el.dataset.title,
                     cpt_slug: el.dataset.cpt,
                 };
+                // A page from the list replaces any address that was pasted.
+                pageUrlInput.value = '';
+                showPageUrlField(false);
                 markSelectedPage();
                 refreshAllContentAreaFields();
                 updateBlockedState();
@@ -2517,7 +2784,7 @@
     function reviewFileList(files) {
         if (!files || files.length === 0) return '';
         return `<ul class="mt-1 text-xs text-gray-500 space-y-0.5">${files.map(f =>
-            `<li class="flex items-center gap-1"><svg class="w-3 h-3 shrink-0 text-gray-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg><span class="truncate">${esc(f.original_name)}</span></li>`
+            `<li class="flex items-center gap-1"><svg class="w-3 h-3 shrink-0 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg><span class="truncate">${esc(f.original_name)}</span></li>`
         ).join('')}</ul>`;
     }
 
@@ -2535,12 +2802,15 @@
 
     function buildReview() {
         const container = document.getElementById('reviewContent');
-        const siteName = document.getElementById('siteSearch').value || '';
+        const siteName = lane === 'content' ? contentHomeName() : (document.getElementById('siteSearch').value || '');
         const isStructured = lane === 'change' && hasRichContentAreas();
 
-        let html = reviewCard('Website & Page', 'page', `
+        const pageLine = !selectedPage ? ''
+            : selectedPage.title ? esc(selectedPage.title) + ' — ' + esc(selectedPage.url)
+            : esc(selectedPage.url) + ' <span class="text-gray-500">(address you pasted)</span>';
+        let html = reviewCard('Website and page', 'page', `
                 <p class="text-sm text-gray-900">${esc(siteName)}</p>
-                <p class="text-sm text-gray-600">${lane === 'content' ? 'New content' : (selectedPage ? esc(selectedPage.title) + ' — ' + esc(selectedPage.url) : '')}</p>`);
+                <p class="text-sm text-gray-600 break-words">${lane === 'content' ? 'New content' : pageLine}</p>`);
 
         // The content lane has no line items — a blank one sits in the DOM from
         // init, and rendering it produced an empty "Changes (1)" card whose Edit
@@ -2561,12 +2831,12 @@
                 body += `<div class="pl-3 border-l-2 border-gray-200">
                     <span class="text-xs font-medium px-2 py-0.5 rounded-full ${actionBadge}">${esc(item.action_type)}</span>
                     <span class="text-xs font-medium text-gray-500 ml-1">${esc(item.content_area)}</span>
-                    ${item.current_content ? `<p class="text-xs text-gray-400 mt-1">Current: ${esc((item.current_content || '').substring(0, 100))}${(item.current_content || '').length > 100 ? '...' : ''}</p>` : ''}
+                    ${item.current_content ? `<p class="text-xs text-gray-500 mt-1">Current: ${esc((item.current_content || '').substring(0, 100))}${(item.current_content || '').length > 100 ? '...' : ''}</p>` : ''}
                     <p class="text-sm text-gray-700 mt-1">${esc((item.description || '').substring(0, 200))}${(item.description || '').length > 200 ? '...' : ''}</p>
-                    ${fileCount > 0 ? `<div class="mt-2 space-y-1">${(item.files || []).map(f => `<div class="text-xs text-gray-500"><span class="font-medium text-gray-600">${esc(f.title || f.original_name)}</span> <span class="text-gray-400">(${esc(f.original_name)})</span> — ${esc((f.description || '').substring(0, 80))}${(f.description || '').length > 80 ? '...' : ''}</div>`).join('')}</div>` : ''}
+                    ${fileCount > 0 ? `<div class="mt-2 space-y-1">${(item.files || []).map(f => `<div class="text-xs text-gray-500"><span class="font-medium text-gray-600">${esc(f.title || f.original_name)}</span> <span class="text-gray-500">(${esc(f.original_name)})</span> — ${esc((f.description || '').substring(0, 80))}${(f.description || '').length > 80 ? '...' : ''}</div>`).join('')}</div>` : ''}
                 </div>`;
             });
-            html += reviewCard(`Content Changes (${structuredItems.length})`, 'changes', `<div class="space-y-3">${body}</div>`);
+            html += reviewCard(`Content changes (${structuredItems.length})`, 'changes', `<div class="space-y-3">${body}</div>`);
         } else {
             // Generic line items review
             const items = document.querySelectorAll('.line-item');
@@ -2611,7 +2881,7 @@
                 ${briefFiles.length ? `<div class="text-sm text-gray-600"><strong>Files:</strong>${reviewFileList(briefFiles)}</div>` : ''}`);
             html += reviewCard('What it is, and where it lives', 'where', `
                 <p class="text-sm text-gray-900">${esc(typeLabel)}</p>
-                <p class="text-sm text-gray-600"><strong>Main home:</strong> ${esc(selectedSiteName())}</p>
+                <p class="text-sm text-gray-600"><strong>Main home:</strong> ${esc(contentHomeName())}</p>
                 ${extraSites.length ? `<p class="text-sm text-gray-600"><strong>Also on:</strong> ${esc(extraSites.join(', '))}</p>` : ''}`);
         }
 
@@ -2626,19 +2896,19 @@
         }
 
         // Check answers
-        const questions = document.querySelectorAll('.question-group');
+        const questions = laneQuestionGroups();
         if (questions.length > 0) {
             let body = '';
             questions.forEach(group => {
                 const checked = group.querySelector('input[type="radio"]:checked');
                 body += `<p class="text-sm"><span class="text-gray-500">${esc(questionText(group))}</span> <strong class="text-gray-900 ml-1">${checked ? esc(checked.value) : '—'}</strong></p>`;
             });
-            html += reviewCard('Check Answers', 'questions', body);
+            html += reviewCard('Check answers', 'questions', body);
         }
 
         // Contact details
         const priority = document.querySelector('input[name="priority"]:checked')?.value || 'normal';
-        html += reviewCard('Your Details', 'details', `
+        html += reviewCard('Your details', 'details', `
             <p class="text-sm text-gray-900">${esc(document.getElementById('requesterName').value)}</p>
             <p class="text-sm text-gray-600">${esc(document.getElementById('requesterEmail').value)}</p>
             ${document.getElementById('requesterPhone').value ? `<p class="text-sm text-gray-600">${esc(document.getElementById('requesterPhone').value)}</p>` : ''}
@@ -2703,7 +2973,7 @@
         }
 
         const checkAnswers = [];
-        document.querySelectorAll('.question-group').forEach(group => {
+        laneQuestionGroups().forEach(group => {
             const qId = group.dataset.questionId;
             const qText = questionText(group);
             const checked = group.querySelector('input[type="radio"]:checked');
@@ -2713,9 +2983,11 @@
         });
 
         const payload = {
-            site_id: parseInt(document.getElementById('siteSelect').value),
+            // New content's site is its main home, which can differ from step 1.
+            site_id: parseInt(isNew ? contentHomeId() : document.getElementById('siteSelect').value),
             page_url: isNew ? 'new-content' : selectedPage.url,
-            page_title: isNew ? null : (selectedPage ? selectedPage.title : null),
+            page_title: isNew ? null : (selectedPage ? (selectedPage.title || null) : null),
+            page_entered: !isNew && !!(selectedPage && selectedPage.entered),
             cpt_slug: isNew ? 'content' : (selectedPage ? selectedPage.cpt_slug : (getCurrentCptSlug() || 'page')),
             is_new_page: isNew,
             request_type: isNew ? 'content' : 'change',
@@ -2777,7 +3049,7 @@
                 errEl.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-700');
                 errEl.classList.remove('bg-red-50', 'border-red-200', 'text-red-700');
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Submit Request';
+                submitBtn.textContent = 'Submit request';
                 return;
             }
 
@@ -2798,11 +3070,12 @@
                     + '<pre class="mt-1 p-2 bg-gray-100 rounded overflow-auto max-h-40 text-gray-600">HTTP ' + esc(String(res.status)) + ' — ' + esc(contentType) + '\n\n' + esc(responseText.substring(0, 2000)) + '</pre></details>';
                 errEl.classList.remove('hidden');
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Submit Request';
+                submitBtn.textContent = 'Submit request';
                 return;
             }
 
             if (data.success) {
+                draftClosed = true;
                 sessionStorage.removeItem(STORAGE_KEY);
                 window.location.href = data.redirect;
             } else if (data.errors) {
@@ -2817,17 +3090,80 @@
             document.getElementById('submitError').classList.remove('hidden');
         } finally {
             submitBtn.disabled = false;
-            submitBtn.textContent = 'Submit Request';
+            submitBtn.textContent = 'Submit request';
         }
     }
 
-    // Session storage persistence
+    // ---- Keeping a draft through a reload ----
+    // Everything typed is kept in sessionStorage (this tab only) and put back
+    // once the site's pages have loaded. Uploaded files are not: they can't be
+    // re-attached from storage, so the restored draft asks for them again.
+
+    const fieldSelector = 'input:not([type="file"]):not(.sf-file-title), textarea:not(.sf-file-desc), select';
+
+    function collectLineItemsState() {
+        return [...document.querySelectorAll('.line-item')].map(item => ({
+            action: item.querySelector('.action-type:checked')?.value || null,
+            area: item.querySelector('.content-area')?.value || '',
+            current: item.querySelector('.item-current').value,
+            description: item.querySelector('.item-description').value,
+        }));
+    }
+
+    function collectStructuredState() {
+        const areas = [];
+        document.querySelectorAll('#areaAccordion .area-accordion-item').forEach(wrapper => {
+            const box = wrapper.querySelector('.area-checkbox');
+            if (!box || !box.checked) return;
+            const card = wrapper.querySelector('.structured-field');
+            const fields = card ? card.querySelector('.area-form-fields') : null;
+            areas.push({
+                idx: parseInt(wrapper.dataset.areaIdx),
+                action: card ? card.dataset.actionType : '',
+                instances: fields ? fields.querySelectorAll('.sf-group-instance').length : 0,
+                values: fields ? [...fields.querySelectorAll(fieldSelector)].map(el => el.type === 'checkbox' ? el.checked : el.value) : [],
+            });
+        });
+        return { cpt: structuredFormFor, areas };
+    }
+
+    function holdsFiles() {
+        const any = (buckets) => Object.values(buckets).some(list => list && list.length);
+        return briefFiles.length > 0 || any(uploadedFiles) || any(structuredUploadedFiles);
+    }
+
     function saveState() {
+        if (restoring || draftClosed) return;
         try {
+            const exists = document.querySelector('input[name="brief_exists"]:checked');
+            const answers = {};
+            document.querySelectorAll('#checkQuestions .question-group').forEach(group => {
+                const checked = group.querySelector('input[type="radio"]:checked');
+                if (checked) answers[group.dataset.questionId] = checked.value;
+            });
+            const home = document.getElementById('contentHomeSite');
             const state = {
+                step: currentStep,
                 siteId: document.getElementById('siteSelect').value,
                 selectedPage,
+                selectedCpt,
                 lane,
+                govAckFor,
+                items: collectLineItemsState(),
+                structured: collectStructuredState(),
+                hadFiles: holdsFiles(),
+                brief: {
+                    achieve: document.getElementById('briefAchieve').value,
+                    audience: [...document.querySelectorAll('.brief-audience:checked')].map(cb => cb.value),
+                    knowOrDo: document.getElementById('briefKnowOrDo').value,
+                    measure: document.getElementById('briefMeasure').value,
+                    exists: exists ? exists.value : null,
+                    existsDetail: document.getElementById('briefExistsDetail').value,
+                },
+                contentType: document.querySelector('input[name="content_type"]:checked')?.value || null,
+                homeSiteId: home.dataset.chosen ? home.value : null,
+                additionalSites: [...document.querySelectorAll('.additional-site:checked')].map(cb => cb.value),
+                answers,
                 hasDeadline: document.querySelector('input[name="has_deadline"]:checked')?.value || null,
                 deadlineDate: document.getElementById('deadlineDate').value,
                 deadlineReason: document.getElementById('deadlineReason').value,
@@ -2841,14 +3177,13 @@
         } catch (e) {}
     }
 
+    // Puts back what doesn't depend on the site: the requester's details,
+    // deadline and priority. Returns the saved state for the rest.
     function loadState() {
         try {
             const saved = sessionStorage.getItem(STORAGE_KEY);
-            if (!saved) return;
+            if (!saved) return null;
             const state = JSON.parse(saved);
-
-            // Site and page selection are NOT restored — user always starts fresh
-            // to ensure sitemap data is checked for staleness
 
             if (state.hasDeadline) {
                 const radio = document.querySelector(`input[name="has_deadline"][value="${state.hasDeadline}"]`);
@@ -2869,10 +3204,163 @@
                 const priorityRadio = document.querySelector(`input[name="priority"][value="${state.priority}"]`);
                 if (priorityRadio) priorityRadio.checked = true;
             }
-        } catch (e) {}
+            return state;
+        } catch (e) {
+            return null;
+        }
     }
 
-    // Save on input change
+    // Choose the saved site, then finish in applyDraft once its pages load
+    // (the sitemap is still checked for staleness, as on a fresh visit).
+    function restoreDraft(state) {
+        const opt = allSiteOptions.find(o => o.dataset.value === String(state.siteId));
+        if (!opt) { restoring = false; return; }
+        restoring = true;
+        pendingDraft = state;
+        siteHidden.value = opt.dataset.value;
+        siteSearchInput.value = opt.dataset.label;
+        allSiteOptions.forEach(o => o.setAttribute('aria-selected', o === opt ? 'true' : 'false'));
+        loadSitePages(opt.dataset.value);
+    }
+
+    const setChecked = (input, on = true) => {
+        if (!input || input.checked === on) return;
+        input.checked = on;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const setText = (el, value) => {
+        if (!el || value === undefined || value === null) return;
+        el.value = value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    function restoreLineItems(items) {
+        (items || []).forEach((saved, i) => {
+            const item = document.querySelectorAll('.line-item')[i] || addLineItem();
+            if (saved.action) setChecked(item.querySelector(`.action-type[value="${saved.action}"]`));
+            const area = item.querySelector('.content-area');
+            if (area && saved.area) area.value = saved.area;
+            // Current first: it seeds the new wording, which then overwrites it.
+            setText(item.querySelector('.item-current'), saved.current);
+            setText(item.querySelector('.item-description'), saved.description);
+        });
+    }
+
+    function restoreStructured(saved) {
+        if (!saved || saved.cpt !== structuredFormFor) return;
+        (saved.areas || []).forEach(a => {
+            const wrapper = document.querySelector(`#areaAccordion .area-accordion-item[data-area-idx="${a.idx}"]`);
+            if (!wrapper) return;
+            setChecked(wrapper.querySelector('.area-checkbox'));
+            const card = wrapper.querySelector('.structured-field');
+            if (!card || !a.action) return;
+            card.querySelector(`.area-action-btn[data-action="${a.action}"]`)?.click();
+            const fields = card.querySelector('.area-form-fields');
+            for (let n = 1; n < (a.instances || 0); n++) fields.querySelector('.sf-add-instance')?.click();
+            const els = [...fields.querySelectorAll(fieldSelector)];
+            (a.values || []).forEach((v, i) => {
+                const el = els[i];
+                if (!el) return;
+                if (el.type === 'checkbox') setChecked(el, !!v);
+                else if (el.tagName === 'SELECT') { el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }
+                else setText(el, v);
+            });
+        });
+    }
+
+    function restoreBrief(b) {
+        if (!b) return;
+        setText(document.getElementById('briefAchieve'), b.achieve);
+        (b.audience || []).forEach(v => setChecked(document.querySelector(`.brief-audience[value="${v}"]`)));
+        setText(document.getElementById('briefKnowOrDo'), b.knowOrDo);
+        setText(document.getElementById('briefMeasure'), b.measure);
+        if (b.exists) setChecked(document.querySelector(`input[name="brief_exists"][value="${b.exists}"]`));
+        setText(document.getElementById('briefExistsDetail'), b.existsDetail);
+    }
+
+    function applyDraft(d) {
+        if (d.lane) setLane(d.lane);
+
+        if (d.lane === 'change') {
+            if (d.selectedCpt && (siteData.cpts || []).includes(d.selectedCpt)) selectCpt(d.selectedCpt);
+            const page = d.selectedPage;
+            if (page && page.entered) {
+                showPageUrlField(true);
+                pageUrlInput.value = page.url;
+                applyPastedUrl();
+            } else if (page) {
+                const found = (siteData.pages || []).find(p => p.url === page.url);
+                if (found) {
+                    selectedPage = { id: found.id, url: found.url, title: found.page_title || '', cpt_slug: found.cpt_slug };
+                    markSelectedPage();
+                    refreshAllContentAreaFields();
+                    updateBlockedState();
+                }
+            }
+            if (selectedPage) {
+                updateStep3Flow();
+                if (hasRichContentAreas()) restoreStructured(d.structured);
+                else restoreLineItems(d.items);
+            }
+            govAckFor = selectedPage && d.govAckFor === selectedPage.url ? d.govAckFor : null;
+        }
+
+        if (d.lane === 'content') {
+            restoreBrief(d.brief);
+            if (d.contentType) setChecked(document.querySelector(`input[name="content_type"][value="${d.contentType}"]`));
+            if (d.homeSiteId && contentHomeSelect.querySelector(`option[value="${d.homeSiteId}"]`)) {
+                contentHomeSelect.value = d.homeSiteId;
+                contentHomeSelect.dataset.chosen = '1';
+            }
+            renderWhereItLives(d.additionalSites || []);
+        }
+
+        Object.entries(d.answers || {}).forEach(([qId, value]) => {
+            const radio = [...document.querySelectorAll(`input[name="check_q_${qId}"]`)].find(r => r.value === value);
+            setChecked(radio);
+        });
+
+        // Go back to the saved step, but no further than the answers allow.
+        const target = Math.min(Math.max(parseInt(d.step) || 2, 2), totalSteps);
+        currentStep = 2;
+        while (currentStep < target && validateStep(currentStep)) currentStep++;
+        restoring = false;
+        updateUI({ moveFocus: false });
+        governancePassed = currentStep > 2;
+
+        document.getElementById('draftFilesNote').classList.toggle('hidden', !d.hadFiles);
+        document.getElementById('draftRestored').classList.remove('hidden');
+        announce("We've kept what you entered earlier." + (d.hadFiles ? " Files aren't kept, so attach any you need again." : ''));
+    }
+
+    // "Start again" clears the draft but keeps who you are.
+    document.getElementById('startAgainBtn').addEventListener('click', function () {
+        armConfirm(this, 'Clear this request?', () => {
+            discardUploads(briefFiles);
+            Object.values(uploadedFiles).forEach(discardUploads);
+            Object.values(structuredUploadedFiles).forEach(discardUploads);
+            try {
+                sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    requesterName: document.getElementById('requesterName').value,
+                    requesterEmail: document.getElementById('requesterEmail').value,
+                    requesterPhone: document.getElementById('requesterPhone').value,
+                    requesterRole: document.getElementById('requesterRole').value,
+                }));
+            } catch (e) {}
+            draftClosed = true;
+            window.location.reload();
+        });
+    });
+
+    // Save as answers change. Radios and checkboxes fire change, not input.
     document.addEventListener('input', () => setTimeout(saveState, 100));
+    document.addEventListener('change', () => setTimeout(saveState, 100));
+
+    // Initialise, now that everything above is defined.
+    const draft = loadState();
+    if (draft && draft.siteId) restoring = true;
+    addLineItem();
+    updateUI({ moveFocus: false });
+    if (draft && draft.siteId) restoreDraft(draft);
 })();
 </script>

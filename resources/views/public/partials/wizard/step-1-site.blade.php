@@ -15,7 +15,7 @@
             <div class="site-option px-3 py-2 cursor-pointer hover:bg-primary/10 text-sm transition-colors" role="option" aria-selected="false"
                 id="site-option-{{ $site->id }}" data-value="{{ $site->id }}" data-domain="{{ $site->domain }}" data-label="{{ $site->name }} ({{ $site->domain }})">
                 <span class="font-medium text-gray-900">{{ $site->name }}</span>
-                <span class="text-gray-400 ml-1">{{ $site->domain }}</span>
+                <span class="text-gray-500 ml-1">{{ $site->domain }}</span>
             </div>
             @endforeach
         </div>

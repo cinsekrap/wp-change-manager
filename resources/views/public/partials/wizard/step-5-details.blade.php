@@ -15,21 +15,21 @@
                 class="field-input">
         </div>
         <div>
-            <label for="requesterPhone" class="field-label">Phone <span class="text-gray-400">(optional)</span></label>
+            <label for="requesterPhone" class="field-label">Phone <span class="text-gray-500">(optional)</span></label>
             <input type="tel" id="requesterPhone"
                 class="field-input">
         </div>
         <div>
-            <label for="requesterRole" class="field-label">Job title / role <span class="text-gray-400">(optional)</span></label>
+            <label for="requesterRole" class="field-label">Job title / role <span class="text-gray-500">(optional)</span></label>
             <input type="text" id="requesterRole"
                 class="field-input">
         </div>
 
         {{-- Priority selector --}}
         <div class="mt-4 pt-4 border-t border-gray-100">
-            <div class="p-4 bg-gray-50 rounded-lg">
-                <label class="field-label">How urgent is this?</label>
-                <p class="text-xs text-gray-400 mb-3">This helps us prioritise your request. If you're unsure, leave it as Normal.</p>
+            <fieldset class="p-4 bg-gray-50 rounded-lg" aria-describedby="priorityHelp">
+                <legend class="field-label">How urgent is this?</legend>
+                <p id="priorityHelp" class="text-xs text-gray-500 mb-3">This helps us prioritise your request. If you're unsure, leave it as Normal.</p>
                 <div class="space-y-2.5">
                     <label class="flex items-center space-x-2 cursor-pointer">
                         <input type="radio" name="priority" value="low" class="priority-radio h-4 w-4 text-primary border-gray-300">
@@ -48,7 +48,7 @@
                         <span class="text-sm text-gray-700"><strong>Urgent</strong> — Critical &mdash; blocking other work</span>
                     </label>
                 </div>
-            </div>
+            </fieldset>
         </div>
     </div>
 </div>

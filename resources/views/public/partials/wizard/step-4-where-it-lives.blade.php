@@ -11,13 +11,11 @@
             @foreach ($contentTypes as $key => $type)
                 <label class="content-type-option flex items-start gap-3 p-4 border border-gray-300 rounded-lg cursor-pointer">
                     <input type="radio" name="content_type" value="{{ $key }}" class="mt-1 h-4 w-4 text-primary border-gray-300">
+                    {{-- The team's own tag for each type (Need, Self help and so on) stays in
+                         the admin: it means nothing to a requester and squeezed the labels on phones. --}}
                     <span class="flex-1">
-                        <span class="block text-sm font-semibold text-gray-900">{{ $type['label'] }}</span>
+                        <span class="content-type-label block text-sm font-semibold text-gray-900">{{ $type['label'] }}</span>
                         <span class="block text-xs text-gray-500 mt-1">{{ $type['help'] }}</span>
-                    </span>
-                    <span class="shrink-0 self-center text-xs text-gray-500 border border-gray-200 rounded-full px-3 py-1 whitespace-nowrap">
-                        {{ isset($type['tag_article']) ? 'This is' : 'This is a' }}
-                        <strong class="font-bold text-gray-700">{{ $type['tag'] }}</strong>
                     </span>
                 </label>
             @endforeach
@@ -27,15 +25,19 @@
     </div>
 
     <div class="mb-6">
-        <span class="field-label">Its main home <span class="text-red-500">*</span></span>
-        <p class="field-help">Where it gets written, reviewed and kept up to date. You picked this at step 1 — change it if this isn't really its home.</p>
-        <div id="contentHomeSite" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white"></div>
+        <label for="contentHomeSite" class="field-label">Its main home <span class="text-red-500">*</span></label>
+        <p id="contentHomeHelp" class="field-help">Where it gets written, reviewed and kept up to date. This starts as the website you picked at step 1; change it if this isn't really its home.</p>
+        <select id="contentHomeSite" aria-describedby="contentHomeHelp" class="field-input bg-white">
+            @foreach($sites as $site)
+                <option value="{{ $site->id }}">{{ $site->name }} ({{ $site->domain }})</option>
+            @endforeach
+        </select>
     </div>
 
     <div class="mb-6">
-        <span class="field-label">Might also work on <span class="text-gray-400">(optional)</span></span>
+        <span id="additionalSitesLabel" class="field-label">Might also work on <span class="text-gray-500">(optional)</span></span>
         <p class="text-xs text-gray-500 mb-3">Could this content work on another website too?</p>
-        <div id="additionalSites" class="space-y-2"></div>
+        <div id="additionalSites" class="space-y-2" role="group" aria-labelledby="additionalSitesLabel"></div>
     </div>
 
     <div id="sharedContentNotice" class="hidden p-4 bg-blue-50 border border-blue-200 rounded-lg">
