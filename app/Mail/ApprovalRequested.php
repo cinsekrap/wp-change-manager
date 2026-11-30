@@ -36,7 +36,7 @@ class ApprovalRequested extends Mailable
         return new Content(
             view: 'emails.approval-requested',
             with: [
-                'approverName' => $this->approver->name,
+                'approverName' => $this->approver->displayName(),
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'pageTitle' => $this->changeRequest->subjectDescription(),
@@ -82,7 +82,7 @@ class ApprovalRequested extends Mailable
             'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $pageTitle,
-            'approver_name' => $this->approver->name,
+            'approver_name' => $this->approver->displayName(),
             'requester_name' => $this->changeRequest->requester_name,
             'item_count' => (string) $this->changeRequest->items->count(),
             'deadline_date' => $this->changeRequest->deadline_date?->format('j M Y') ?? '',

@@ -38,7 +38,7 @@ class GroupApprovalSatisfied extends Mailable
         return new Content(
             view: 'emails.group-approval-satisfied',
             with: [
-                'approverName' => $this->approver->name,
+                'approverName' => $this->approver->displayName(),
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'pageTitle' => $this->changeRequest->subjectDescription(),
@@ -57,7 +57,7 @@ class GroupApprovalSatisfied extends Mailable
             'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $this->changeRequest->subjectDescription(),
-            'approver_name' => $this->approver->name,
+            'approver_name' => $this->approver->displayName(),
             'satisfied_by' => $this->satisfiedBy,
             'group_name' => $this->approver->group,
         ];

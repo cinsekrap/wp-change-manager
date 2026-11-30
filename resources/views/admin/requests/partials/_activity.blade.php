@@ -1,4 +1,9 @@
 {{-- What has happened: notes, status changes, approvals and email, merged. --}}
+@php
+    $currentHash = $changeRequest->isContentRequest() ? $changeRequest->draftContentHash() : null;
+    // The email log is for super admins; everyone else sees the row unlinked.
+    $canSeeEmailLog = auth()->user()?->isSuperAdmin() ?? false;
+@endphp
 <div class="card card-body">
     <h2 class="card-title mb-4">Activity</h2>
 
@@ -37,7 +42,13 @@
                         $isContent = $changeRequest->isContentRequest();
                         $ring = $approved ? 'bg-green-100' : ($isContent ? 'bg-amber-100' : 'bg-red-100');
                         $dot = $approved ? 'bg-green-500' : ($isContent ? 'bg-amber-500' : 'bg-red-500');
-                        $verb = $approved ? 'approved this request' : ($isContent ? 'asked for changes' : 'rejected this request');
+                        // Content approval is of one version of the copy, so say which.
+                        $verb = match (true) {
+                            $approved && $isContent && ($activity->content_hash ?? null) => $activity->content_hash === $currentHash ? 'approved this version' : 'approved an earlier version',
+                            $approved => 'approved this request',
+                            $isContent => 'asked for changes',
+                            default => 'rejected this request',
+                        };
                     @endphp
                     <div class="flex-shrink-0 w-6 h-6 rounded-full {{ $ring }} flex items-center justify-center ring-4 ring-white z-10">
                         <div class="w-2 h-2 rounded-full {{ $dot }}"></div>
@@ -66,7 +77,12 @@
                     </div>
                     <div class="flex-1 min-w-0">
                         <p class="text-sm text-gray-700">
-                            <span class="font-medium">{{ $activity->subject }}</span>
+                            @if($canSeeEmailLog && ($activity->id ?? null))
+                                <a href="{{ route('admin.settings.email-log.show', $activity->id) }}" target="_blank"
+                                   class="font-medium text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">{{ $activity->subject }}</a>
+                            @else
+                                <span class="font-medium">{{ $activity->subject }}</span>
+                            @endif
                             <span class="text-gray-400">&rarr;</span> {{ $activity->recipient }}
                             @if($activity->status === 'failed')
                                 <span class="text-xs text-red-500 font-medium ml-1">Failed</span>

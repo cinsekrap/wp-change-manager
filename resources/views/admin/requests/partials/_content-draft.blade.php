@@ -2,9 +2,15 @@
 @if($changeRequest->isContentRequest())
 @php
     $approvers = $changeRequest->approvers;
-    $names = fn ($list) => $list->pluck('name')->join(', ', ' and ');
+    $names = fn ($list) => $list->map(fn ($a) => $a->displayName())->join(', ', ' and ');
     $on = fn ($approver) => $approver->responded_at ? $approver->responded_at->format('j M Y') : null;
     $terminal = in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES);
+    $live = $changeRequest->status === 'done';
+    // Editing approved copy takes it back to Being Written from any of these.
+    $postApproval = in_array($changeRequest->status, \App\Models\ChangeRequest::POST_REFERRED_STATUSES, true);
+    $backToWriting = $live
+        ? 'This content is live. Changing the copy takes it back to Being Written, and it needs clinical sign-off again before you mark it Live.'
+        : 'Changing the copy takes it back to Being Written, and it needs clinical sign-off again.';
 
     // Locked only when every approver has signed off this exact text. A
     // partial sign-off still binds to the copy, so editing withdraws it —
@@ -17,9 +23,15 @@
     $askedForChanges = $approvers->where('status', 'rejected');
     $pending = $approvers->where('status', 'pending');
 
-    // Out with clinicians: someone is reading this copy now, and approves
-    // whatever it says when they click.
-    $outForSignOff = !$terminal && !$signedOff && $pending->isNotEmpty();
+    // Out with clinicians: someone has been emailed this copy, still holds a
+    // working link, and approves whatever it says when they click. Someone
+    // chosen but not yet emailed has seen nothing.
+    $out = $approvers->filter(fn ($a) => $a->isOutForDecision());
+    $notSent = $pending->reject(fn ($a) => $a->isOutForDecision());
+    $outForSignOff = !$terminal && !$signedOff && !$changeRequest->approval_overridden && $out->isNotEmpty();
+
+    // Last round's notes, until the revised copy is emailed.
+    $lastRound = $signedOff || $terminal ? collect() : $changeRequest->lastRoundFeedback();
 
     $brief = $changeRequest->content_brief ?? [];
     $audiences = config('content-audiences');
@@ -64,7 +76,7 @@
     @if($changeRequest->staleApprovals()->isNotEmpty())
         <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
             <p class="text-sm text-amber-800 mb-2">This copy has changed since it was approved, so the sign-off no longer applies.</p>
-            <p class="text-sm text-amber-700">Nothing is sent automatically — use <strong class="font-semibold">Send for approval</strong> in the sidebar when the copy is ready to go back to the approvers.</p>
+            <p class="text-sm text-amber-700">Nothing is sent automatically — use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar when the copy is ready to go back to the approvers.</p>
         </div>
     @endif
 
@@ -74,15 +86,17 @@
         <div class="mb-4 p-4 bg-sky-50 border border-sky-200 rounded-lg" data-sign-off-strip>
             <p class="text-sm font-semibold text-sky-900 mb-1">Out for clinical sign-off</p>
             <ul class="text-sm text-sky-800 space-y-0.5">
-                @foreach($pending as $approver)
-                    @php $askedAt = $approver->requested_at ?? $approver->created_at; @endphp
-                    <li>With {{ $approver->name }}{{ $askedAt ? ' since '.$askedAt->format('j M Y') : '' }}</li>
+                @foreach($out as $approver)
+                    <li>With {{ $approver->displayName() }} since {{ $approver->requested_at->format('j M Y') }}</li>
                 @endforeach
                 @foreach($approvedThis as $approver)
-                    <li>{{ $approver->name }} approved this version{{ $on($approver) ? ' on '.$on($approver) : '' }}</li>
+                    <li>{{ $approver->displayName() }} approved this version{{ $on($approver) ? ' on '.$on($approver) : '' }}</li>
+                @endforeach
+                @foreach($notSent as $approver)
+                    <li class="text-sky-700">{{ $approver->displayName() }}: not sent yet</li>
                 @endforeach
             </ul>
-            <p class="mt-2 text-sm text-sky-800">Saving a change here changes what they are approving, so they will need to be asked again.</p>
+            <p class="mt-2 text-sm text-sky-800">Their link always shows the copy as it stands, so if you save a change here they see the new version when they open it.</p>
         </div>
     @endif
 
@@ -101,7 +115,7 @@
                 @foreach($askedForChanges as $approver)
                     <li class="p-3 bg-white border border-amber-200 rounded-lg">
                         <p class="text-xs font-semibold text-amber-800">
-                            {{ $approver->name }}@if($on($approver)) <span class="font-normal text-amber-700">&middot; {{ $on($approver) }}</span>@endif
+                            {{ $approver->displayName() }}@if($on($approver)) <span class="font-normal text-amber-700">&middot; {{ $on($approver) }}</span>@endif
                         </p>
                         @if(filled($approver->notes))
                             <blockquote class="mt-1 text-sm text-gray-700 whitespace-pre-wrap">{{ $approver->notes }}</blockquote>
@@ -111,14 +125,31 @@
                     </li>
                 @endforeach
             </ul>
-            <p class="text-sm text-amber-700">When the copy is ready, use <strong class="font-semibold">Send for approval</strong> in the sidebar — the new version goes to every approver.</p>
+            <p class="text-sm text-amber-700">Save your revision, then use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar — the new version goes to every approver.</p>
+        </div>
+    @elseif($lastRound->isNotEmpty())
+        {{-- Saving the revision resets their answers for the next round. What
+             they asked for stays here until the new copy goes to them. --}}
+        <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg" data-last-round>
+            <p class="text-sm font-semibold text-amber-800 mb-3">Feedback from the last round</p>
+            <ul class="space-y-2 mb-3">
+                @foreach($lastRound as $said)
+                    <li class="p-3 bg-white border border-amber-200 rounded-lg">
+                        <p class="text-xs font-semibold text-amber-800">
+                            {{ $said['approver']->displayName() }}@if($said['date']) <span class="font-normal text-amber-700">&middot; {{ $said['date']->format('j M Y') }}</span>@endif
+                        </p>
+                        <blockquote class="mt-1 text-sm text-gray-700 whitespace-pre-wrap">{{ $said['approver']->notes }}</blockquote>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="text-sm text-amber-700">When the revision is ready, use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar.</p>
         </div>
     @endif
 
     @php
         // "Dr Helen Johal (3 Nov 2026) and Dr Cara Byrne (4 Nov 2026)"
         $signatories = $approvedThis
-            ->map(fn ($a) => $a->name.($on($a) ? ' ('.$on($a).')' : ''))
+            ->map(fn ($a) => $a->displayName().($on($a) ? ' ('.$on($a).')' : ''))
             ->join(', ', ' and ');
     @endphp
 
@@ -130,6 +161,9 @@
                 Clinically approved by {{ $signatories }}.
                 Editing this copy withdraws {{ $approvedThis->count() === 1 ? 'that approval' : 'those approvals' }} and returns it to you to send for approval.
             </p>
+            @if($postApproval)
+                <p class="mt-2 text-sm font-medium text-green-800" data-back-to-writing>{{ $backToWriting }}</p>
+            @endif
         </div>
 
         <div class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-100 text-gray-700 whitespace-pre-wrap">{{ $changeRequest->draft_content }}</div>
@@ -146,15 +180,21 @@
         @if($signedOff)
             <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
                 <p class="text-sm font-semibold text-amber-800 mb-1">Unlocked — saving withdraws the approval</p>
+                @if($postApproval)
+                    <p class="text-sm font-medium text-amber-800 mb-1" data-back-to-writing>{{ $backToWriting }}</p>
+                @endif
                 <p class="text-sm text-amber-700">Saving a change here withdraws the sign-off from {{ $signatories }} and returns it to you to send for approval. Leave without saving and nothing changes.</p>
             </div>
         @endif
 
         @php
+            // Anyone with a live link sees whatever the copy says when they open
+            // it, so an edit reaches them without asking again.
+            $theyWillSee = $outForSignOff ? $names($out).' will see the new version when they open their link.' : null;
             $confirm = match (true) {
-                $changeRequest->hasBoundApproval() && $outForSignOff => 'This withdraws the clinical approval already given to this copy, and '.$names($pending).' will need to be asked again. Continue?',
-                $changeRequest->hasBoundApproval() => 'This withdraws the clinical approval already given to this copy. Continue?',
-                $outForSignOff => $names($pending).' will need to be asked again about the new version. Save anyway?',
+                $changeRequest->hasBoundApproval() && $postApproval => $backToWriting.' Continue?',
+                $changeRequest->hasBoundApproval() => trim('This withdraws the clinical approval already given to this copy. '.$theyWillSee).' Continue?',
+                $outForSignOff => $theyWillSee.' Save anyway?',
                 default => null,
             };
         @endphp

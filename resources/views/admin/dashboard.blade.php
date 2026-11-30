@@ -250,11 +250,11 @@
                 <dd class="page-title mt-1">{{ $approvals['responded'] }}</dd>
             </div>
             <div>
-                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Rejections</dt>
-                <dd class="text-2xl font-semibold {{ $approvals['rejected'] ? 'text-red-600' : 'text-gray-700' }} mt-1">{{ $approvals['rejected'] }}</dd>
+                <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide">Rejected or changes asked</dt>
+                <dd class="text-2xl font-semibold {{ $approvals['rejected'] ? 'text-amber-700' : 'text-gray-700' }} mt-1">{{ $approvals['rejected'] }}</dd>
             </div>
         </dl>
-        <p class="text-xs text-gray-500 mt-3">Response time is measured from when the approver was asked to when they responded.</p>
+        <p class="text-xs text-gray-500 mt-3">Response time is measured from when the approver was asked to when they responded. Every round counts: content sent back for changes twice counts twice.</p>
     </div>
 
     {{-- Access requests --}}

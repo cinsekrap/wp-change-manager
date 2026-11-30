@@ -26,7 +26,11 @@ class ChangeRequestNote extends Model
         'Item #', 'Priority changed from ', 'Assigned to ', 'Unassigned', 'Bulk assigned to ', 'Bulk unassigned',
         'Approval override cleared', 'Added approver: ', 'Removed approver: ', 'Added default approvers',
         'Sent for approval', 'Approval email resent to ', 'Approval gate overridden', 'Training email ', 'Training confirmed by ',
-        'Clinical approval not given', 'Clarification response received', 'Automated chase',
+        'Clarification response received', 'Automated chase',
+        // A clinician's "no" on content. The older wording stays so notes
+        // written before the change are still recognised.
+        'Asked for changes: ', 'Clinical approval not given',
+        ChangeRequest::COPY_CHANGED_NOTE,
     ];
 
     private const QUESTION_PREFIX = 'Clarification requested: ';

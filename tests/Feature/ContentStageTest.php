@@ -86,7 +86,7 @@ class ContentStageTest extends TestCase
     public function test_awaiting_approval_names_who_it_is_waiting_on(): void
     {
         $request = $this->content(['status' => 'awaiting_approval', 'draft_content' => 'Some copy.']);
-        $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'x']);
+        $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'x', 'requested_at' => now()]);
 
         $this->assertStringContainsString('Waiting on Dr Cara Byrne', $this->stage($request));
     }

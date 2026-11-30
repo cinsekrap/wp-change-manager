@@ -138,6 +138,7 @@ class ClosedRequestApprovalTest extends TestCase
             'email' => 'h.johal@example.nhs.uk',
             'status' => 'pending',
             'token' => \App\Models\ChangeRequestApprover::generateToken(),
+            'requested_at' => now(),
         ]);
 
         $this->loginAsAdmin();
@@ -158,6 +159,7 @@ class ClosedRequestApprovalTest extends TestCase
                 'email' => $email,
                 'status' => 'pending',
                 'token' => \App\Models\ChangeRequestApprover::generateToken(),
+                'requested_at' => now(),
             ]);
         }
         $request->approvers()->create([

@@ -153,6 +153,14 @@ return [
         'placeholders' => ['subject', 'reference', 'approver_name', 'content_title'],
     ],
 
+    'content_changes_asked' => [
+        'name' => 'Changes Asked For (to other clinicians)',
+        'description' => 'Sent to the other clinicians who had the copy when one of them asks for changes. Their link stops working until the revised copy is sent to them.',
+        'subject' => 'Changes asked for: {subject} — nothing to do yet',
+        'body' => '{colleague_name} has asked for changes to {content_title}. You don\'t need to do anything now; we\'ll send you the revised copy.',
+        'placeholders' => ['subject', 'reference', 'content_title', 'approver_name', 'colleague_name'],
+    ],
+
     'content_published' => [
         'name' => 'Content Published',
         'description' => 'Sent to the suggester when their content goes live, listing every site it was published to.',

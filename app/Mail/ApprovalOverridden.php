@@ -37,7 +37,7 @@ class ApprovalOverridden extends Mailable
         return new Content(
             view: 'emails.approval-overridden',
             with: [
-                'approverName' => $this->approver->name,
+                'approverName' => $this->approver->displayName(),
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'pageTitle' => $this->changeRequest->subjectDescription(),
@@ -55,7 +55,7 @@ class ApprovalOverridden extends Mailable
             'subject' => $this->requestSubject(),
             'site_name' => $this->changeRequest->site->name ?? 'Unknown site',
             'page_title' => $this->changeRequest->subjectDescription(),
-            'approver_name' => $this->approver->name,
+            'approver_name' => $this->approver->displayName(),
             'overridden_by' => $this->changeRequest->approvalOverriddenByUser->name ?? 'Unknown',
         ];
     }
