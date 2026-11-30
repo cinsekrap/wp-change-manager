@@ -7,8 +7,8 @@
         </div>
         <div class="space-y-3">
             <div>
-                <label class="block text-xs font-medium text-gray-500 mb-1">Action type <span class="text-red-500">*</span></label>
-                <div class="action-type-group flex space-x-4">
+                <p class="action-type-label block text-xs font-medium text-gray-500 mb-1">Action type <span class="text-red-500">*</span></p>
+                <div class="action-type-group flex space-x-4" role="radiogroup">
                     <label class="flex items-center space-x-1 cursor-pointer">
                         <input type="radio" name="" value="add" class="action-type h-4 w-4 text-primary border-gray-300">
                         <span class="text-sm">Add</span>
@@ -24,12 +24,16 @@
                 </div>
             </div>
             <div class="content-area-container">
-                <label class="block text-xs font-medium text-gray-500 mb-1">Content area <span class="text-gray-400">(optional)</span></label>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Content area <span class="text-gray-500 font-normal">(optional)</span></label>
             </div>
             {{-- Current content (changes only) --}}
             <div class="item-current-container hidden">
                 {{-- Neutral until it's actually wrong: a red box here read as an error before anyone had typed. --}}
-                <label class="block text-xs font-medium text-gray-500 mb-1">Current content <span class="text-red-500">*</span></label>
+                <div class="flex flex-wrap items-baseline justify-between gap-x-3 mb-1">
+                    <label class="block text-xs font-medium text-gray-500">Current content <span class="text-red-500">*</span></label>
+                    {{-- So the wording can be copied from the live page rather than retyped. --}}
+                    <a href="#" target="_blank" rel="noopener noreferrer" class="open-page-link hidden text-xs text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">Open this page in a new tab</a>
+                </div>
                 <textarea class="field-input item-current"
                     rows="3" placeholder="Paste exactly what's on the page now, so we can see what changes..."></textarea>
             </div>
@@ -43,11 +47,11 @@
             </div>
             {{-- Live diff preview (changes only) --}}
             <div class="diff-preview-container hidden">
-                <label class="block text-xs font-medium text-gray-500 mb-1">Preview of your changes</label>
+                <p class="block text-xs font-medium text-gray-500 mb-1">Preview of your changes</p>
                 <div class="diff-preview text-sm text-gray-800 whitespace-pre-wrap leading-relaxed p-3 bg-gray-50 border border-gray-200 rounded-lg min-h-[2.5rem]"></div>
             </div>
             <div>
-                <label class="block text-xs font-medium text-gray-500 mb-1">Attachments <span class="text-gray-400">(max 5 files, 128MB each)</span></label>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Attachments <span class="text-gray-500 font-normal">(max 5 files, 128MB each)</span></label>
                 <input type="file" class="file-input text-sm file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" multiple accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.mp4,.mov,.webm,.avi">
                 <div class="file-list mt-2 space-y-1" aria-live="polite"></div>
             </div>

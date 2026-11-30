@@ -65,29 +65,98 @@ class SuggestionsController extends Controller
      * Backs the "does something like this already exist?" field on the brief.
      * This is the queue's business case: catching a duplicate at the moment
      * someone is about to ask for one.
+     *
+     * The query is the requester's whole "what is this trying to achieve?"
+     * sentence, which never appears verbatim in a short title. So it is cut to
+     * its meaningful words, and a suggestion matches when it shares at least
+     * two of them, or every meaningful word of its title.
      */
     public function search(Request $request)
     {
-        $search = trim((string) $request->query('q', ''));
+        $words = self::significantWords(mb_substr((string) $request->query('q', ''), 0, 500));
 
-        if (mb_strlen($search) < 3) {
+        if ($words === []) {
             return response()->json(['results' => []]);
         }
 
-        // Deliberately includes published content: "it already exists" is most often
-        // true of something that is finished.
-        $results = $this->publicQuery()
-            ->where('public_title', 'like', '%'.$search.'%')
-            ->limit(5)
-            ->get()
-            ->map(fn ($cr) => [
-                'reference' => $cr->reference,
-                'title' => $cr->public_title,
-                'status' => ChangeRequest::statusLabel($cr->status, 'content'),
-                'sites' => $cr->allSites()->pluck('name')->all(),
+        // Narrow in SQL with a LIKE per word (portable across databases), then
+        // score in PHP. The working title is matched but never returned: only
+        // the public title is written for publication.
+        $candidates = $this->publicQuery()
+            ->addSelect('page_title')
+            ->where(function ($q) use ($words) {
+                foreach (array_slice($words, 0, 12) as $word) {
+                    $q->orWhere('public_title', 'like', '%'.$word.'%')
+                        ->orWhere('page_title', 'like', '%'.$word.'%');
+                }
+            })
+            ->orderByDesc('created_at')
+            ->limit(100)
+            ->get();
+
+        $results = $candidates
+            ->map(function ($cr) use ($words) {
+                $titleWords = self::significantWords($cr->public_title.' '.$cr->page_title);
+                $shared = count(array_intersect($words, $titleWords));
+                $publicWords = self::significantWords((string) $cr->public_title);
+                $strong = $publicWords !== [] && array_diff($publicWords, $words) === [];
+
+                return ['cr' => $cr, 'score' => $shared + ($strong ? 10 : 0), 'match' => $shared >= 2 || $strong];
+            })
+            ->filter(fn ($row) => $row['match'])
+            ->sortByDesc('score')
+            ->take(5)
+            ->values()
+            ->map(fn ($row) => [
+                'reference' => $row['cr']->reference,
+                'title' => $row['cr']->public_title,
+                'status' => ChangeRequest::statusLabel($row['cr']->status, 'content'),
+                'live' => $row['cr']->status === 'done',
+                // Searches on the public list include Live content, so the link
+                // finds the item whatever its stage.
+                'url' => route('suggestions', ['q' => $row['cr']->public_title]),
+                'sites' => $row['cr']->allSites()->pluck('name')->all(),
             ]);
 
         return response()->json(['results' => $results]);
+    }
+
+    /** Words too common to say two suggestions are about the same thing. */
+    private const STOP_WORDS = [
+        'a', 'about', 'after', 'all', 'also', 'an', 'and', 'any', 'are', 'as', 'at', 'be', 'been', 'before',
+        'being', 'but', 'by', 'can', 'could', 'did', 'do', 'does', 'doing', 'for', 'from', 'get', 'gets',
+        'had', 'has', 'have', 'having', 'he', 'her', 'here', 'him', 'his', 'how', 'if', 'in', 'into', 'is',
+        'it', 'its', 'just', 'keep', 'know', 'like', 'make', 'makes', 'many', 'may', 'more', 'most', 'much',
+        'must', 'need', 'needs', 'new', 'no', 'not', 'now', 'of', 'off', 'on', 'once', 'one', 'only', 'or',
+        'other', 'our', 'out', 'over', 'own', 'people', 'person', 'page', 'pages', 'same', 'she', 'should',
+        'so', 'some', 'such', 'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they',
+        'this', 'those', 'through', 'to', 'too', 'under', 'until', 'up', 'us', 'use', 'very', 'want',
+        'was', 'way', 'we', 'well', 'were', 'what', 'when', 'where', 'which', 'while', 'who', 'why', 'will',
+        'with', 'would', 'you', 'your', 'content', 'information', 'website', 'site', 'help', 'find',
+        'better', 'clear', 'clearer', 'easier', 'understand', 'stop', 'tell', 'told', 'ask', 'asking',
+    ];
+
+    /**
+     * Lower-cased, de-duplicated meaningful words, with a plural "s" trimmed
+     * so "referrals" and "referral" count as the same word.
+     *
+     * @return list<string>
+     */
+    private static function significantWords(string $text): array
+    {
+        $words = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $out = [];
+        foreach ($words as $word) {
+            if (mb_strlen($word) < 3 || in_array($word, self::STOP_WORDS, true)) {
+                continue;
+            }
+            if (mb_strlen($word) > 4 && str_ends_with($word, 's') && ! str_ends_with($word, 'ss')) {
+                $word = mb_substr($word, 0, -1);
+            }
+            $out[$word] = true;
+        }
+
+        return array_keys($out);
     }
 
     public function watch(Request $request, string $reference)

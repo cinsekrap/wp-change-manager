@@ -51,7 +51,23 @@
 
         </x-admin.form-section>
 
-        <x-admin.form-section title="When it appears" help="Order in the list, and whether it is asked at all.">
+        <x-admin.form-section title="When it appears" help="Which requests it is asked on, its order in the list, and whether it is asked at all.">
+        <fieldset class="field">
+            <legend class="field-label">Applies to</legend>
+            <p class="field-help">New content is written by the team, so questions about the requester's own wording usually only suit change requests.</p>
+            @php $appliesTo = old('applies_to', $question->applies_to ?? 'change'); @endphp
+            <div class="flex flex-wrap gap-x-6 gap-y-2">
+                @foreach(\App\Models\CheckQuestion::APPLIES_TO as $value => $label)
+                <label class="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                    <input type="radio" name="applies_to" value="{{ $value }}" {{ $appliesTo === $value ? 'checked' : '' }}
+                        class="h-4 w-4 text-primary border-gray-300">
+                    {{ $label }}
+                </label>
+                @endforeach
+            </div>
+            @error('applies_to') <p class="field-error">{{ $message }}</p> @enderror
+        </fieldset>
+
         <div class="field">
             <label for="sort_order" class="field-label">Sort order</label>
             <input type="number" name="sort_order" id="sort_order" value="{{ old('sort_order', $question->sort_order ?? 0) }}" min="0"

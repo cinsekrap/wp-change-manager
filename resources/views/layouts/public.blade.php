@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Website Change Request') — {{ config('app.name') }}</title>
+    <title>@yield('title', 'Request a website change') — {{ config('app.name') }}</title>
     @include('layouts.partials.head')
 </head>
 <body class="bg-gray-50 min-h-screen flex flex-col">

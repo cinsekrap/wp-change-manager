@@ -14,7 +14,7 @@
                 Next &rarr;
             </button>
             <button type="button" id="submitBtn" class="btn btn-primary hidden w-full sm:w-auto">
-                Submit Request
+                Submit request
             </button>
         </div>
     </div>
@@ -23,28 +23,27 @@
 {{-- Announces what's stopping the wizard moving on; the inline messages say it visibly. --}}
 <p id="wizardAnnounce" class="sr-only" role="status" aria-live="polite"></p>
 
-{{-- Governance acknowledgement (shown when advancing past step 2 / page selection) --}}
+{{-- Governance acknowledgement, shown when leaving step 2 on the change lane. New
+     content has no gate: its brief already asks whether something similar exists. --}}
 <div id="governanceGate" class="hidden mt-4 p-4 bg-white border border-gray-200 border-l-4 border-l-primary rounded-lg">
-    <p class="text-sm font-semibold text-gray-900">Before you continue</p>
+    <h3 class="text-sm font-semibold text-gray-900">Before you continue</h3>
     <p class="mt-1 text-sm text-gray-600">Website changes are a managed process. Every request is reviewed and approved before anything goes live, so it's important your request is accurate.</p>
 
-    {{-- Existing-page acknowledgements --}}
-    <div id="govExistingChecks" class="hidden mt-3 space-y-2">
-        <label class="flex items-start space-x-2 cursor-pointer">
-            <input type="checkbox" class="gov-check mt-0.5 h-4 w-4 text-primary border-gray-300 rounded accent-primary">
-            <span class="text-sm text-gray-700">I've selected the correct page. If the page I need isn't listed, I'll contact the marketing team rather than picking another one.</span>
-        </label>
-        <label class="flex items-start space-x-2 cursor-pointer">
-            <input type="checkbox" class="gov-check mt-0.5 h-4 w-4 text-primary border-gray-300 rounded accent-primary">
-            <span class="text-sm text-gray-700">I'm requesting changes to this existing page &mdash; not asking for a new page to be created. <span class="text-gray-500">(Need a new page? Go back and tick &ldquo;This is a new page&rdquo;.)</span></span>
-        </label>
+    {{-- The page being confirmed, so nobody ticks "this is the right page" blind. --}}
+    <div id="govPage" class="mt-3 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+        <p class="text-xs text-gray-500">The page you chose</p>
+        <p id="govPageTitle" class="text-sm font-semibold text-gray-900 break-words"></p>
+        <a id="govPageLink" href="#" target="_blank" rel="noopener noreferrer" class="text-sm text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">Open the page in a new tab</a>
     </div>
 
-    {{-- New-page acknowledgement --}}
-    <div id="govNewChecks" class="hidden mt-3 space-y-2">
+    <div id="govExistingChecks" class="mt-3 space-y-2">
         <label class="flex items-start space-x-2 cursor-pointer">
             <input type="checkbox" class="gov-check mt-0.5 h-4 w-4 text-primary border-gray-300 rounded accent-primary">
-            <span class="text-sm text-gray-700">I've checked and this page doesn't already exist on the site.</span>
+            <span class="text-sm text-gray-700">This is the page I want to change. If it wasn't in the list, I pasted its address rather than picking another page.</span>
+        </label>
+        <label class="flex items-start space-x-2 cursor-pointer">
+            <input type="checkbox" class="gov-check mt-0.5 h-4 w-4 text-primary border-gray-300 rounded accent-primary">
+            <span class="text-sm text-gray-700">I'm asking for changes to this existing page, not for new content. <span class="text-gray-500">(Need something new? Go back and choose &ldquo;Something new&rdquo;.)</span></span>
         </label>
     </div>
 

@@ -19,7 +19,7 @@
             <div>
                 <label for="deadlineDate" class="block text-xs font-medium text-gray-500 mb-1">When is this needed by?</label>
                 <input type="date" id="deadlineDate" min="{{ now()->addDay()->format('Y-m-d') }}" class="field-input">
-                <p class="mt-1 text-xs text-gray-400">Must be at least 1 day from today.</p>
+                <p class="mt-1 text-xs text-gray-500">Must be at least 1 day from today.</p>
             </div>
             <div>
                 <label for="deadlineReason" class="block text-xs font-medium text-gray-500 mb-1">Why is this date important?</label>
@@ -31,7 +31,8 @@
 
     <div id="checkQuestions" class="space-y-6">
         @foreach($questions as $question)
-        <div class="question-group" data-question-id="{{ $question->id }}" data-required="{{ $question->is_required ? '1' : '0' }}">
+        {{-- Every active question is on the page; the script shows the ones for the chosen lane. --}}
+        <div class="question-group" data-question-id="{{ $question->id }}" data-required="{{ $question->is_required ? '1' : '0' }}" data-applies-to="{{ $question->applies_to ?? 'change' }}">
             <p class="text-sm font-medium text-gray-700 mb-2" id="check-q-label-{{ $question->id }}">
                 <span class="question-text">{{ $question->question_text }}</span>
                 @if($question->is_required) <span class="text-red-500" aria-hidden="true">*</span> @endif
@@ -47,6 +48,9 @@
                 </label>
                 @endforeach
             </div>
+            {{-- Shown when an answer that doesn't pass is chosen: it stops the request
+                 going straight to approval, and the requester should know. --}}
+            <p class="check-note hidden mt-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2" aria-live="polite"></p>
         </div>
         @endforeach
     </div>

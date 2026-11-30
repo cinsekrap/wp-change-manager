@@ -42,9 +42,9 @@ class CheckQuestionController extends Controller
 
     public function update(UpdateCheckQuestionRequest $request, CheckQuestion $question)
     {
-        $oldValues = $question->only(['question_text', 'sort_order', 'is_active']);
+        $oldValues = $question->only(['question_text', 'sort_order', 'is_active', 'applies_to']);
         $question->update($request->validated());
-        $newValues = $question->only(['question_text', 'sort_order', 'is_active']);
+        $newValues = $question->only(['question_text', 'sort_order', 'is_active', 'applies_to']);
 
         AuditService::log(
             action: 'updated',

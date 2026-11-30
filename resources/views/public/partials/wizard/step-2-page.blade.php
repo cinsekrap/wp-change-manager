@@ -1,5 +1,4 @@
-{{-- Step 2: which lane. The page picker below is unchanged; it just no longer carries
-     the "this is a new page" checkbox, which the content lane replaces. --}}
+{{-- Step 2: which lane, and for a change, which page. --}}
 <div class="card card-body wizard-step hidden" data-step="2" data-panel="page">
 
     <div class="flex items-center gap-2 mb-5 pb-4 border-b border-gray-100">
@@ -27,7 +26,7 @@
         </label>
     </div>
 
-    {{-- Change lane: today's picker, unchanged --}}
+    {{-- Change lane: the page picker --}}
     <div id="lanePickerWrap" class="hidden">
         <div id="cptTabs" class="flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter pages by type"></div>
 
@@ -39,6 +38,23 @@
         {{-- Page rows are radio buttons, so arrow keys move between them and screen readers announce the choice. --}}
         <div id="pageList" role="radiogroup" aria-label="Choose the page to change" class="max-h-64 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100"></div>
         <p id="pageListStatus" class="sr-only" role="status"></p>
+
+        {{-- The sitemap can miss pages. Rather than pick the nearest one, paste its address. --}}
+        <div id="pageNotListed" class="mt-3">
+            <button type="button" id="pageUrlToggle" aria-expanded="false" aria-controls="pageUrlWrap"
+                class="text-sm text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">Can't find it? Paste the page address</button>
+            <div id="pageUrlWrap" class="hidden mt-3 p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                <label for="pageUrlInput" class="field-label">Page address</label>
+                <p id="pageUrlHelp" class="field-help">Open the page in your browser and copy the address from the top of the window. It must be a page on <span class="page-url-domain font-medium"></span>.</p>
+                <input type="url" id="pageUrlInput" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="pageUrlHelp"
+                    class="field-input bg-white">
+                <p class="mt-3 text-sm text-gray-600">
+                    {{-- No address here: the alert inbox is internal and was never
+                         chosen to be published on a public page. --}}
+                    Still stuck? Contact the web team.
+                </p>
+            </div>
+        </div>
 
         <div id="blockedCptMessage" class="hidden mt-4 p-5 bg-amber-50 border-2 border-amber-200 rounded-xl">
             <div class="flex items-start space-x-3">
@@ -102,7 +118,7 @@
                     <div id="ssError" class="hidden p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg"></div>
                     <div id="ssSuccess" class="hidden p-3 bg-green-50 border border-green-200 text-green-700 text-sm rounded-lg"></div>
                     <button type="button" id="ssSubmitBtn" class="btn btn-primary" disabled>
-                        Request Access
+                        Request access
                     </button>
                 </div>
             </div>
@@ -115,7 +131,7 @@
         <p class="text-sm font-bold text-blue-700 mb-3">What happens next</p>
         <ol class="space-y-2 text-sm text-blue-700">
             <li><strong class="font-bold">3. A short brief.</strong> What the content is trying to achieve, who it's for, and what you want them to know or do.</li>
-            <li><strong class="font-bold">4. What it is and where it lives.</strong> This site is its home — tell us if it's needed on others too.</li>
+            <li><strong class="font-bold">4. What job it does and where it lives.</strong> Pick the job it does for the reader. This site is suggested as its home; you can change that, or say it's needed on others too.</li>
             <li><strong class="font-bold">5. Your details</strong>, then review and send. A content designer picks it up from there.</li>
         </ol>
         @if($contentWaitDays)
@@ -123,6 +139,6 @@
             The wait for new content is currently around {{ $contentWaitDays }} {{ Str::plural('day', $contentWaitDays) }}.
         </p>
         @endif
-        <p class="text-sm text-blue-700 mt-3 pt-3 border-t border-blue-200">You won't be asked to choose a content type or write a page title. What it turns out to be — a page, a leaflet, a section of an existing page — is ours to work out from the brief.</p>
+        <p class="text-sm text-blue-700 mt-3 pt-3 border-t border-blue-200">You won't be asked to write a page title or decide on a format. Whether it becomes a page, a leaflet or a section of an existing page is ours to work out from the brief.</p>
     </div>
 </div>

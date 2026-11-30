@@ -21,6 +21,7 @@ class StoreCheckQuestionRequest extends FormRequest
             'sort_order' => 'integer|min:0',
             'is_active' => 'boolean',
             'is_required' => 'boolean',
+            'applies_to' => ['sometimes', 'in:change,content,both'],
         ];
     }
 
@@ -34,6 +35,7 @@ class StoreCheckQuestionRequest extends FormRequest
 
         $data['is_active'] = $this->boolean('is_active');
         $data['is_required'] = $this->boolean('is_required');
+        $data['applies_to'] = $data['applies_to'] ?? 'change';
         $data['options'] = array_values(array_map(fn($o) => [
             'label' => $o['label'],
             'pass' => !empty($o['pass']),

@@ -19,7 +19,6 @@ class WizardController extends Controller
 
         $contentTypes = config('content-types');
         $contentWaitDays = self::averageContentWaitDays();
-
         return view('public.wizard', compact('sites', 'cptTypes', 'questions', 'contentTypes', 'contentWaitDays'));
     }
 

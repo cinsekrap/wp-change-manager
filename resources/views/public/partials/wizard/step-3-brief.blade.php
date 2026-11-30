@@ -33,7 +33,7 @@
         </div>
 
         <div>
-            <label for="briefMeasure" class="field-label">How will we know it worked? <span class="text-gray-400">(optional)</span></label>
+            <label for="briefMeasure" class="field-label">How will we know it worked? <span class="text-gray-500">(optional)</span></label>
             <p class="field-help">Even a rough measure helps us write to a purpose — and tells us later whether it landed.</p>
             <input type="text" id="briefMeasure" placeholder="e.g. Fewer &quot;what happens next&quot; calls to the single point of access"
                 class="field-input">
@@ -51,7 +51,7 @@
                 @endforeach
             </div>
             <div id="briefDuplicateMatches" class="hidden mb-3 p-3 bg-white border border-gray-200 rounded-lg">
-                <p class="text-xs font-semibold text-gray-700 mb-2">Already suggested — is one of these what you mean?</p>
+                <p class="text-xs font-semibold text-gray-700 mb-2">Already on our list — is one of these what you mean?</p>
                 <div id="briefDuplicateList" class="space-y-1"></div>
             </div>
             <div id="briefExistsDetailWrap" class="hidden">
@@ -63,7 +63,7 @@
         {{-- One uploader doing both jobs: evidence for "it already exists", and
              anything else worth reading first. The prompt changes with the answer above. --}}
         <div>
-            <span class="field-label">Anything we should read first? <span class="text-gray-400">(optional)</span></span>
+            <span class="field-label">Anything we should read first? <span class="text-gray-500">(optional)</span></span>
             <p id="briefUploadHelp" class="field-help">Draft wording, a service spec, or the leaflet you're replacing.</p>
 
             <div id="briefDropzone" class="border-2 border-dashed border-gray-200 rounded-lg p-6 text-center bg-white">
@@ -73,7 +73,7 @@
                     <input type="file" id="briefFileInput" class="sr-only" multiple
                         accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.mp4,.mov,.webm,.avi">
                 </label>
-                <p class="text-xs text-gray-400 mt-2">Images, documents and video up to 128MB each, 5 files max.</p>
+                <p class="text-xs text-gray-500 mt-2">Images, documents and video up to 128MB each, 5 files max.</p>
             </div>
 
             <div id="briefFileList" class="mt-3 space-y-2" aria-live="polite"></div>

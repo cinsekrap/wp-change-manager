@@ -1,7 +1,16 @@
 @extends('layouts.public')
-@section('title', 'Submit a Change Request')
+@section('title', 'Request a website change')
 
 @section('content')
+{{-- Shown when a reload brings back a request someone had started. --}}
+<div id="draftRestored" class="hidden mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg flex flex-col sm:flex-row sm:items-center gap-3">
+    <p class="flex-1 text-sm text-blue-700">
+        We've kept what you entered earlier.
+        <span id="draftFilesNote" class="hidden">Files aren't kept, so attach any you need again.</span>
+    </p>
+    <button type="button" id="startAgainBtn" class="btn btn-secondary btn-sm self-start sm:self-auto">Start again</button>
+</div>
+
 @include('public.partials.wizard.progress-bar')
 
 <form id="wizardForm" class="space-y-6">
