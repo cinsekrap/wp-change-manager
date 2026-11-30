@@ -6,6 +6,13 @@
         $allDone = $totalItems > 0 && $doneItems === $totalItems;
         // Items can't be resolved until approvals are satisfied (or overridden).
         $canResolveItems = $changeRequest->canMovePastReferred();
+        // Resolving the last open item closes the request and emails the
+        // requester when anything was done, so its buttons say so and confirm.
+        $openItems = $changeRequest->items->whereNotIn('status', ['done', 'not_done']);
+        $lastOpenId = $changeRequest->isActive() && $openItems->count() === 1 ? $openItems->first()->id : null;
+        // All turned down: nothing closes by itself, so someone has to decide.
+        $allTurnedDown = $changeRequest->isActive() && $totalItems > 0
+            && $changeRequest->items->where('status', 'not_done')->count() === $totalItems;
         $itemStatusColors = [
             'in_progress' => 'bg-primary',
             'done' => 'bg-emerald-500',
@@ -25,9 +32,44 @@
         @endif
     </div>
 
+    @if($allTurnedDown)
+    <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg" id="close-request">
+        <p class="text-sm font-semibold text-amber-800">Every item is marked not done</p>
+        <p class="text-sm text-amber-700 mt-1">The request is still open. Close it as Done if the requester's need was met another way, or decline it with a reason. Either way, {{ $changeRequest->requester_name ?: 'the requester' }} is emailed.</p>
+        <div class="mt-3 flex flex-wrap items-start gap-3">
+            @if($canResolveItems)
+            <form method="POST" action="{{ route('admin.requests.status', $changeRequest) }}"
+                data-confirm="Mark the request done and email {{ $changeRequest->requester_name ?: 'the requester' }}?">
+                @csrf @method('PATCH')
+                <input type="hidden" name="status" value="done">
+                <button type="submit" class="btn btn-secondary">Mark request done</button>
+            </form>
+            @endif
+            <form method="POST" action="{{ route('admin.requests.status', $changeRequest) }}" class="flex-1 min-w-64">
+                @csrf @method('PATCH')
+                <input type="hidden" name="status" value="declined">
+                <label for="declineReason" class="sr-only">Reason for declining</label>
+                <textarea name="rejection_reason" id="declineReason" rows="2" required
+                    placeholder="Why it's declined — this is emailed to the requester"
+                    class="field-input mb-2">{{ old('rejection_reason') }}</textarea>
+                <button type="submit" class="btn btn-danger">Decline request</button>
+            </form>
+        </div>
+    </div>
+    @endif
+
     <div class="space-y-4">
         @foreach($changeRequest->items as $index => $item)
         @php
+            $isLastOpen = $item->id === $lastOpenId;
+            // Not done on the last open item still completes the request when
+            // another item was done.
+            $completesOnNotDone = $isLastOpen
+                && $changeRequest->items->where('id', '!=', $item->id)->where('status', 'done')->isNotEmpty();
+            $doneTitle = ! $canResolveItems ? 'Approvals required before items can be marked done'
+                : ($isLastOpen ? 'Complete request and email requester' : 'Done');
+            $notDoneTitle = ! $canResolveItems ? 'Approvals required before items can be marked not done'
+                : ($completesOnNotDone ? 'Not done, and complete request and email requester' : 'Not done');
             $borderColor = match($item->action_type) {
                 'add' => 'border-green-200',
                 'delete' => 'border-red-200',
@@ -54,25 +96,27 @@
                     <form method="POST" action="{{ route('admin.requests.items.status', [$changeRequest, $item]) }}" class="inline">
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="in_progress">
-                        <button type="submit" title="In Progress"
+                        <button type="submit" title="In progress" aria-label="Item {{ $index + 1 }}: in progress"
                             class="w-7 h-7 rounded-full flex items-center justify-center transition-colors {{ $item->status === 'in_progress' ? 'bg-primary text-white' : 'bg-gray-100 text-gray-400 hover:bg-primary/10 hover:text-primary' }}">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         </button>
                     </form>
                     {{-- Done --}}
-                    <form method="POST" action="{{ route('admin.requests.items.status', [$changeRequest, $item]) }}" class="inline">
+                    <form method="POST" action="{{ route('admin.requests.items.status', [$changeRequest, $item]) }}" class="inline"
+                        @if($isLastOpen && $canResolveItems) data-confirm="Complete request and email requester?" @endif>
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="done">
-                        <button type="submit" title="{{ $canResolveItems ? 'Done' : 'Approvals required before items can be marked done' }}" {{ $canResolveItems ? '' : 'disabled' }}
+                        <button type="submit" title="{{ $doneTitle }}" aria-label="Item {{ $index + 1 }}: {{ $doneTitle }}" {{ $canResolveItems ? '' : 'disabled' }}
                             class="w-7 h-7 rounded-full flex items-center justify-center transition-colors {{ $item->status === 'done' ? 'bg-emerald-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-emerald-50 hover:text-emerald-600' }} {{ $canResolveItems ? '' : 'opacity-40 cursor-not-allowed' }}">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                         </button>
                     </form>
                     {{-- Not Done --}}
-                    <form method="POST" action="{{ route('admin.requests.items.status', [$changeRequest, $item]) }}" class="inline">
+                    <form method="POST" action="{{ route('admin.requests.items.status', [$changeRequest, $item]) }}" class="inline"
+                        @if($completesOnNotDone && $canResolveItems) data-confirm="Mark not done, complete request and email requester?" @endif>
                         @csrf @method('PATCH')
                         <input type="hidden" name="status" value="not_done">
-                        <button type="submit" title="{{ $canResolveItems ? 'Not Done' : 'Approvals required before items can be marked not done' }}" {{ $canResolveItems ? '' : 'disabled' }}
+                        <button type="submit" title="{{ $notDoneTitle }}" aria-label="Item {{ $index + 1 }}: {{ $notDoneTitle }}" {{ $canResolveItems ? '' : 'disabled' }}
                             class="w-7 h-7 rounded-full flex items-center justify-center transition-colors {{ $item->status === 'not_done' ? 'bg-red-500 text-white' : 'bg-gray-100 text-gray-400 hover:bg-red-50 hover:text-red-600' }} {{ $canResolveItems ? '' : 'opacity-40 cursor-not-allowed' }}">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
                         </button>
