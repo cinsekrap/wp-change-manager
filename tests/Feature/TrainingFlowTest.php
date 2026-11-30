@@ -370,13 +370,16 @@ class TrainingFlowTest extends TestCase
         $this->loginAsAdmin();
         $cr = $this->accessRequest(['status' => 'approved']);
 
+        // Scheduled needs a date, so it is no longer offered in bulk at all;
+        // a content stage is the inapplicable status that can still be sent.
         $response = $this->postJson('/admin/requests/bulk/status', [
             'ids' => [$cr->id],
-            'status' => 'scheduled',
+            'status' => 'in_progress',
         ]);
 
         $response->assertStatus(200);
         $response->assertJson(['updated' => 0, 'skipped' => 1]);
+        $this->assertStringContainsString('not a step for access requests', $response->json('message'));
         $this->assertEquals('approved', $cr->fresh()->status);
     }
 }
