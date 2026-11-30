@@ -163,7 +163,7 @@ class LooseEndsTest extends TestCase
         $content = $this->content(['status' => 'awaiting_approval', 'draft_content' => 'Bring your shoes.']);
         ChangeRequestApprover::create([
             'change_request_id' => $content->id, 'name' => 'Dr Ann', 'email' => 'ann@example.com',
-            'status' => 'pending', 'token' => ChangeRequestApprover::generateToken(),
+            'status' => 'pending', 'token' => ChangeRequestApprover::generateToken(), 'requested_at' => now(),
         ]);
 
         $response = $this->bulk([$content->id], 'approved')->assertOk();
