@@ -1,33 +1,42 @@
 {{-- Status + Priority + Assignment combined card --}}
 <div class="card card-body">
     <h2 class="text-sm font-semibold text-gray-900 mb-3">Status & Priority</h2>
-    @php $canMovePast = $changeRequest->canMovePastReferred(); @endphp
+    @php
+        $isContent = $changeRequest->isContentRequest();
+        // Why the option is unavailable, said in a way that reads after the
+        // status name. "Approved (approvals required)" described the rule
+        // rather than the situation, and read like a contradiction.
+        $blockReason = $changeRequest->approvalBlockReason();
+        $requesterName = $changeRequest->requester_email ? ($changeRequest->requester_name ?: $changeRequest->requester_email) : null;
+        // Content going live also tells everyone following it.
+        $liveWatchers = $isContent
+            ? $changeRequest->watchers()->confirmed()->get()->reject(fn ($w) => $w->email === $changeRequest->requester_email)->count()
+            : 0;
+        // Where it went live, on any of its sites. Going Live without one sends
+        // an "it's live" email with nothing to click.
+        $hasPublishedUrl = $isContent && $changeRequest->allSites()
+            ->contains(fn ($site) => filled($changeRequest->publishedFor($site->id)['published_url'] ?? null));
+    @endphp
     <form method="POST" action="{{ route('admin.requests.status', $changeRequest) }}" id="statusForm">
         @csrf @method('PATCH')
-        <select name="status" id="statusSelect" onchange="toggleReasonField()" class="field-input mb-2">
-            @php
-                // Why the option is unavailable, said in a way that reads after the
-                // status name. "Approved (approvals required)" described the rule
-                // rather than the situation, and read like a contradiction.
-                $pendingApprovers = $changeRequest->approvers->where('status', 'pending')->count();
-                $blockedNote = $pendingApprovers > 0
-                    ? ' — waiting on '.$pendingApprovers.' '.str('approver')->plural($pendingApprovers)
-                    : ' — approvals not complete';
-            @endphp
+        <select name="status" id="statusSelect" onchange="toggleReasonField()" aria-label="Status" class="field-input mb-2">
             @foreach($changeRequest->statusOptions() as $status)
-                @php $blocked = !$canMovePast && in_array($status, \App\Models\ChangeRequest::POST_REFERRED_STATUSES); @endphp
+                @php $blocked = $blockReason !== null && in_array($status, \App\Models\ChangeRequest::POST_REFERRED_STATUSES); @endphp
                 <option value="{{ $status }}" {{ $changeRequest->status === $status ? 'selected' : '' }} {{ $blocked ? 'disabled' : '' }}>
-                    {{ \App\Models\ChangeRequest::statusLabel($status) }}{{ $blocked ? $blockedNote : '' }}
+                    {{ \App\Models\ChangeRequest::statusLabel($status, $changeRequest->request_type) }}{{ $blocked ? ' — '.$blockReason : '' }}
                 </option>
             @endforeach
         </select>
         <div id="reasonField" class="hidden mb-2">
-            <textarea name="rejection_reason" rows="2" placeholder="Reason (required)..."
+            <label for="rejectionReason" class="block text-xs font-medium text-gray-500 mb-1">
+                Reason (required){{ $requesterName ? ' — sent to the requester' : '' }}
+            </label>
+            <textarea name="rejection_reason" id="rejectionReason" rows="2"
                 class="field-input">{{ old('rejection_reason') }}</textarea>
             @error('rejection_reason') <p class="field-error">{{ $message }}</p> @enderror
         </div>
         <div id="holdReasonField" class="hidden mb-2">
-            <textarea name="hold_reason" rows="2" placeholder="Reason for hold (required) — this is emailed to the requester..."
+            <textarea name="hold_reason" rows="2" aria-label="Reason for hold" placeholder="Reason for hold (required){{ $requesterName ? ' — this is emailed to the requester' : '' }}..."
                 class="field-input">{{ old('hold_reason') }}</textarea>
             @error('hold_reason') <p class="field-error">{{ $message }}</p> @enderror
         </div>
@@ -38,7 +47,21 @@
                 class="field-input">
             @error('scheduled_date') <p class="field-error">{{ $message }}</p> @enderror
         </div>
+        @if($isContent && !$hasPublishedUrl)
+        <p id="noPublishedUrlWarning" class="hidden mb-2 p-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg">
+            No live address recorded yet, so the "it's live" email will have no link. Add where it went live on The work tab first.
+        </p>
+        @endif
         <button type="submit" class="btn btn-primary w-full">Update Status</button>
+        {{-- Every status change is emailed, so say to whom before it happens. --}}
+        <p id="statusEmailNote" class="mt-1.5 text-xs text-gray-500"
+           data-base="{{ $requesterName ? 'Emails '.$requesterName : 'No email — no requester' }}"
+           data-live="{{ $liveWatchers > 0 ? ($requesterName ? 'Emails '.$requesterName.' and ' : 'Emails ').$liveWatchers.' '.str('person')->plural($liveWatchers).' following it' : '' }}">
+            {{ $requesterName ? 'Emails '.$requesterName : 'No email — no requester' }}
+        </p>
+        @if($changeRequest->status !== 'awaiting_user' && $requesterName && $changeRequest->isActive())
+        <p class="mt-1 text-xs text-gray-500">Waiting on them for an answer? Use "Send as a question" under Notes and questions.</p>
+        @endif
     </form>
     <script>
     function toggleReasonField() {
@@ -53,6 +76,13 @@
         var scheduledField = document.getElementById('scheduledField');
         scheduledField.classList.toggle('hidden', !showScheduled);
         scheduledField.querySelector('input[name="scheduled_date"]').required = showScheduled;
+
+        // A warning, not a block: some content is published without a page of its own.
+        var noUrl = document.getElementById('noPublishedUrlWarning');
+        if (noUrl) noUrl.classList.toggle('hidden', val !== 'done');
+
+        var note = document.getElementById('statusEmailNote');
+        note.textContent = (val === 'done' && note.dataset.live) ? note.dataset.live : note.dataset.base;
     }
     toggleReasonField();
     </script>
@@ -84,26 +114,58 @@
     </div>
     @endif
 
-    {{-- Send for approval button. Content requests never reach 'requested' — they
-         start at 'suggested' — so they need their own window, which also covers
-         re-requesting approval after an edit voids a sign-off. --}}
+    {{-- Send for approval: only for approvers not yet asked about this version,
+         since adding someone with an email asks them straight away. Content
+         never reaches 'requested' — it starts at 'suggested' — so it has its
+         own window, which also covers asking again after a revision. --}}
     @php
-        $canSendForApproval = $changeRequest->isContentRequest()
-            ? in_array($changeRequest->status, ['in_progress', 'awaiting_approval'])
-            : $changeRequest->status === 'requested';
+        $unasked = $changeRequest->approvers->filter(fn ($a) => $a->awaitingEmail());
+        $unaskedNames = $unasked->pluck('name')->implode(', ');
     @endphp
-    @if($canSendForApproval)
-        @php
-            $siteHasApprovers = !empty($changeRequest->site?->default_approvers);
-            $hasManualApprovers = $changeRequest->approvers->isNotEmpty();
-            $allChecksPassed = collect($changeRequest->check_answers ?? [])->every(fn($a) => !empty($a['pass']));
-        @endphp
-        @if($siteHasApprovers || $hasManualApprovers)
+    @if($isContent && in_array($changeRequest->status, ['in_progress', 'awaiting_approval']) && !$changeRequest->approval_overridden)
+        @if($changeRequest->approvers->isEmpty())
             <div class="mt-3 pt-3 border-t border-gray-100">
-                <form method="POST" action="{{ route('admin.requests.send-approval', $changeRequest) }}" data-confirm="This will{{ $siteHasApprovers && !$hasManualApprovers ? ' add the site\'s default approvers and' : '' }} send approval emails. Continue?">
+                <p class="text-xs text-gray-600 mb-2">Next: a clinician has to sign off the copy before it can be approved.</p>
+                <button type="button" class="btn btn-secondary w-full" onclick="openClinicalApproverPicker()">
+                    Choose a clinical approver
+                </button>
+                <script>
+                function openClinicalApproverPicker() {
+                    var card = document.getElementById('approvalsCard');
+                    var body = document.getElementById('approvalsBody');
+                    if (!card) return;
+                    if (body && body.classList.contains('hidden')) card.querySelector('button').click();
+                    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    var select = document.getElementById('clinicalApproverSelect');
+                    if (select) select.focus();
+                }
+                </script>
+            </div>
+        @elseif($unasked->isNotEmpty() && filled($changeRequest->draft_content))
+            <div class="mt-3 pt-3 border-t border-gray-100">
+                <form method="POST" action="{{ route('admin.requests.send-approval', $changeRequest) }}"
+                      data-confirm="Email {{ $unaskedNames }} asking them to approve the copy as it stands?">
                     @csrf
                     <button type="submit" class="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 text-sm font-medium transition-colors">
-                        Send for Approval
+                        Email the copy for approval ({{ $unasked->count() }})
+                    </button>
+                </form>
+            </div>
+        @endif
+    @elseif(!$isContent && in_array($changeRequest->status, ['requested', 'requires_referral']))
+        @php
+            $siteApprovers = collect($changeRequest->site?->default_approvers ?? []);
+            $addsSiteApprovers = $changeRequest->approvers->isEmpty() && $siteApprovers->isNotEmpty();
+        @endphp
+        @if($addsSiteApprovers || $unasked->isNotEmpty())
+            <div class="mt-3 pt-3 border-t border-gray-100">
+                <form method="POST" action="{{ route('admin.requests.send-approval', $changeRequest) }}"
+                      data-confirm="{{ $addsSiteApprovers
+                          ? 'This adds the site\'s approvers ('.$siteApprovers->pluck('name')->implode(', ').') and emails those with an address. Continue?'
+                          : 'Email '.$unaskedNames.' asking for approval?' }}">
+                    @csrf
+                    <button type="submit" class="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 text-sm font-medium transition-colors">
+                        {{ $addsSiteApprovers ? 'Add site approvers and email them' : 'Email approvers ('.$unasked->count().')' }}
                     </button>
                 </form>
             </div>
