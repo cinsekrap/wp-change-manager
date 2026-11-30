@@ -35,19 +35,21 @@ class BulkActionController extends Controller
         ]);
 
         $newStatus = $request->status;
-        $newLabel = ChangeRequest::statusLabel($newStatus);
         $updated = 0;
         $skips = [];
 
         foreach (ChangeRequest::whereIn('id', $request->ids)->get() as $cr) {
             $oldStatus = $cr->status;
+            // Named in this row's own lane: content that is done is "Live".
+            $newLabel = ChangeRequest::statusLabel($newStatus, $cr->request_type);
 
             // Checked in this order so each skip names the real reason: a lane
-            // mismatch used to be reported as "outstanding approvals".
+            // mismatch used to be reported as "outstanding approvals", and content
+            // with nobody asked to sign it off is not waiting on anyone.
             $reason = match (true) {
                 $oldStatus === $newStatus => "already {$newLabel}",
                 !in_array($newStatus, $cr->statusOptions()) => "{$newLabel} is not a step for {$cr->request_type} requests",
-                in_array($newStatus, ChangeRequest::POST_REFERRED_STATUSES) && !$cr->canMovePastReferred() => 'still waiting on approval',
+                in_array($newStatus, ChangeRequest::POST_REFERRED_STATUSES) && !$cr->canMovePastReferred() => $cr->approvalBlockReason() ?? 'still waiting on approval',
                 default => null,
             };
 
@@ -127,7 +129,7 @@ class BulkActionController extends Controller
         }
     }
 
-    /** "2 requests updated. Skipped WCR-…-003 (still waiting on approval)." */
+    /** "2 requests updated. Skipped WCR-…-003 (waiting on 1 approver)." */
     private function summary(int $updated, array $skips): string
     {
         $message = $updated === 1 ? '1 request updated.' : "{$updated} requests updated.";
