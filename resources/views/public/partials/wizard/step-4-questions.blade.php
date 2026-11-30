@@ -4,8 +4,8 @@
     <p class="text-sm text-gray-500 mb-4">Please answer the following questions.</p>
 
     <div class="mb-6 p-4 bg-gray-50 rounded-lg">
-        <p class="text-sm font-medium text-gray-700 mb-2">Is this needed by a specific date? <span class="text-red-500">*</span></p>
-        <div class="flex space-x-4 mb-3">
+        <p id="hasDeadlineLabel" class="text-sm font-medium text-gray-700 mb-2">Is this needed by a specific date? <span class="text-red-500">*</span></p>
+        <div id="hasDeadlineGroup" class="flex space-x-4 mb-3" role="radiogroup" aria-labelledby="hasDeadlineLabel">
             <label class="flex items-center space-x-2 cursor-pointer">
                 <input type="radio" name="has_deadline" value="yes" id="hasDeadlineYes" class="h-4 w-4 text-primary border-gray-300">
                 <span class="text-sm text-gray-700">Yes</span>
@@ -32,11 +32,11 @@
     <div id="checkQuestions" class="space-y-6">
         @foreach($questions as $question)
         <div class="question-group" data-question-id="{{ $question->id }}" data-required="{{ $question->is_required ? '1' : '0' }}">
-            <p class="text-sm font-medium text-gray-700 mb-2">
-                {{ $question->question_text }}
-                @if($question->is_required) <span class="text-red-500">*</span> @endif
+            <p class="text-sm font-medium text-gray-700 mb-2" id="check-q-label-{{ $question->id }}">
+                <span class="question-text">{{ $question->question_text }}</span>
+                @if($question->is_required) <span class="text-red-500" aria-hidden="true">*</span> @endif
             </p>
-            <div class="space-y-2">
+            <div class="question-options space-y-2" role="radiogroup" aria-labelledby="check-q-label-{{ $question->id }}">
                 @foreach($question->options as $option)
                 @php $optLabel = is_array($option) ? $option['label'] : $option; @endphp
                 @php $optPass = is_array($option) ? (!empty($option['pass']) ? '1' : '0') : '0'; @endphp

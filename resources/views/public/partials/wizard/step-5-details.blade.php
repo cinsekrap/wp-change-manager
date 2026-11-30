@@ -5,22 +5,22 @@
 
     <div class="space-y-4">
         <div>
-            <label class="field-label">Name <span class="text-red-500">*</span></label>
+            <label for="requesterName" class="field-label">Name <span class="text-red-500">*</span></label>
             <input type="text" id="requesterName" required
                 class="field-input">
         </div>
         <div>
-            <label class="field-label">Email <span class="text-red-500">*</span></label>
+            <label for="requesterEmail" class="field-label">Email <span class="text-red-500">*</span></label>
             <input type="email" id="requesterEmail" required
                 class="field-input">
         </div>
         <div>
-            <label class="field-label">Phone <span class="text-gray-400">(optional)</span></label>
+            <label for="requesterPhone" class="field-label">Phone <span class="text-gray-400">(optional)</span></label>
             <input type="tel" id="requesterPhone"
                 class="field-input">
         </div>
         <div>
-            <label class="field-label">Job title / role <span class="text-gray-400">(optional)</span></label>
+            <label for="requesterRole" class="field-label">Job title / role <span class="text-gray-400">(optional)</span></label>
             <input type="text" id="requesterRole"
                 class="field-input">
         </div>

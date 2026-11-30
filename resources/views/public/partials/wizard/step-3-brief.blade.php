@@ -13,13 +13,13 @@
         </div>
 
         <div>
-            <span class="field-label">Who is it for? <span class="text-red-500">*</span></span>
+            <span id="briefAudienceLabel" class="field-label">Who is it for? <span class="text-red-500">*</span></span>
             <p class="field-help">Pick everyone it genuinely has to serve — this usually changes how it's written.</p>
-            <div id="briefAudience" class="flex flex-wrap gap-2">
+            <div id="briefAudience" class="flex flex-wrap gap-2" role="group" aria-labelledby="briefAudienceLabel">
                 @foreach (config('content-audiences') as $value => $label)
                     <label class="cursor-pointer">
-                        <input type="checkbox" class="sr-only brief-audience" value="{{ $value }}">
-                        <span class="audience-chip inline-block text-sm px-4 py-2 rounded-full bg-gray-100 text-gray-700">{{ $label }}</span>
+                        <input type="checkbox" class="sr-only peer brief-audience" value="{{ $value }}">
+                        <span class="audience-chip inline-block text-sm px-4 py-2 rounded-full bg-gray-100 text-gray-700 peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2">{{ $label }}</span>
                     </label>
                 @endforeach
             </div>
@@ -40,9 +40,9 @@
         </div>
 
         <div class="p-4 bg-gray-100 rounded-lg">
-            <span class="field-label">Does something like this already exist? <span class="text-red-500">*</span></span>
+            <span id="briefExistsLabel" class="field-label">Does something like this already exist? <span class="text-red-500">*</span></span>
             <p class="text-xs text-gray-500 mb-3">On any of our sites, or as a leaflet or document. We'd rather improve one thing than publish a second version of it.</p>
-            <div class="flex flex-wrap gap-5 mb-3">
+            <div id="briefExistsGroup" class="flex flex-wrap gap-5 mb-3" role="radiogroup" aria-labelledby="briefExistsLabel">
                 @foreach (['yes' => 'Yes, something similar', 'no' => 'No', 'not_sure' => 'Not sure'] as $value => $label)
                     <label class="flex items-center space-x-2 cursor-pointer">
                         <input type="radio" name="brief_exists" value="{{ $value }}" class="h-4 w-4 text-primary border-gray-300">
@@ -76,7 +76,7 @@
                 <p class="text-xs text-gray-400 mt-2">Images, documents and video up to 128MB each, 5 files max.</p>
             </div>
 
-            <div id="briefFileList" class="mt-3 space-y-2"></div>
+            <div id="briefFileList" class="mt-3 space-y-2" aria-live="polite"></div>
             <p id="briefFileError" class="hidden mt-2 text-xs text-red-600"></p>
         </div>
 

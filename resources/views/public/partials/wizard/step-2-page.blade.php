@@ -12,14 +12,14 @@
     <p class="text-sm text-gray-500 mb-4">These ask you different things, so it's worth getting right. You can go back and switch.</p>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-        <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer" data-lane="change">
+        <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="change">
             <input type="radio" name="wizard_lane" value="change" class="sr-only">
             <svg class="w-6 h-6 text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4z"/></svg>
             <span class="card-title lane-title mb-1">A page that already exists</span>
             <span class="text-sm text-gray-500">Wording, images, contact details or links that need updating.</span>
         </label>
 
-        <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer" data-lane="content">
+        <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="content">
             <input type="radio" name="wizard_lane" value="content" class="sr-only">
             <svg class="w-6 h-6 text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 5v14M5 12h14"/></svg>
             <span class="card-title lane-title mb-1">Something new</span>
@@ -29,14 +29,16 @@
 
     {{-- Change lane: today's picker, unchanged --}}
     <div id="lanePickerWrap" class="hidden">
-        <div id="cptTabs" class="flex flex-wrap gap-2 mb-4"></div>
+        <div id="cptTabs" class="flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter pages by type"></div>
 
         <div id="pageSearchWrap" class="mb-4">
-            <input type="text" id="pageSearch" placeholder="Search pages..."
+            <input type="text" id="pageSearch" placeholder="Search pages..." aria-label="Search pages" aria-controls="pageList"
                 class="field-input">
         </div>
 
-        <div id="pageList" class="max-h-64 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100"></div>
+        {{-- Page rows are radio buttons, so arrow keys move between them and screen readers announce the choice. --}}
+        <div id="pageList" role="radiogroup" aria-label="Choose the page to change" class="max-h-64 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100"></div>
+        <p id="pageListStatus" class="sr-only" role="status"></p>
 
         <div id="blockedCptMessage" class="hidden mt-4 p-5 bg-amber-50 border-2 border-amber-200 rounded-xl">
             <div class="flex items-start space-x-3">
