@@ -13,6 +13,7 @@
                 <th>Order</th>
                 <th>Question</th>
                 <th>Options</th>
+                <th>Applies to</th>
                 <th>Required</th>
                 <th>Status</th>
                 <th class="text-right">Actions</th>
@@ -24,6 +25,7 @@
                 <td class="text-gray-600">{{ $question->sort_order }}</td>
                 <td class="text-gray-900 max-w-md truncate">{{ $question->question_text }}</td>
                 <td class="text-gray-600">{{ count($question->options ?? []) }} options</td>
+                <td class="text-gray-600">{{ $question->appliesToLabel() }}</td>
                 <td>{{ $question->is_required ? 'Yes' : 'No' }}</td>
                 <td>
                     @include('admin.partials.active-badge', ['active' => $question->is_active])
@@ -37,7 +39,7 @@
                 </td>
             </tr>
             @empty
-            <tr><td colspan="6" class="p-0">
+            <tr><td colspan="7" class="p-0">
                 <x-admin.empty-state message="No check questions yet. These are asked before a request is submitted.">
                     <a href="{{ route('admin.questions.create') }}" class="btn btn-primary btn-sm">Add question</a>
                 </x-admin.empty-state>

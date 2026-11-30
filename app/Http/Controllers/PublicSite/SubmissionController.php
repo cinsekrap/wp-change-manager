@@ -11,6 +11,7 @@ use App\Models\ChangeRequest;
 use App\Models\ChangeRequestItem;
 use App\Models\ChangeRequestItemFile;
 use App\Models\ChangeRequestApprover;
+use App\Models\CheckQuestion;
 use App\Models\EmailLog;
 use App\Models\Setting;
 use App\Models\Site;
@@ -35,6 +36,9 @@ class SubmissionController extends Controller
             'site_id' => ['required', \Illuminate\Validation\Rule::exists('sites', 'id')->where('is_active', true)],
             'page_url' => ['required', 'string', 'max:2048', new \App\Rules\WebUrl],
             'page_title' => 'nullable|string|max:512',
+            // Set when the requester pasted the page's address because it wasn't
+            // in the site's page list.
+            'page_entered' => 'nullable|boolean',
             'cpt_slug' => 'required|string|max:100',
             'is_new_page' => 'boolean',
             'request_type' => 'nullable|in:change,access,content',
@@ -103,6 +107,33 @@ class SubmissionController extends Controller
             if (!$cptType || !$cptType->isSelfService()) {
                 $validator->errors()->add('cpt_slug', 'Access requests are not available for this content type.');
             }
+        }
+
+        $lane = $validated['request_type'] ?? 'change';
+
+        // A pasted address has no sitemap entry behind it, so check it belongs
+        // to the chosen site. It has no title either: the admin shows the URL.
+        if (! empty($validated['page_entered']) && $lane === 'change') {
+            $site = Site::find($validated['site_id']);
+            if (! $site || ! self::isOnSite($validated['page_url'], $site->domain)) {
+                $validator->errors()->add('page_url', 'The page address must be a page on '.($site->domain ?? 'the chosen website').'.');
+            }
+            $validated['page_title'] = null;
+        }
+
+        if ($lane !== 'access') {
+            $answers = $this->answersForLane($validated['check_answers'] ?? [], $lane, $validator);
+            if (array_key_exists('check_answers', $validated)) {
+                $validated['check_answers'] = $answers;
+            }
+        }
+
+        // The main home is never also one of its own additional sites.
+        if (! empty($validated['additional_site_ids'])) {
+            $validated['additional_site_ids'] = array_values(array_diff(
+                array_map('intval', $validated['additional_site_ids']),
+                [(int) $validated['site_id']]
+            ));
         }
 
         if ($validator->errors()->isNotEmpty()) {
@@ -296,6 +327,67 @@ class SubmissionController extends Controller
         }
 
         return redirect(URL::temporarySignedRoute('confirmation', now()->addDays(90), ['reference' => $changeRequest->reference]));
+    }
+
+    /**
+     * Keeps only the answers to questions asked on this kind of request, and
+     * works out whether each one passes from the question itself: the pass flag
+     * decides auto-referral, so it isn't taken from the browser. Answers that
+     * name no question come from older clients and are kept as sent.
+     */
+    private function answersForLane(array $given, string $lane, \Illuminate\Validation\Validator $validator): array
+    {
+        $questions = CheckQuestion::active()->forLane($lane)->get()->keyBy('id');
+
+        $answers = [];
+        foreach ($given as $answer) {
+            if (! is_array($answer)) {
+                continue;
+            }
+            if (! isset($answer['question_id'])) {
+                $answers[] = $answer;
+                continue;
+            }
+            $question = is_numeric($answer['question_id']) ? $questions->get((int) $answer['question_id']) : null;
+            if (! $question) {
+                continue;
+            }
+            $answer['question_id'] = $question->id;
+            $reply = $answer['answer'] ?? null;
+            $answer['pass'] = is_string($reply) && $question->answerPasses($reply);
+            $answers[] = $answer;
+        }
+
+        $answered = collect($answers)->pluck('question_id')->filter()->map(fn ($id) => (int) $id)->all();
+        foreach ($questions->where('is_required', true) as $question) {
+            if (! in_array($question->id, $answered, true)) {
+                $validator->errors()->add('check_answers', 'Please answer: '.$question->question_text);
+            }
+        }
+
+        return $answers;
+    }
+
+    /**
+     * Is this an http(s) address on the site's domain, or a subdomain of it?
+     * A site recorded as www.example.org also accepts example.org.
+     */
+    public static function isOnSite(string $url, string $domain): bool
+    {
+        $parts = parse_url(trim($url));
+        $scheme = strtolower($parts['scheme'] ?? '');
+        $host = strtolower(rtrim($parts['host'] ?? '', '.'));
+        if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return false;
+        }
+
+        $base = strtolower(preg_replace('/:\d+$/', '', trim($domain)));
+        $base = preg_replace('/^www\./', '', $base);
+        if ($base === '') {
+            return false;
+        }
+
+        return $host === $base || str_ends_with($host, '.'.$base);
     }
 
     public function confirmation(string $reference)
