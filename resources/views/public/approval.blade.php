@@ -29,10 +29,13 @@
                 <p class="text-xs text-gray-500 uppercase tracking-wide">Reference</p>
                 <p class="text-lg font-bold text-gray-900 font-mono">{{ $changeRequest->reference }}</p>
             </div>
+            {{-- Content lists every site it is for just below, so not here as well. --}}
+            @unless($isContent)
             <div>
                 <p class="text-xs text-gray-500 uppercase tracking-wide">Site</p>
                 <p class="text-sm text-gray-800 font-semibold">{{ $changeRequest->site?->name ?? 'Not yet decided' }}</p>
             </div>
+            @endunless
             @if($changeRequest->isAccessRequest())
             <div>
                 <p class="text-xs text-gray-500 uppercase tracking-wide">Access to</p>
