@@ -7,6 +7,45 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 2.2.0
+
+### ⚙️ After updating
+- Check questions now say which requests they apply to. Every existing question has been set to change requests, so people suggesting new content are no longer asked them. Review them under Configuration › Check questions if any should be asked for new content too.
+- Emails have new subjects and wording. Any email template you have customised keeps your version; reset it in the template editor to pick up the new wording.
+
+### Features
+- The dashboard has a Needs attention list (unassigned, overdue, waiting on an approver for more than three working days, requester replied) and a Content pipeline, each linking to the matching requests.
+- Content requests show their stage and what to do next, with a summary of the brief beside the draft, live word counts and an overall reading age. The brief can now be edited after the request is created.
+- Pending approvers show when they were asked and can be sent a reminder with Resend email.
+- A request's history keeps every approval decision, round by round, including who approved each version of the copy, even after it changes.
+- The request form keeps what has been entered if the page is reloaded, lets people paste the page address when it isn't in the list, and links to the page so the current wording is easy to copy.
+- The requests list marks content and access requests with an icon and says what each request is about.
+
+### Improvements
+- Funding approval has been removed. Content goes from Sized Up straight to Being Written, and estimated hours are no longer recorded. Content that was awaiting funding is back at Sized Up.
+- Content can only be marked Approved, Scheduled or Live once a clinician has signed off its current copy, or a super admin has overridden the check.
+- Adding an approver emails them straight away. Send for approval only emails approvers who haven't had the current version, so nobody gets the same request twice.
+- Clinicians reviewing content now ask for changes rather than rejecting it, and the copy goes back to the content designer with their notes. Their colleagues are told a revision is on its way. Content that is done now shows as Live.
+- The requests list shows open requests by default, with Show closed for the rest, and has Type, Mine, Unassigned, Overdue and With approvers filters. Search also finds content by its title.
+- Bulk status changes email requesters as single changes do, and only offer statuses that fit every selected request.
+- The SLA shows as a due date beside the status, and as paused while waiting on the requester, on hold or scheduled. Content no longer has an SLA countdown.
+- A request no longer closes itself as done when every item is marked not done.
+- Emails name the request in their subject and use the same status names as the app. Clinical approval requests have their own template.
+- The request form says what is missing instead of greying out Next, works fully from the keyboard, shows upload progress, and no longer makes everyone wait while a site loads.
+- Check questions can be set to apply to change requests, new content, or both.
+- Tidier public pages on phones, a single Notify me button per suggestion, and suggestion searches that include content already live.
+- The requests table fits on a laptop screen without scrolling sideways, even with long names.
+
+### Bug Fixes
+- Chase reminders weren't being sent even when switched on. They now run every hour through the working day.
+- Content with mixed clinical decisions could get stuck, with the copy locked and the clinician who asked for changes never asked again.
+- Recording a clinician's approval in the admin now moves content on to Approved.
+- All Requests no longer jumps back to My Requests.
+- A slow or failing website no longer stops the request form when its pages are already known.
+- Attachments stay with the right change when another change is removed from the request form.
+- Approver notes and history for content now name the approver.
+- Various other fixes and maintenance updates.
+
 ## 2.1.8
 
 ### Improvements
