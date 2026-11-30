@@ -42,11 +42,14 @@ class WatchConfirmation extends Mailable
         );
     }
 
+    /**
+     * No {subject}: this request is loaded through the public queue's column
+     * allowlist, and the public title is the only name it is allowed to use.
+     */
     private function placeholderValues(): array
     {
         return [
             'reference' => $this->changeRequest->reference,
-            'subject' => $this->requestSubject(),
             'public_title' => (string) $this->changeRequest->public_title,
         ];
     }

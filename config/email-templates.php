@@ -166,6 +166,6 @@ return [
         'description' => 'Sent when someone asks to follow a content suggestion, to confirm the address is theirs.',
         'subject' => 'Please confirm: updates about {public_title}',
         'body' => 'Someone asked for updates about this content suggestion using this email address. Confirm below and we will let you know when it moves forward. Nothing will be sent unless you confirm.',
-        'placeholders' => ['subject', 'reference', 'public_title'],
+        'placeholders' => ['reference', 'public_title'],
     ],
 ];
