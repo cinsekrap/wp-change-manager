@@ -86,8 +86,11 @@ class SuggestionsController extends Controller
             ->addSelect('page_title')
             ->where(function ($q) use ($words) {
                 foreach (array_slice($words, 0, 12) as $word) {
-                    $q->orWhere('public_title', 'like', '%'.$word.'%')
-                        ->orWhere('page_title', 'like', '%'.$word.'%');
+                    // A word is matched on its root less its last letter, so
+                    // "therapy" (from "therapies") still finds "therapies".
+                    $root = mb_strlen($word) > 3 ? mb_substr($word, 0, -1) : $word;
+                    $q->orWhere('public_title', 'like', '%'.$root.'%')
+                        ->orWhere('page_title', 'like', '%'.$root.'%');
                 }
             })
             ->orderByDesc('created_at')
@@ -110,7 +113,7 @@ class SuggestionsController extends Controller
             ->map(fn ($row) => [
                 'reference' => $row['cr']->reference,
                 'title' => $row['cr']->public_title,
-                'status' => ChangeRequest::statusLabel($row['cr']->status, 'content'),
+                'status' => ChangeRequest::publicStatusLabel($row['cr']->status, 'content'),
                 'live' => $row['cr']->status === 'done',
                 // Searches on the public list include Live content, so the link
                 // finds the item whatever its stage.
@@ -137,8 +140,9 @@ class SuggestionsController extends Controller
     ];
 
     /**
-     * Lower-cased, de-duplicated meaningful words, with a plural "s" trimmed
-     * so "referrals" and "referral" count as the same word.
+     * Lower-cased, de-duplicated meaningful words, each cut to a rough root so
+     * "referrals" and "referral", "STIs" and "STI", "getting" and "get" count
+     * as the same word.
      *
      * @return list<string>
      */
@@ -150,13 +154,61 @@ class SuggestionsController extends Controller
             if (mb_strlen($word) < 3 || in_array($word, self::STOP_WORDS, true)) {
                 continue;
             }
-            if (mb_strlen($word) > 4 && str_ends_with($word, 's') && ! str_ends_with($word, 'ss')) {
-                $word = mb_substr($word, 0, -1);
+            $root = self::root($word);
+            // "getting" is as common as "get".
+            if (in_array($root, self::STOP_WORDS, true) && $root !== rtrim($word, 's')) {
+                continue;
             }
-            $out[$word] = true;
+            $out[$root] = true;
         }
 
         return array_keys($out);
+    }
+
+    /**
+     * A light trim of common English endings. Not a full stemmer: it only has
+     * to send the forms people actually type to the same place, and leave
+     * short words and acronyms ("NHS", "STI", "GP") alone.
+     */
+    private static function root(string $word): string
+    {
+        $length = mb_strlen($word);
+
+        if ($length > 4 && str_ends_with($word, 'ies')) {
+            return mb_substr($word, 0, -3).'y';
+        }
+
+        foreach (['ing', 'ed'] as $ending) {
+            $stem = mb_substr($word, 0, -strlen($ending));
+            if (str_ends_with($word, $ending) && mb_strlen($stem) >= 3 && ! str_ends_with($word, 'eed')) {
+                // "getting" -> "gett" -> "get"; "referred" -> "refer".
+                if (preg_match('/([^aeioulsz])\1$/u', $stem)) {
+                    $stem = mb_substr($stem, 0, -1);
+                }
+
+                return self::dropFinalE($stem);
+            }
+        }
+
+        if (preg_match('/(ss|x|z|ch|sh)es$/u', $word)) {
+            return mb_substr($word, 0, -2);
+        }
+
+        // A plain plural, but not "-ss" ("access"), "-us" ("virus") or a long
+        // "-is" ("diagnosis"). "stis" is short enough to be a plural.
+        if ($length >= 4 && str_ends_with($word, 's')
+            && ! preg_match('/(ss|us)$/u', $word)
+            && ! ($length > 4 && str_ends_with($word, 'is'))) {
+            return self::dropFinalE(mb_substr($word, 0, -1));
+        }
+
+        return self::dropFinalE($word);
+    }
+
+    /** "nurse", "nurses" and "nursing" all become "nurs". */
+    private static function dropFinalE(string $word): string
+    {
+        return mb_strlen($word) > 4 && str_ends_with($word, 'e') ? mb_substr($word, 0, -1) : $word;
     }
 
     public function watch(Request $request, string $reference)

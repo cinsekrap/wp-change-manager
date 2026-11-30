@@ -91,4 +91,32 @@ class DuplicateCheckSearchTest extends TestCase
         $this->assertSame('Live', $results[0]['status']);
         $this->assertSame(route('suggestions', ['q' => 'Winter vaccinations for children']), $results[0]['url']);
     }
+
+    public function test_short_acronyms_and_their_plurals_match(): void
+    {
+        $this->suggestion('Getting tested for STIs');
+
+        $results = $this->search('Where can I get an STI test?');
+
+        $this->assertSame(['Getting tested for STIs'], array_column($results, 'title'));
+    }
+
+    public function test_common_endings_are_trimmed_to_the_same_word(): void
+    {
+        $this->suggestion('Booking therapies for nurses');
+        $this->suggestion('Clinic matches');
+
+        $this->assertSame(['Booking therapies for nurses'], array_column($this->search('A nurse booked a therapy session'), 'title'));
+        $this->assertSame(['Clinic matches'], array_column($this->search('Which clinic match is right?'), 'title'));
+    }
+
+    public function test_words_that_only_look_like_plurals_are_left_alone(): void
+    {
+        $this->suggestion('Diagnosis of a virus');
+        $this->suggestion('Diagnose a viru');
+
+        $results = $this->search('Getting a diagnosis for a virus');
+
+        $this->assertSame(['Diagnosis of a virus'], array_column($results, 'title'));
+    }
 }

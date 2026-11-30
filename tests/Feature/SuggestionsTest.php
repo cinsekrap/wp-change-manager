@@ -80,7 +80,8 @@ class SuggestionsTest extends TestCase
             ->assertSuccessful()
             ->assertSee('What happens at your first community nursing appointment')
             ->assertSee($request->reference)
-            ->assertSee('Sized Up')
+            // Sentence case on public pages.
+            ->assertSee('Sized up')
             // Site titles, not addresses.
             ->assertSee('HCRG Care Group')
             ->assertSee('Virgin Care Services');

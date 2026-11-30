@@ -24,7 +24,7 @@
         <h2 class="card-title">Change Items ({{ $totalItems }})</h2>
         @if($totalItems > 0)
         <div class="flex items-center space-x-3">
-            <span class="text-sm text-gray-500">{{ $doneItems }} of {{ $totalItems }} items completed</span>
+            <span class="text-sm text-gray-500">{{ $doneItems }} of {{ $totalItems }} {{ Str::plural('item', $totalItems) }} completed</span>
             <div class="w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
                 <div class="h-full rounded-full {{ $allDone ? 'bg-emerald-500' : 'bg-primary' }} transition-all" style="width: {{ round(($doneItems / $totalItems) * 100) }}%"></div>
             </div>

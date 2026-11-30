@@ -516,7 +516,10 @@ async function questionsByLane() {
     await chooseSiteAndReachStepTwo(ctx);
     click(window, doc.querySelector('.lane-option[data-lane="content"]'));
     await wait(40);
-    check('the content lane hides change-only questions', groups.slice(1).every((g) => g.classList.contains('hidden')));
+    // Other questions may already apply to both lanes (or to content only), so
+    // each is judged by what it says it applies to.
+    check('the content lane hides change-only questions', groups.slice(1)
+        .every((g) => g.classList.contains('hidden') === (g.dataset.appliesTo === 'change')));
     check('the content lane asks a question that applies to both', !groups[0].classList.contains('hidden'));
 
     // Content never goes straight to approval, so a "No" carries no warning there.
@@ -526,7 +529,8 @@ async function questionsByLane() {
 
     click(window, doc.querySelector('.lane-option[data-lane="change"]'));
     await wait(40);
-    check('the change lane asks the change questions', groups.every((g) => !g.classList.contains('hidden')));
+    check('the change lane asks the change questions', groups
+        .every((g) => g.classList.contains('hidden') === (g.dataset.appliesTo === 'content')));
     // #50: a failing answer says the request will need extra review.
     check('a failing answer explains the extra review', !groups[0].querySelector('.check-note').classList.contains('hidden')
         && /extra review/.test(groups[0].querySelector('.check-note').textContent));
@@ -554,6 +558,7 @@ async function pastedAddressAndGate() {
     check('the gate names the chosen page', $('govPageTitle').textContent === 'Opening times');
     check('the gate links to the page', $('govPageLink').getAttribute('href') === `https://${domain}/opening-times`);
     check('the gate points new content at "Something new"', /Something new/.test($('governanceGate').textContent) && !/This is a new page/.test($('governanceGate').textContent));
+    check('the gate has the only back button while it shows', $('prevBtn').classList.contains('hidden') && !$('govBack').classList.contains('hidden'));
     await passGovernance(ctx, 'govExistingChecks');
     click(window, $('prevBtn'));
     await wait(40);
@@ -563,6 +568,7 @@ async function pastedAddressAndGate() {
         && [...doc.querySelectorAll('#govExistingChecks .gov-check')].every((c) => c.checked) && !$('govContinue').disabled);
     click(window, $('govBack'));
     await wait(20);
+    check('Back returns when the gate closes', !$('prevBtn').classList.contains('hidden'));
 
     // Can't find it? Paste the address.
     check('a page that is not listed can be pasted', /Can't find it\? Paste the page address/.test($('pageUrlToggle').textContent));
@@ -724,7 +730,8 @@ async function selfService() {
     click(window, tab('vacancies'));
     await wait(30);
     check('the access form shows for a self-service type', !$('selfServiceCptMessage').classList.contains('hidden'));
-    check('Next and Back step aside for the access form', $('navButtonGroup').classList.contains('hidden') && $('prevBtn').classList.contains('hidden'));
+    check('Next steps aside for the access form', $('navButtonGroup').classList.contains('hidden'));
+    check('Back stays, as the way out of a type chosen by mistake', !$('prevBtn').classList.contains('hidden'));
     check('the access button is in sentence case', $('ssSubmitBtn').textContent.trim() === 'Request access');
     click(window, tab(''));
     await wait(30);

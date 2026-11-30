@@ -270,7 +270,7 @@
     @endphp
     <div class="bg-gray-100 rounded-lg px-6 py-4 mb-6 space-y-2">
         <p class="text-sm text-gray-700">
-            <strong>{{ $approver->name }}</strong>, you have been asked to review this {{ $approvalSubject }}.
+            <strong>{{ $approver->displayName() }}</strong>, you have been asked to review this {{ $approvalSubject }}.
         </p>
         @if($approver->group)
             @php $groupMembers = $changeRequest->approvers->where('group', $approver->group)->where('id', '!=', $approver->id); @endphp
