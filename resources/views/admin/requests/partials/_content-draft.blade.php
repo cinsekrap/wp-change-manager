@@ -5,11 +5,34 @@
     @if($changeRequest->staleApprovals()->isNotEmpty())
         <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
             <p class="text-sm text-amber-800 mb-2">This copy has changed since it was approved, so the sign-off no longer applies.</p>
-            <p class="text-sm text-amber-700">Nothing is sent automatically — use <strong class="font-semibold">Send for approval</strong> in the sidebar when the copy is ready to go back to the approver.</p>
+            <p class="text-sm text-amber-700">Nothing is sent automatically — use <strong class="font-semibold">Send for approval</strong> in the sidebar when the copy is ready to go back to the approvers.</p>
         </div>
     @endif
 
-    @php $locked = $changeRequest->hasBoundApproval() && !request()->boolean('unlock_draft'); @endphp
+    @php
+        // Locked only when every approver has signed off this exact text. A
+        // partial sign-off still binds to the copy, so editing withdraws it —
+        // but the designer must be able to act on a "no" without unlocking.
+        $signedOff = $changeRequest->isCopySignedOff();
+        $locked = $signedOff && !request()->boolean('unlock_draft');
+        $currentHash = $changeRequest->draftContentHash();
+        $approvedThis = $changeRequest->approvers
+            ->filter(fn ($a) => $a->status === 'approved' && $currentHash !== null && $a->approved_content_hash === $currentHash);
+        $askedForChanges = $changeRequest->approvers->where('status', 'rejected');
+    @endphp
+
+    @if(!$signedOff && $askedForChanges->isNotEmpty() && !in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES))
+        <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+            <p class="text-sm font-semibold text-amber-800 mb-1">Changes asked for</p>
+            <p class="text-sm text-amber-700 mb-2">
+                {{ $askedForChanges->pluck('name')->join(', ', ' and ') }} did not approve this version.
+                @if($approvedThis->isNotEmpty())
+                    {{ $approvedThis->pluck('name')->join(', ', ' and ') }} {{ $approvedThis->count() === 1 ? 'has' : 'have' }} approved it, and saving a change withdraws that approval.
+                @endif
+            </p>
+            <p class="text-sm text-amber-700">When the copy is ready, use <strong class="font-semibold">Send for approval</strong> in the sidebar — the new version goes to every approver.</p>
+        </div>
+    @endif
 
     @if($locked)
         {{-- A sign-off is a clinician putting their name to this exact text. --}}
@@ -28,7 +51,7 @@
             Unlock for editing
         </a>
     @else
-        @if($changeRequest->hasBoundApproval())
+        @if($signedOff)
             <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
                 <p class="text-sm font-semibold text-amber-800 mb-1">Unlocked — the approval will be withdrawn</p>
                 <p class="text-sm text-amber-700">Saving a change here withdraws {{ $changeRequest->approvers->firstWhere('approved_content_hash', $changeRequest->draftContentHash())?->name ?? 'the approver' }}'s sign-off and returns this to Awaiting Clinical Approval. Leave without saving and nothing changes.</p>
@@ -36,7 +59,7 @@
         @endif
 
         <form method="POST" action="{{ route('admin.requests.draft', $changeRequest) }}" id="draft"
-            @if($changeRequest->hasBoundApproval()) data-confirm="This withdraws the clinical approval and sends the copy back for re-approval. Continue?" @endif>
+            @if($changeRequest->hasBoundApproval()) data-confirm="This withdraws the clinical approval already given to this copy. Continue?" @endif>
             @csrf @method('PATCH')
             @if($changeRequest->hasBoundApproval())
                 <input type="hidden" name="void_approval" value="1">

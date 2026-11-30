@@ -673,6 +673,10 @@ class ChangeRequestController extends Controller
                 ->withErrors(['draft_content' => 'This copy has been clinically approved. Unlock it first if you need to change it — doing so withdraws the approval.']);
         }
 
+        // Anyone who has already responded is asked again once this version is
+        // sent — but nothing goes until the designer says so.
+        $hadResponses = $changeRequest->approvers()->where('status', '!=', 'pending')->exists();
+
         $update = ['draft_content' => $new];
         if ($structured) {
             $update['draft_fields'] = $fields;
@@ -688,7 +692,11 @@ class ChangeRequestController extends Controller
             );
         }
 
-        return back()->with('success', $unchanged ? 'No changes to save.' : 'Draft saved.');
+        return back()->with('success', match (true) {
+            $unchanged => 'No changes to save.',
+            $hadResponses => 'Draft saved. Use Send for approval when it is ready to go back to the approvers.',
+            default => 'Draft saved.',
+        });
     }
 
     /**

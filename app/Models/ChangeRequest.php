@@ -157,6 +157,17 @@ class ChangeRequest extends Model
     }
 
     /**
+     * Has every approver signed off exactly this copy? Only then is the draft
+     * locked. Partial approval is not approval: if one clinician has said no,
+     * the designer has to be able to act on it without the page reading as
+     * "approved and locked" because the others said yes.
+     */
+    public function isCopySignedOff(): bool
+    {
+        return $this->hasBoundApproval() && $this->approvalsAllApproved();
+    }
+
+    /**
      * Approvals that were given against a different version of the copy.
      */
     public function staleApprovals()
@@ -175,15 +186,17 @@ class ChangeRequest extends Model
         // Clinical approval binds to a version of the copy. Editing an approved
         // draft voids the sign-off wherever the edit came from, rather than
         // leaving a record that reads "approved" for text nobody approved.
+        //
+        // A new version also goes back to whoever turned the last one down —
+        // they asked for the change, so they have to see it — and to anyone
+        // whose link was withdrawn when that rejection came in. Otherwise one
+        // "no" among several "yes"es leaves the request unapprovable for good.
         static::updated(function (self $changeRequest) {
             if (!$changeRequest->wasChanged('draft_content') || !$changeRequest->isContentRequest()) {
                 return;
             }
 
             $stale = $changeRequest->staleApprovals();
-            if ($stale->isEmpty()) {
-                return;
-            }
 
             foreach ($stale as $approver) {
                 $approver->update([
@@ -195,7 +208,19 @@ class ChangeRequest extends Model
                 ]);
             }
 
-            if (in_array($changeRequest->status, self::POST_REFERRED_STATUSES)) {
+            foreach ($changeRequest->approvers()->where('status', 'rejected')->get() as $approver) {
+                $approver->update([
+                    'status' => 'pending',
+                    'responded_at' => null,
+                    'token' => ChangeRequestApprover::generateToken(),
+                ]);
+            }
+
+            foreach ($changeRequest->approvers()->where('status', 'pending')->whereNull('token')->get() as $approver) {
+                $approver->update(['token' => ChangeRequestApprover::generateToken()]);
+            }
+
+            if ($stale->isNotEmpty() && in_array($changeRequest->status, self::POST_REFERRED_STATUSES)) {
                 $changeRequest->updateQuietly(['status' => 'awaiting_approval']);
             }
         });
