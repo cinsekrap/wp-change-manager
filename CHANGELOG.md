@@ -7,6 +7,24 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 2.3.0
+
+### Features
+- Site health checks. Every active site is checked each morning: its homepage and a rotating sample of its pages are loaded, looking for errors, timeouts and WordPress's critical error, database and maintenance pages. A site with a failing page shows as Problem, and as Failing if it still fails an hour later; it clears itself once everything loads. See it on the Sites list, on each site's health page (with Check now), and at the top of the dashboard's Needs attention.
+- Sitemap pages that return "page not found" are listed on the site's health page without counting against the site, so out-of-date sitemaps don't raise false alarms.
+- SSL certificates that expire within 14 days show as a warning.
+
+### Also in this update (from 2.2.0)
+If you're updating straight from an earlier version, 2.2.0 also brings:
+- Funding approval removed: content goes from Sized Up straight to Being Written.
+- Content needs clinical sign-off on its current copy before it can be Approved, Scheduled or Live, and clinicians now ask for changes rather than rejecting. Content that is done shows as Live.
+- Approvers are emailed once, show when they were asked, and can be sent a reminder. A request's history keeps every approval decision.
+- A dashboard Needs attention list and Content pipeline, and a requests list that shows open requests by default with quick filters and a short description of each request.
+- Content requests show their stage and what to do next, and the brief can be edited after creation.
+- A clearer request form that says what's missing, works from the keyboard, keeps progress on reload and accepts a pasted page address.
+- Check questions can be set to apply to change requests, new content, or both. Existing questions apply to change requests only, so review them under Configuration › Check questions.
+- Chase reminders now run automatically when switched on.
+
 ## 2.2.0
 
 ### ⚙️ After updating
