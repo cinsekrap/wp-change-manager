@@ -111,7 +111,7 @@ class ContentLifecycleTest extends TestCase
         ])->assertRedirect();
 
         $this->assertSame('pending', $approver->fresh()->status);
-        $this->assertSame('awaiting_approval', $request->fresh()->status);
+        $this->assertSame('in_progress', $request->fresh()->status);
     }
 
     public function test_the_draft_route_is_closed_to_change_requests(): void

@@ -231,8 +231,10 @@ class ChangeRequest extends Model
                 $approver->update(['token' => ChangeRequestApprover::generateToken(), 'requested_at' => null]);
             }
 
+            // Back to the designer, not to Awaiting Clinical Approval: nothing is
+            // sent until they use Send for approval, so nobody is being waited on.
             if ($stale->isNotEmpty() && in_array($changeRequest->status, self::POST_REFERRED_STATUSES)) {
-                $changeRequest->updateQuietly(['status' => 'awaiting_approval']);
+                $changeRequest->updateQuietly(['status' => 'in_progress']);
             }
         });
 

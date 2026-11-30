@@ -98,7 +98,7 @@ class UiRequestDetailTest extends TestCase
 
         $this->assertStringContainsString('Draft copy', $work);
         $this->assertStringContainsString('The copy.', $work);
-        $this->assertStringContainsString('Where it went live', $work);
+        $this->assertStringContainsString('Where it will go', $work);
     }
 
     public function test_what_you_work_from_is_on_the_brief_tab(): void

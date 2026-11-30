@@ -97,7 +97,7 @@ class ContentMixedApprovalTest extends TestCase
             ->assertDontSee('Approved and locked')
             ->assertDontSee('Unlock for editing')
             ->assertSee('Changes asked for')
-            ->assertSee('Dr Cara Byrne did not approve this version.')
+            ->assertSee('Dr Cara Byrne asked for changes to this version.')
             ->assertSee('Dr Ama Owusu and Dr Ben Hale have approved it')
             ->assertSee('name="draft_content"', false);
     }

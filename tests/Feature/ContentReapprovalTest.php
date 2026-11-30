@@ -135,7 +135,7 @@ class ContentReapprovalTest extends TestCase
 
         foreach (['Version two.', 'Version three.'] as $copy) {
             $request->update(['draft_content' => $copy]);
-            $this->assertSame('awaiting_approval', $request->fresh()->status);
+            $this->assertSame('in_progress', $request->fresh()->status);
 
             $approver = $request->approvers()->first();
             $this->post(route('approval.respond', $approver->token), ['status' => 'approved']);
@@ -153,7 +153,7 @@ class ContentReapprovalTest extends TestCase
     {
         $request = $this->approvedContentRequest();
         $request->update(['draft_content' => 'Version two.']);
-        $this->assertSame('awaiting_approval', $request->fresh()->status);
+        $this->assertSame('in_progress', $request->fresh()->status);
 
         $this->loginAsAdmin();
         $this->post(route('admin.requests.send-approval', $request));
