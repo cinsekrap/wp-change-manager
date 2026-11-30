@@ -88,6 +88,32 @@ await (async () => {
     check('the open tab is recorded in the address', p.window.location.hash === '#history');
 })();
 
+await (async () => {
+    const p = await build();
+    const { document } = p.window;
+    const brief = document.querySelector('[data-tab="brief"]');
+    check('panels are tied to their tabs',
+        document.querySelector('[data-tab-panel="brief"]').getAttribute('aria-labelledby') === 'tab-brief'
+        && document.querySelector('[data-tab-panel="brief"]').getAttribute('role') === 'tabpanel');
+    p.click('brief');
+    check('the open tab is marked selected', brief.getAttribute('aria-selected') === 'true'
+        && document.querySelector('[data-tab="work"]').getAttribute('aria-selected') === 'false');
+
+    brief.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    check('the right arrow moves to the next tab', p.open().join() === 'history');
+    document.querySelector('[data-tab="history"]')
+        .dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    check('and wraps round from the last', p.open().join() === 'work');
+})();
+
+await (async () => {
+    // "Next: add a public title" links to a field on another tab.
+    const p = await build();
+    p.window.location.hash = '#activity';
+    await new Promise((r) => setTimeout(r, 20));
+    check('a link within the page opens the panel it points into', p.open().join() === 'history');
+})();
+
 let failed = 0;
 for (const [name, ok] of results) {
     if (!ok) failed++;
