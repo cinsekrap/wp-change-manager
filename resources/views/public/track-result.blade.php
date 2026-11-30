@@ -170,7 +170,7 @@
                 <dd class="text-gray-900 font-medium text-right">
                     {{ $changeRequest->public_title ?: 'New content' }}
                     @if ($changeRequest->content_type && config("content-types.{$changeRequest->content_type}"))
-                        <span class="block text-xs text-gray-400 font-normal">{{ config("content-types.{$changeRequest->content_type}.label") }}</span>
+                        <span class="block text-xs text-gray-500 font-normal">{{ config("content-types.{$changeRequest->content_type}.label") }}</span>
                     @endif
                 </dd>
             </div>
@@ -188,7 +188,7 @@
                 <dt class="text-gray-500">Submitted</dt>
                 <dd class="text-gray-900">
                     {{ $changeRequest->created_at->format('j M Y, g:ia') }}
-                    <span class="text-gray-400">({{ $changeRequest->created_at->diffForHumans() }})</span>
+                    <span class="text-gray-500">({{ $changeRequest->created_at->diffForHumans() }})</span>
                 </dd>
             </div>
             @if ($changeRequest->deadline_date)
@@ -196,7 +196,7 @@
                     <dt class="text-gray-500">Deadline</dt>
                     <dd class="{{ $changeRequest->deadline_date->isPast() ? 'text-red-600 font-medium' : 'text-gray-900' }}">
                         {{ $changeRequest->deadline_date->format('j M Y') }}
-                        <span class="{{ $changeRequest->deadline_date->isPast() ? 'text-red-400' : 'text-gray-400' }}">({{ $changeRequest->deadline_date->diffForHumans() }})</span>
+                        <span class="{{ $changeRequest->deadline_date->isPast() ? 'text-red-600' : 'text-gray-500' }}">({{ $changeRequest->deadline_date->diffForHumans() }})</span>
                     </dd>
                 </div>
             @endif
@@ -222,7 +222,7 @@
                 @if ($published['published_url'])
                     <li class="text-sm">
                         <a href="{{ \App\Support\SafeUrl::for($published['published_url']) ?? '#' }}" class="text-primary underline">{{ $published['published_title'] ?: $published['published_url'] }}</a>
-                        <span class="text-gray-400">— {{ $site->name }}</span>
+                        <span class="text-gray-500">— {{ $site->name }}</span>
                     </li>
                 @endif
             @endforeach
@@ -233,7 +233,7 @@
     {{-- Changes requested --}}
     @if ($changeRequest->items->isNotEmpty())
         <div class="card card-body mb-6">
-            <h2 class="text-sm font-semibold text-gray-900 mb-4">Changes Requested</h2>
+            <h2 class="text-sm font-semibold text-gray-900 mb-4">Changes requested</h2>
             <div class="space-y-3">
                 @foreach ($changeRequest->items as $item)
                     <div class="border border-gray-200 rounded-lg p-4">
@@ -273,7 +273,7 @@
             @endif
             <a href="{{ \App\Http\Controllers\PublicSite\ClarificationController::respondUrl($changeRequest) }}"
                 class="btn btn-primary w-full">
-                Respond to This Request
+                Respond to this request
             </a>
         </div>
     @endif
@@ -297,7 +297,7 @@
     {{-- Status timeline --}}
     @if ($changeRequest->statusLogs->isNotEmpty())
         <div class="card card-body mb-6">
-            <h2 class="text-sm font-semibold text-gray-900 mb-4">Status History</h2>
+            <h2 class="text-sm font-semibold text-gray-900 mb-4">Status history</h2>
             <ol class="relative border-l border-gray-200 ml-2 space-y-4">
                 @foreach ($changeRequest->statusLogs as $log)
                     @php
@@ -310,7 +310,7 @@
                             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {{ $logColor }}">
                                 {{ $logLabel }}
                             </span>
-                            <span class="text-xs text-gray-400">{{ $log->created_at->format('j M Y, g:ia') }}</span>
+                            <span class="text-xs text-gray-500">{{ $log->created_at->format('j M Y, g:ia') }}</span>
                         </div>
                     </li>
                 @endforeach

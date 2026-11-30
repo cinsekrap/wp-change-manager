@@ -54,6 +54,7 @@ class ApprovalController extends Controller
             'status' => 'required|in:approved,rejected',
             'notes' => 'nullable|string|max:1000',
             'share_details' => 'nullable|boolean',
+            'content_hash' => 'nullable|string|max:64',
         ]);
 
         $approver = ChangeRequestApprover::where('token', $token)
@@ -75,6 +76,24 @@ class ApprovalController extends Controller
         // Guard against race condition: another group member may have already responded
         if ($approver->group && $changeRequest->groupSatisfied($approver->group)) {
             return view('public.approval-group-satisfied', compact('approver', 'changeRequest'));
+        }
+
+        // The page posts a fingerprint of the copy it showed. If the draft has
+        // been edited since, approving now would put the clinician's name to
+        // text they never read — show them the new version instead. A form
+        // without a fingerprint (one loaded before this check existed) is let
+        // through; the approval is still bound to the copy as it stands.
+        if ($request->status === 'approved'
+            && $changeRequest->isContentRequest()
+            && $request->filled('content_hash')
+            && ! hash_equals((string) $changeRequest->draftContentHash(), (string) $request->input('content_hash'))) {
+            return response()->view('public.approval', [
+                'approver' => $approver,
+                'changeRequest' => $changeRequest,
+                'queue' => $this->getApproverQueue($approver),
+                'copyChanged' => true,
+                'previousNotes' => $request->notes,
+            ], 409);
         }
 
         // Bind a clinical approval to the exact copy it was given against, so a

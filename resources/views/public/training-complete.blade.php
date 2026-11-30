@@ -1,5 +1,6 @@
 @extends('layouts.public')
-@section('title', 'Training Confirmed')
+@section('title', 'Training confirmed')
+@section('minimal-header', true)
 
 @section('content')
 <div class="card p-8 text-center">
@@ -10,7 +11,7 @@
     </div>
 
     <h1 class="page-title mb-2">
-        {{ $alreadyConfirmed ? 'Already Confirmed' : 'Thank You' }}
+        {{ $alreadyConfirmed ? 'Already confirmed' : 'Thank you' }}
     </h1>
     <p class="text-gray-600 mb-6">
         @if($alreadyConfirmed)
@@ -23,9 +24,9 @@
     <div class="bg-gray-50 rounded-lg p-4 inline-block mb-6">
         <p class="text-sm text-gray-500">Access request</p>
         <p class="text-xl font-bold text-primary">{{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</p>
-        <p class="text-sm text-gray-400 mt-1">Ref: {{ $changeRequest->reference }}</p>
+        <p class="text-sm text-gray-500 mt-1">Ref: {{ $changeRequest->reference }}</p>
     </div>
 
-    <p class="text-sm text-gray-400">You can close this page.</p>
+    <p class="text-sm text-gray-500">You can close this page.</p>
 </div>
 @endsection

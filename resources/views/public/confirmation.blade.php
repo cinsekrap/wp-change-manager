@@ -1,5 +1,5 @@
 @extends('layouts.public')
-@section('title', 'Request Submitted')
+@section('title', 'Request submitted')
 
 @section('content')
 <div class="card p-8 text-center">
@@ -9,7 +9,7 @@
         </svg>
     </div>
 
-    <h1 class="page-title mb-2">{{ $changeRequest->isContentRequest() ? 'Suggestion Received' : 'Request Submitted' }}</h1>
+    <h1 class="page-title mb-2">{{ $changeRequest->isContentRequest() ? 'Suggestion received' : 'Request submitted' }}</h1>
     <p class="text-gray-600 mb-6">
         @if($changeRequest->isAccessRequest())
             Your access request has been received.
@@ -26,20 +26,25 @@
     </div>
 
     <div class="text-sm text-gray-500 space-y-1 mb-8">
-        <p><strong>Site:</strong> {{ $changeRequest->site?->name ?? 'Not yet decided' }}</p>
+        @if($changeRequest->isContentRequest())
+            {{-- Content can be for several sites; the primary is one of them, so
+                 it is listed once here rather than again on a line of its own. --}}
+            @php $siteNames = $changeRequest->allSites()->pluck('name'); @endphp
+            <p><strong>{{ $siteNames->count() > 1 ? 'Sites' : 'Site' }}:</strong> {{ $siteNames->isEmpty() ? 'Not yet decided' : $siteNames->join(', ') }}</p>
+            <p><strong>Content type:</strong> {{ config("content-types.{$changeRequest->content_type}.label", 'New content') }}</p>
+        @else
+            <p><strong>Site:</strong> {{ $changeRequest->site?->name ?? 'Not yet decided' }}</p>
+        @endif
         @if($changeRequest->isAccessRequest())
             <p><strong>Access to:</strong> {{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</p>
             <p><strong>Access for:</strong> {{ $changeRequest->access_recipient_name }}</p>
-        @elseif($changeRequest->isContentRequest())
-            <p><strong>Content type:</strong> {{ config("content-types.{$changeRequest->content_type}.label", 'New content') }}</p>
-            <p><strong>Sites:</strong> {{ $changeRequest->allSites()->pluck('name')->join(', ') }}</p>
-        @else
+        @elseif(! $changeRequest->isContentRequest())
             <p><strong>Page:</strong> {{ $changeRequest->page_title ?: $changeRequest->page_url }}</p>
             <p><strong>Changes:</strong> {{ $changeRequest->items->count() }} item(s)</p>
         @endif
     </div>
 
-    <p class="text-sm text-gray-400 mb-6">
+    <p class="text-sm text-gray-600 mb-6">
         @if($changeRequest->isAccessRequest())
             Please keep your reference number for your records. Once the request is approved, {{ $changeRequest->access_recipient_name }} will receive a training email — access is granted after they confirm they've completed the training.
         @elseif($changeRequest->isContentRequest())
@@ -63,7 +68,7 @@
     @endif
 
     <a href="{{ route('wizard') }}" class="btn btn-primary">
-        Submit Another Request
+        Submit another request
     </a>
 </div>
 @endsection

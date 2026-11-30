@@ -1,5 +1,6 @@
 @extends('layouts.public')
-@section('title', 'No Response Needed')
+@section('title', 'No response needed')
+@section('minimal-header', true)
 
 @section('content')
 <div class="card p-8 text-center">

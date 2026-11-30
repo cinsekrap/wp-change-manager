@@ -1,5 +1,6 @@
 @extends('layouts.public')
 @section('title', 'Respond: ' . $changeRequest->reference)
+@section('minimal-header', true)
 
 @section('content')
 <div class="card p-8">
@@ -35,7 +36,7 @@
         <p class="text-sm font-semibold text-blue-800 mb-1">Our question</p>
         <p class="text-sm text-gray-700">{!! nl2br(e($changeRequest->clarification_message)) !!}</p>
         @if($changeRequest->clarification_requested_at)
-        <p class="text-xs text-gray-400 mt-2">Asked {{ $changeRequest->clarification_requested_at->format('j M Y, g:ia') }}</p>
+        <p class="text-xs text-gray-500 mt-2">Asked {{ $changeRequest->clarification_requested_at->format('j M Y, g:ia') }}</p>
         @endif
     </div>
     @else
@@ -92,7 +93,7 @@
         @endif
 
         <button type="submit" class="btn btn-primary w-full py-3.5 text-base">
-            Send Response
+            Send response
         </button>
         <p class="mt-2 text-xs text-gray-500 text-center">Sending your response puts the request straight back into the team's queue.</p>
     </form>

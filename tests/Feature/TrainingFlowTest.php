@@ -77,7 +77,7 @@ class TrainingFlowTest extends TestCase
         $response = $this->get("/approve/{$approver->token}");
 
         $response->assertStatus(200);
-        $response->assertSee('Access Request Approval');
+        $response->assertSee('Access request approval');
         $response->assertSee('Events');
         $response->assertSee('Alex Recipient');
         $response->assertDontSee('self-service-access-request');
@@ -214,7 +214,7 @@ class TrainingFlowTest extends TestCase
         $response = $this->get('/training/valid-training-token');
 
         $response->assertStatus(200);
-        $response->assertSee('Closed');
+        $response->assertSee('has been closed');
     }
 
     public function test_admin_manual_approval_triggers_training(): void
