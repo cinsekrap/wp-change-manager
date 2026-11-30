@@ -58,7 +58,7 @@ class SuggestionsNotifyTest extends TestCase
 
         $this->from(route('suggestions'))
             ->post(route('suggestions.watch', 'CR-SECOND'), ['email' => 'not-an-email'])
-            ->assertRedirect(route('suggestions'))
+            ->assertRedirect(route('suggestions').'#suggestion-CR-SECOND')
             ->assertSessionHasErrors('email', null, 'watch');
 
         $html = $this->from(route('suggestions'))
