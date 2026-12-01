@@ -144,7 +144,7 @@
     @if(!empty($backups))
     <div class="card card-body">
         <h2 class="card-title mb-3">Rollback</h2>
-        <p class="text-sm text-gray-500 mb-4">A backup is created automatically before each update. You can restore to a previous version if something goes wrong.</p>
+        <p class="text-sm text-gray-500 mb-4">A backup is created automatically before each update. You can restore to a previous version if something goes wrong. The newest {{ \App\Services\UpdateService::BACKUPS_KEPT }} are kept; older ones are deleted overnight.</p>
 
         <div class="space-y-2">
             @foreach($backups as $backup)

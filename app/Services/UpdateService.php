@@ -475,27 +475,63 @@ class UpdateService
     }
 
     /**
-     * List available backups.
+     * List available backups, newest first.
      */
     public function getBackups(): array
     {
-        $backupDir = storage_path('app/backups');
-        if (!is_dir($backupDir)) return [];
+        return array_map(fn (string $file) => [
+            'filename' => basename($file),
+            'size' => round(filesize($file) / 1024 / 1024, 1) . ' MB',
+            'date' => date('d M Y H:i', $this->backupTime($file)),
+        ], $this->backupFiles());
+    }
 
-        $files = glob($backupDir . '/pre-update-*.zip');
-        $backups = [];
+    /** How many backups the nightly clean-up keeps. */
+    public const BACKUPS_KEPT = 10;
 
-        foreach ($files as $file) {
-            $backups[] = [
-                'filename' => basename($file),
-                'size' => round(filesize($file) / 1024 / 1024, 1) . ' MB',
-                'date' => date('d M Y H:i', filemtime($file)),
-            ];
+    /**
+     * Delete all but the newest backups. Each is a full copy of the app, so on
+     * shared hosting they add up; run nightly with the other clean-ups rather
+     * than during an update, so an update never spends time on it.
+     *
+     * @return list<string> the filenames deleted
+     */
+    public function pruneBackups(int $keep = self::BACKUPS_KEPT): array
+    {
+        $deleted = [];
+
+        foreach (array_slice($this->backupFiles(), max(0, $keep)) as $file) {
+            if (@unlink($file)) {
+                $deleted[] = basename($file);
+            }
         }
 
-        // Newest first
-        usort($backups, fn($a, $b) => strcmp($b['filename'], $a['filename']));
+        return $deleted;
+    }
 
-        return $backups;
+    /**
+     * Backup zips, newest first. Ordered by the time in the name
+     * (pre-update-<version>-<Ymd-His>.zip), not the name itself, which leads
+     * with the version and would put 2.10.0 before 2.9.0.
+     *
+     * @return list<string>
+     */
+    protected function backupFiles(): array
+    {
+        $files = glob(storage_path('app/backups') . '/pre-update-*.zip') ?: [];
+
+        usort($files, fn (string $a, string $b) => $this->backupTime($b) <=> $this->backupTime($a) ?: strcmp($b, $a));
+
+        return $files;
+    }
+
+    protected function backupTime(string $file): int
+    {
+        if (preg_match('/-(\d{8}-\d{6})\.zip$/', $file, $m)
+            && ($time = \DateTime::createFromFormat('Ymd-His', $m[1])) !== false) {
+            return $time->getTimestamp();
+        }
+
+        return filemtime($file) ?: 0;
     }
 }

@@ -19,6 +19,9 @@ Schedule::call(fn () => Cache::put('scheduler_last_run', now()->timestamp))->eve
 Schedule::command('requests:notify-scheduled-today')->dailyAt('07:00')->timezone('Europe/London');
 Schedule::command('uploads:clean')->dailyAt('03:00');
 Schedule::command('uploads:purge-completed')->dailyAt('03:30');
+// Keeps the newest update backups and deletes the rest. Not done during an
+// update, which should spend its time on the update itself.
+Schedule::command('backups:prune')->dailyAt('03:45');
 
 // Chase reminders were only ever run by a separate host cron entry, which the
 // switch to a single schedule:run entry left behind, so the setting had done
