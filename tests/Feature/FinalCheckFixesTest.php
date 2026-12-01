@@ -364,7 +364,7 @@ class FinalCheckFixesTest extends TestCase
 
         $html = $this->get(route('admin.requests.show', $request))->getContent();
 
-        $this->assertMatchesRegularExpression('/value="'.$helen->id.'"[^>]*disabled[^>]*>Dr Helen Johal — Diabetic foot care \(already asked\)/', $html);
+        $this->assertMatchesRegularExpression('/value="'.$helen->id.'"[^>]*disabled[^>]*>Diabetic foot care — Dr Helen Johal \(already asked\)/', $html);
         $this->assertMatchesRegularExpression('/value="'.$cara->id.'"[^>]*>Dr Cara Byrne<\/option>/', $html);
     }
 
