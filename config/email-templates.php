@@ -73,6 +73,14 @@ return [
         'placeholders' => ['subject', 'reference', 'site_name', 'page_title', 'requester_name', 'assignee_name'],
     ],
 
+    'sla_breach_awaiting_approval' => [
+        'name' => 'Past SLA: Waiting for Approval',
+        'description' => 'Sent once to the requester when their request passes its turnaround time (SLA) while it is still waiting for approval.',
+        'subject' => 'Waiting for approval: {subject}',
+        'body' => 'Your request has passed our usual turnaround time, but it is still waiting for approval, and we can\'t make the change until it has been approved. If you can, please remind the person who needs to approve it.',
+        'placeholders' => ['subject', 'reference', 'site_name', 'page_title', 'waiting_on', 'asked_on'],
+    ],
+
     'request_chase' => [
         'name' => 'Chase Reminder',
         'description' => 'Sent when a change request has not moved status within the configured chase period.',

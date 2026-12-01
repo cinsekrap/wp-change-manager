@@ -204,6 +204,7 @@ class EmailTemplateController extends Controller
             'content-approval-overridden' => new ApprovalOverridden($sample, $sampleApprover),
             'approval-declined' => new ApprovalDeclined($sample, $sampleApprover),
             'request-chase' => new RequestChase($sample),
+            'sla-breach-awaiting-approval' => new \App\Mail\RequestSlaBreachAwaitingApproval($sample),
             'scheduled-today' => new ScheduledForActionToday($sample),
             'training-requested' => new TrainingRequested($sample),
             'training-confirmed' => new TrainingConfirmed($sample),

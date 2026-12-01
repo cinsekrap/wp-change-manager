@@ -20,7 +20,7 @@ class ChangeRequest extends Model
         'access_recipient_name', 'access_recipient_email',
         'training_token', 'training_sent_at', 'training_confirmed_at',
         'deadline_date', 'deadline_reason', 'scheduled_date', 'assigned_to',
-        'approval_overridden', 'approval_overridden_by', 'approval_overridden_at',
+        'approval_overridden', 'approval_overridden_by', 'approval_overridden_at', 'sla_breach_notified_at',
     ];
 
     protected function casts(): array
@@ -36,6 +36,7 @@ class ChangeRequest extends Model
             'training_confirmed_at' => 'datetime',
             'sla_paused_at' => 'datetime',
             'clarification_requested_at' => 'datetime',
+            'sla_breach_notified_at' => 'datetime',
             'approval_overridden' => 'boolean',
             'approval_overridden_at' => 'datetime',
         ];
@@ -973,6 +974,23 @@ class ChangeRequest extends Model
     public function slaStopped(): bool
     {
         return in_array($this->status, array_merge(['scheduled', 'training'], self::SLA_PAUSED_STATUSES));
+    }
+
+    /** How the history records the SLA-breach email to the requester. */
+    public const SLA_BREACH_NOTE = 'Requester told the SLA has passed while waiting for approval';
+
+    /**
+     * Past its SLA only because it is waiting on approval: the team can't
+     * start until someone who has actually been asked answers. Content has no
+     * SLA, and an override means nobody is being waited on.
+     */
+    public function isPastSlaAwaitingApproval(): bool
+    {
+        return $this->hasSla()
+            && in_array($this->status, ['requires_referral', 'referred'], true)
+            && ! $this->approval_overridden
+            && $this->approvers()->outForDecision()->exists()
+            && $this->isOverSla();
     }
 
     /**

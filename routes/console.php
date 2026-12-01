@@ -24,6 +24,10 @@ Schedule::command('uploads:purge-completed')->dailyAt('03:30');
 // switch to a single schedule:run entry left behind, so the setting had done
 // nothing since. Hourly in working hours: each chase touches the request, so it
 // is not chased again until the configured number of hours has passed.
+// Requesters whose request has passed its SLA only because it is waiting on
+// approval are told once, so the wait doesn't read as the team sitting on it.
+Schedule::command('requests:notify-sla-breach')->hourly()->weekdays()->between('9:00', '17:00')->timezone('Europe/London');
+
 Schedule::command('requests:chase')->hourly()->weekdays()->between('8:00', '18:00')->timezone('Europe/London');
 
 // Site health: hourly in the daytime, every day. The first run each morning
