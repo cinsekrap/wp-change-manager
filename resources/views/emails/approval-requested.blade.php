@@ -4,7 +4,11 @@
 
 @section('content')
     <h2 style="margin:0 0 16px;color:#44403c;font-size:20px;font-weight:700;">
-        {{ $isContentRequest ? 'Please check this copy is clinically safe' : 'Your approval is needed' }}
+        @if($askedAgain)
+            Please check the revised copy
+        @else
+            {{ $isContentRequest ? 'Please check this copy is clinically safe' : 'Your approval is needed' }}
+        @endif
     </h2>
 
     <p style="margin:0 0 16px;">
@@ -14,6 +18,29 @@
     <p style="margin:0 0 16px;">
         {!! nl2br(e($customBody ?? $defaultBody)) !!}
     </p>
+
+    @if($askedAgain)
+    <div style="margin:0 0 16px;padding:12px 16px;background-color:#F0FDFA;border:1px solid #99F6E4;border-radius:8px;">
+        <p style="margin:0;font-size:14px;color:#115E59;">
+            <strong>Why you're getting this again:</strong>
+            @switch($askedAgain)
+                @case(\App\Mail\ApprovalRequested::ASKED_FOR_CHANGES)
+                    you asked for changes to the last version, and the copy has been revised. Please check it now covers what you asked for.
+                    @break
+                @case(\App\Mail\ApprovalRequested::APPROVED_EARLIER)
+                    you approved an earlier version, but the copy has changed since then, so your approval doesn't cover this version.
+                    @break
+                @default
+                    a colleague asked for changes to the version we sent you before, and this is the revised copy. Please check this version instead.
+            @endswitch
+        </p>
+        @if($theirNotes)
+        <p style="margin:8px 0 0;font-size:13px;color:#115E59;">
+            What you said: &ldquo;{{ $theirNotes }}&rdquo;
+        </p>
+        @endif
+    </div>
+    @endif
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border-collapse:collapse;">
         <tr>
@@ -76,7 +103,7 @@
         <tr>
             <td style="border-radius:8px;background-color:#0f766e;">
                 <a href="{{ $approvalUrl }}" target="_blank" style="display:inline-block;padding:12px 32px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:8px;">
-                    {{ $isContentRequest ? 'Read the copy' : 'Review and respond' }}
+                    {{ $isContentRequest ? ($askedAgain ? 'Read the revised copy' : 'Read the copy') : 'Review and respond' }}
                 </a>
             </td>
         </tr>

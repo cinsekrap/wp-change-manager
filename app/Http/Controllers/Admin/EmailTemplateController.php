@@ -200,6 +200,11 @@ class EmailTemplateController extends Controller
             'new-request-alert' => new NewRequestAlert($sample),
             'approval-requested' => new ApprovalRequested($sample, $sampleApprover),
             'content-approval-requested' => new ApprovalRequested($sample, $sampleApprover),
+            'content-approval-requested-again' => new ApprovalRequested(
+                $sample,
+                $sampleApprover->fill(['notes' => 'The dosage line needs a caveat for people with kidney problems.']),
+                ApprovalRequested::ASKED_FOR_CHANGES,
+            ),
             'approval-overridden' => new ApprovalOverridden($sample, $sampleApprover),
             'content-approval-overridden' => new ApprovalOverridden($sample, $sampleApprover),
             'approval-declined' => new ApprovalDeclined($sample, $sampleApprover),

@@ -65,6 +65,14 @@ return [
         'placeholders' => ['subject', 'reference', 'site_name', 'page_title', 'approver_name', 'requester_name', 'deadline_date'],
     ],
 
+    'content_approval_requested_again' => [
+        'name' => 'Clinical Approval Requested Again (revised copy)',
+        'description' => 'Sent instead of Clinical Approval Requested when a clinician is sent copy that has changed since they last saw it. A line saying why they are seeing it again is added below this text: they asked for changes, they approved an earlier version, or a colleague asked for changes.',
+        'subject' => 'Revised copy to check: {subject}',
+        'body' => 'The copy has been revised since we last sent it to you, so we need you to check this new version. Please read it in full and tell us whether it is clinically safe and accurate as written.',
+        'placeholders' => ['subject', 'reference', 'site_name', 'page_title', 'approver_name', 'requester_name', 'deadline_date'],
+    ],
+
     'request_assigned' => [
         'name' => 'Request Assigned',
         'description' => 'Sent to an admin when a change request is assigned to them.',

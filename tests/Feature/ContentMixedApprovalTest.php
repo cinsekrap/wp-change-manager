@@ -211,4 +211,97 @@ class ContentMixedApprovalTest extends TestCase
         $this->assertSame('rejected', $request->approvers->firstWhere('name', 'Dr Cara Byrne')->status);
         $this->assertSame(2, $request->approvers->where('status', 'approved')->count());
     }
+
+    // --- Revised copy says why it has come back ------------------------------
+
+    private function revisedMail(string $email): ApprovalRequested
+    {
+        $sent = Mail::sent(ApprovalRequested::class, fn ($mail) => $mail->hasTo($email));
+        $this->assertNotEmpty($sent, "Nothing was sent to {$email}");
+
+        return $sent->last();
+    }
+
+    public function test_the_first_ask_does_not_mention_a_revision(): void
+    {
+        $request = $this->sentForApproval();
+
+        $this->loginAsAdmin();
+        $this->post(route('admin.requests.send-approval', $request));
+
+        $mail = $this->revisedMail('a.owusu@example.nhs.uk');
+        $this->assertNull($mail->askedAgain);
+        $this->assertStringStartsWith('Please review:', $mail->envelope()->subject);
+        $this->assertStringNotContainsString('revised', $mail->render());
+    }
+
+    public function test_revised_copy_tells_each_clinician_why_they_have_it_again(): void
+    {
+        $request = $this->twoYesOneNo();
+
+        $this->loginAsAdmin();
+        $this->patch(route('admin.requests.draft', $request), [
+            'draft_content' => 'Version two, with the caveat.',
+            'void_approval' => '1',
+        ]);
+        $this->post(route('admin.requests.send-approval', $request));
+
+        $cara = $this->revisedMail('c.byrne@example.nhs.uk');
+        $this->assertSame(ApprovalRequested::ASKED_FOR_CHANGES, $cara->askedAgain);
+        $this->assertStringStartsWith('Revised copy to check:', $cara->envelope()->subject);
+        $html = $cara->render();
+        $this->assertStringContainsString('Please check the revised copy', $html);
+        $this->assertStringContainsString('you asked for changes to the last version', $html);
+        $this->assertStringContainsString('The dosage line needs a caveat.', $html);
+        $this->assertStringContainsString('Read the revised copy', $html);
+
+        $ama = $this->revisedMail('a.owusu@example.nhs.uk');
+        $this->assertSame(ApprovalRequested::APPROVED_EARLIER, $ama->askedAgain);
+        $html = $ama->render();
+        $this->assertStringContainsString('you approved an earlier version', $html);
+        $this->assertStringNotContainsString('What you said', $html);
+    }
+
+    public function test_a_clinician_whose_link_was_withdrawn_is_told_this_is_the_revision(): void
+    {
+        $request = $this->sentForApproval();
+
+        $this->loginAsAdmin();
+        $this->post(route('admin.requests.send-approval', $request));
+        $this->respond($request, 'Dr Cara Byrne', 'rejected', 'Needs a caveat.');
+
+        $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Version two.']);
+        $this->post(route('admin.requests.send-approval', $request));
+
+        $ama = $this->revisedMail('a.owusu@example.nhs.uk');
+        $this->assertSame(ApprovalRequested::HAD_EARLIER, $ama->askedAgain);
+        $this->assertStringContainsString('a colleague asked for changes to the version we sent you before', $ama->render());
+    }
+
+    public function test_a_reminder_about_the_same_version_is_not_called_a_revision(): void
+    {
+        $request = $this->sentForApproval();
+
+        $this->loginAsAdmin();
+        $this->post(route('admin.requests.send-approval', $request));
+        $ama = $request->approvers()->where('name', 'Dr Ama Owusu')->first();
+        $this->post(route('admin.requests.approvers.resend', [$request, $ama]));
+
+        $sent = Mail::sent(ApprovalRequested::class, fn ($mail) => $mail->hasTo('a.owusu@example.nhs.uk'));
+        $this->assertCount(2, $sent);
+        $this->assertNull($sent->last()->askedAgain);
+    }
+
+    public function test_the_revised_copy_email_has_a_template_and_a_preview(): void
+    {
+        $this->assertArrayHasKey('content_approval_requested_again', config('email-templates'));
+
+        $this->sentForApproval();
+        $this->loginAsAdmin();
+
+        $this->get(route('admin.settings.mail.preview', 'content-approval-requested-again'))
+            ->assertSuccessful()
+            ->assertSee('Please check the revised copy')
+            ->assertSee('you asked for changes to the last version');
+    }
 }
