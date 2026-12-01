@@ -10,7 +10,7 @@
     <h2 class="text-xl font-bold text-gray-900 mb-2">What are you working on?</h2>
     <p class="text-sm text-gray-500 mb-4">These ask you different things, so it's worth getting right. You can go back and switch.</p>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
         <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="change">
             <input type="radio" name="wizard_lane" value="change" class="sr-only">
             <svg class="w-6 h-6 text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4z"/></svg>
@@ -24,6 +24,34 @@
             <span class="card-title lane-title mb-1">Something new</span>
             <span class="text-sm text-gray-500">Content that doesn't exist yet (this might be for one website, or to be used across many).</span>
         </label>
+
+        <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="issue">
+            <input type="radio" name="wizard_lane" value="issue" class="sr-only">
+            <svg class="w-6 h-6 text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+            <span class="card-title lane-title mb-1">Something's not working, or an idea</span>
+            <span class="text-sm text-gray-500">Report a problem with the website, or suggest a way to improve it.</span>
+        </label>
+    </div>
+
+    {{-- Bugs and ideas: which of the two, before anything else. --}}
+    <div id="laneIssueChoice" class="hidden">
+        <p id="issueKindLabel" class="field-label">Is something broken, or would you like something added or changed? <span class="text-red-500">*</span></p>
+        <div id="issueKindGroup" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2" role="radiogroup" aria-labelledby="issueKindLabel">
+            <label class="issue-kind-option flex items-start gap-3 p-4 border border-gray-300 rounded-lg cursor-pointer">
+                <input type="radio" name="issue_kind" value="bug" class="mt-1 h-4 w-4 text-primary border-gray-300">
+                <span>
+                    <span class="block text-sm font-semibold text-gray-900">Something's broken</span>
+                    <span class="block text-xs text-gray-500 mt-1">A page, form, link or feature isn't working as it should.</span>
+                </span>
+            </label>
+            <label class="issue-kind-option flex items-start gap-3 p-4 border border-gray-300 rounded-lg cursor-pointer">
+                <input type="radio" name="issue_kind" value="idea" class="mt-1 h-4 w-4 text-primary border-gray-300">
+                <span>
+                    <span class="block text-sm font-semibold text-gray-900">An idea to improve the site</span>
+                    <span class="block text-xs text-gray-500 mt-1">Something added or changed that would help people using the site.</span>
+                </span>
+            </label>
+        </div>
     </div>
 
     {{-- Change lane: the page picker --}}

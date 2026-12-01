@@ -24,6 +24,7 @@ class BulkActionController extends Controller
     public const STATUSES = [
         'suggested', 'scoped', 'in_progress', 'awaiting_approval',
         'requested', 'requires_referral', 'referred', 'approved', 'training', 'trained', 'done',
+        'investigating', 'confirmed', 'planned', 'in_development',
     ];
 
     public function bulkUpdateStatus(Request $request)

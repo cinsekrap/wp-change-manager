@@ -1208,7 +1208,8 @@
     let siteLoadError = null;
     let siteLoading = false;
     let siteLoadSeq = 0; // the latest site load; older ones are dropped
-    let lane = null; // 'change' | 'content', chosen at step 2
+    let lane = null; // 'change' | 'content' | 'issue', chosen at step 2
+    let issueKind = null; // 'bug' | 'idea', chosen at step 2 for the issue lane
     let problemsShownFor = null; // the step whose validation messages are on screen
     let problemSeq = 0;
     const INVALID_CLASS = 'aria-[invalid=true]:border-red-500';
@@ -1229,11 +1230,13 @@
     const lanePanels = {
         change:  { 1: ['site'], 2: ['page'], 3: ['changes'], 4: ['questions'], 5: ['details'], 6: ['review'] },
         content: { 1: ['site'], 2: ['page'], 3: ['brief'],   4: ['where'],     5: ['questions', 'details'], 6: ['review'] },
+        issue:   { 1: ['site'], 2: ['page'], 3: ['issue'],   4: ['issue-where'], 5: ['questions', 'details'], 6: ['review'] },
     };
 
     const laneTitles = {
         change:  ['Select site', "What you're working on", 'Describe changes', 'Check questions', 'Your details', 'Review & submit'],
         content: ['Select site', "What you're working on", 'The brief', 'What it is and where it lives', 'Your details', 'Review & submit'],
+        issue:   ['Select site', "What you're working on", 'Tell us about it', 'Where it is', 'Your details', 'Review & submit'],
     };
 
     const stepTitles = laneTitles.change;
@@ -1619,7 +1622,8 @@
         });
         document.getElementById('lanePickerWrap').classList.toggle('hidden', next !== 'change');
         document.getElementById('laneContentPreview').classList.toggle('hidden', next !== 'content');
-        if (next === 'content') {
+        document.getElementById('laneIssueChoice').classList.toggle('hidden', next !== 'issue');
+        if (next !== 'change') {
             selectedPage = null;
             document.getElementById('pageUrlInput').value = '';
             markSelectedPage();
@@ -1630,6 +1634,169 @@
         checkStepValid();
         saveState();
     }
+
+    // ---- Bugs and ideas ----
+
+    function isIssueLane() {
+        return lane === 'issue';
+    }
+
+    // The two kinds share steps 3 and 4; this shows the questions for one.
+    function applyIssueKind(kind) {
+        issueKind = kind;
+        const bug = kind !== 'idea';
+        document.querySelectorAll('input[name="issue_kind"]').forEach(r => {
+            r.checked = r.value === kind;
+            const card = r.closest('.issue-kind-option');
+            card.classList.toggle('border-primary', r.checked);
+            card.classList.toggle('bg-primary/5', r.checked);
+            card.classList.toggle('border-gray-300', !r.checked);
+        });
+        document.getElementById('issueBugFields').classList.toggle('hidden', !bug);
+        document.getElementById('issueIdeaFields').classList.toggle('hidden', bug);
+        document.getElementById('issueBugExtras').classList.toggle('hidden', !bug);
+        document.getElementById('issueIdeaExtras').classList.toggle('hidden', bug);
+        document.getElementById('issueHeading').textContent = bug ? "Tell us what's wrong" : 'Tell us your idea';
+        document.getElementById('issueIntro').textContent = bug
+            ? 'The more we know about what happened, the quicker we can find it.'
+            : "What it would help people do matters more to us than how it should work.";
+        document.getElementById('issueSummaryLabel').firstChild.textContent = bug
+            ? "What's wrong, in a sentence? "
+            : 'What would you like, in a sentence? ';
+        document.getElementById('issueSummary').placeholder = bug
+            ? 'e.g. The referral form goes blank when I press Submit'
+            : 'e.g. Show clinic opening times on each service page';
+        document.getElementById('issueWhereIntro').textContent = bug
+            ? 'So we can see it for ourselves.'
+            : 'Where it would go, and anything that helps explain it.';
+        document.getElementById('issueUploadLabel').firstChild.textContent = bug ? 'A screenshot or video ' : 'Anything that helps explain it ';
+        document.getElementById('issueUploadLabel').lastElementChild.textContent = bug ? '(optional, but it helps most)' : '(optional)';
+        document.getElementById('issueUploadHelp').textContent = bug
+            ? 'A picture of what you saw saves more back-and-forth than anything else.'
+            : 'A sketch, a screenshot of something similar, or a document.';
+    }
+
+    document.querySelectorAll('input[name="issue_kind"]').forEach(r => {
+        r.addEventListener('change', function () {
+            if (!this.checked) return;
+            applyIssueKind(this.value);
+            checkStepValid();
+            saveState();
+        });
+    });
+
+    document.querySelectorAll('input[name="issue_where"]').forEach(r => {
+        r.addEventListener('change', function () {
+            document.getElementById('issueUrlWrap').classList.toggle('hidden', this.value !== 'page');
+            if (this.value === 'page') document.getElementById('issueUrlInput').focus();
+            checkStepValid();
+            saveState();
+        });
+    });
+
+    ['issueSummary', 'bugWhatHappened', 'bugExpected', 'ideaProblem', 'ideaWorkaround', 'ideaDriver',
+     'issueUrlInput', 'bugBrowser', 'bugErrorMessage', 'ideaExampleUrl'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { checkStepValid(); saveState(); });
+    });
+    document.querySelectorAll('input[name="bug_frequency"], input[name="bug_affects"], input[name="bug_device"]').forEach(r => {
+        r.addEventListener('change', () => { checkStepValid(); saveState(); });
+    });
+    document.querySelectorAll('.idea-audience').forEach(cb => {
+        cb.addEventListener('change', function () {
+            const chip = this.parentElement.querySelector('.audience-chip');
+            chip.classList.toggle('bg-primary', this.checked);
+            chip.classList.toggle('text-white', this.checked);
+            chip.classList.toggle('font-semibold', this.checked);
+            chip.classList.toggle('bg-gray-100', !this.checked);
+            chip.classList.toggle('text-gray-700', !this.checked);
+            checkStepValid();
+            saveState();
+        });
+    });
+
+    // Where the person is looking at this form from. Often not where they saw
+    // the bug, so it is only a starting point they can change.
+    function guessDevice() {
+        const ua = navigator.userAgent || '';
+        if (/iPad|Tablet/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'tablet';
+        if (/Mobi|Android|iPhone/i.test(ua)) return 'phone';
+        return 'computer';
+    }
+
+    function guessBrowser() {
+        const ua = navigator.userAgent || '';
+        const browser = /Edg\//.test(ua) ? 'Edge'
+            : /Firefox\//.test(ua) ? 'Firefox'
+            : /Chrome\//.test(ua) ? 'Chrome'
+            : /Safari\//.test(ua) ? 'Safari'
+            : '';
+        const os = /Windows/.test(ua) ? 'Windows'
+            : /iPhone|iPad/.test(ua) ? 'iOS'
+            : /Android/.test(ua) ? 'Android'
+            : /Mac OS X/.test(ua) ? 'Mac'
+            : /Linux/.test(ua) ? 'Linux'
+            : '';
+        return [browser, os].filter(Boolean).join(' on ');
+    }
+
+    function prefillDevice() {
+        if (!document.querySelector('input[name="bug_device"]:checked')) {
+            const radio = document.querySelector(`input[name="bug_device"][value="${guessDevice()}"]`);
+            if (radio) radio.checked = true;
+        }
+        const browser = document.getElementById('bugBrowser');
+        if (!browser.value) browser.value = guessBrowser();
+    }
+
+    function collectIssue() {
+        const val = id => stripTags(document.getElementById(id).value).trim();
+        const radio = name => document.querySelector(`input[name="${name}"]:checked`)?.value || null;
+        const base = { summary: val('issueSummary') };
+        if (issueKind === 'idea') {
+            return {
+                ...base,
+                problem: val('ideaProblem'),
+                audience: [...document.querySelectorAll('.idea-audience:checked')].map(cb => cb.value),
+                workaround: val('ideaWorkaround') || null,
+                driver: val('ideaDriver') || null,
+                example_url: val('ideaExampleUrl') ? normalisePastedUrl(val('ideaExampleUrl')) : null,
+            };
+        }
+        return {
+            ...base,
+            what_happened: val('bugWhatHappened'),
+            expected: val('bugExpected'),
+            frequency: radio('bug_frequency'),
+            affects: radio('bug_affects'),
+            device: radio('bug_device'),
+            browser: val('bugBrowser') || null,
+            error_message: val('bugErrorMessage') || null,
+        };
+    }
+
+    // The page it is about, or the whole-site marker the server expects.
+    function issuePageUrl() {
+        const where = document.querySelector('input[name="issue_where"]:checked')?.value;
+        if (where !== 'page') return 'whole-site';
+        const raw = document.getElementById('issueUrlInput').value.trim();
+        return raw ? new URL(normalisePastedUrl(raw)).href : '';
+    }
+
+    const issueFileInput = document.getElementById('issueFileInput');
+    issueFileInput.addEventListener('change', function () {
+        uploadBriefFiles([...this.files]);
+        this.value = '';
+    });
+    const issueDropzone = document.getElementById('issueDropzone');
+    ['dragover', 'dragenter'].forEach(ev => issueDropzone.addEventListener(ev, e => {
+        e.preventDefault();
+        issueDropzone.classList.add('border-primary');
+    }));
+    ['dragleave', 'drop'].forEach(ev => issueDropzone.addEventListener(ev, e => {
+        e.preventDefault();
+        issueDropzone.classList.remove('border-primary');
+    }));
+    issueDropzone.addEventListener('drop', e => uploadBriefFiles([...e.dataTransfer.files]));
 
     document.querySelectorAll('.lane-option').forEach(el => {
         el.addEventListener('click', () => setLane(el.dataset.lane));
@@ -1755,8 +1922,15 @@
 
     let briefUploading = []; // { name } for each file still in flight
 
+    // Bugs and ideas attach files through the same uploader, shown on their
+    // own step.
+    function briefFileListEl() {
+        return document.getElementById(isIssueLane() ? 'issueFileList' : 'briefFileList');
+    }
+
     function renderBriefFiles() {
-        const list = document.getElementById('briefFileList');
+        document.getElementById(isIssueLane() ? 'briefFileList' : 'issueFileList').innerHTML = '';
+        const list = briefFileListEl();
         list.innerHTML = briefFiles.map(f => `
             <div class="flex items-center justify-between bg-gray-100 rounded-lg px-3 py-2" data-filename="${esc(f.filename)}">
                 <span class="text-sm text-gray-700 truncate mr-2">${esc(f.original_name)}</span>
@@ -1774,7 +1948,7 @@
     }
 
     function briefFileError(msg) {
-        const el = document.getElementById('briefFileError');
+        const el = document.getElementById(isIssueLane() ? 'issueFileError' : 'briefFileError');
         el.textContent = msg;
         el.classList.toggle('hidden', !msg);
     }
@@ -1934,8 +2108,10 @@
 
     // ---- Check questions ----
     // Each question applies to change requests, new content, or both.
+    // Bugs and ideas have their own category; "both" means change and content.
     function questionAppliesToLane(group) {
         const appliesTo = group.dataset.appliesTo || 'change';
+        if (lane === 'issue') return appliesTo === 'issue';
         return appliesTo === 'both' || appliesTo === (lane || 'change');
     }
 
@@ -1958,7 +2134,7 @@
         if (!note) return;
         const checked = group.querySelector('input[type="radio"]:checked');
         const canPass = !!group.querySelector('input[type="radio"][data-pass="1"]');
-        const fails = lane !== 'content' && canPass && !!checked && checked.dataset.pass !== '1';
+        const fails = (lane === 'change' || lane === null) && canPass && !!checked && checked.dataset.pass !== '1';
         note.textContent = fails
             ? 'Requests without this need an extra review before they go ahead, so yours may take longer.'
             : '';
@@ -2005,8 +2181,13 @@
         if (currentStep === 2) {
             renderStep2SiteChip();
         }
-        if (currentStep === 3 && lane !== 'content') {
+        if (currentStep === 3 && lane !== 'content' && lane !== 'issue') {
             updateStep3Flow();
+        }
+        if (lane === 'issue' && currentStep === 4) {
+            document.querySelectorAll('.issue-site-name').forEach(el => { el.textContent = selectedSiteName(); });
+            if (issueKind === 'bug') prefillDevice();
+            renderBriefFiles();
         }
         if (lane === 'content' && currentStep === 4) {
             renderWhereItLives();
@@ -2069,6 +2250,7 @@
             inline: opts.inline !== false,
         });
         if (lane === 'content') contentStepProblems(step, add);
+        else if (lane === 'issue') issueStepProblems(step, add);
         else changeStepProblems(step, add);
         return problems;
     }
@@ -2131,6 +2313,66 @@
                 break;
             case 5:
                 // Content folds the check questions in with the requester's details.
+                changeStepProblems(4, add);
+                changeStepProblems(5, add);
+                break;
+        }
+    }
+
+    function issueStepProblems(step, add) {
+        const need = (id, message) => {
+            const el = document.getElementById(id);
+            if (!el.value.trim()) add(el, message);
+        };
+        const choose = (name, groupId, message) => {
+            if (!document.querySelector(`input[name="${name}"]:checked`)) {
+                add(document.querySelector(`input[name="${name}"]`), message, { anchor: document.getElementById(groupId) });
+            }
+        };
+        switch (step) {
+            case 1:
+                siteStepProblems(add);
+                break;
+            case 2:
+                laneProblems(add);
+                if (lane === 'issue') choose('issue_kind', 'issueKindGroup', 'Say whether something is broken or you have an idea');
+                break;
+            case 3:
+                need('issueSummary', issueKind === 'idea' ? 'Say what you would like, in a sentence' : "Say what's wrong, in a sentence");
+                if (issueKind === 'idea') {
+                    need('ideaProblem', 'Say what problem it would solve');
+                    if (!document.querySelector('.idea-audience:checked')) {
+                        add(document.querySelector('.idea-audience'), 'Choose who would use it', { anchor: document.getElementById('ideaAudience') });
+                    }
+                } else {
+                    need('bugWhatHappened', 'Say what you did and what happened');
+                    need('bugExpected', 'Say what should have happened');
+                    choose('bug_frequency', 'bugFrequency', 'Say whether it happens every time');
+                    choose('bug_affects', 'bugAffects', 'Say who it affects');
+                }
+                break;
+            case 4: {
+                const where = document.querySelector('input[name="issue_where"]:checked');
+                if (!where) {
+                    add(document.querySelector('input[name="issue_where"]'), 'Say where it is', { anchor: document.getElementById('issueWhereGroup') });
+                } else if (where.value === 'page') {
+                    const input = document.getElementById('issueUrlInput');
+                    const problem = input.value.trim() ? pastedUrlProblem(input.value) : 'Paste the address of the page';
+                    if (problem) add(input, problem);
+                }
+                const example = document.getElementById('ideaExampleUrl');
+                if (issueKind === 'idea' && example.value.trim()) {
+                    let ok = false;
+                    try { ok = /^https?:$/.test(new URL(normalisePastedUrl(example.value)).protocol); } catch (e) {}
+                    if (!ok) add(example, 'Enter a full web address, like https://example.org');
+                }
+                const list = document.getElementById('issueFileList');
+                if (hasPendingUploads(list)) {
+                    add(document.getElementById('issueFileInput'), 'Wait for your files to finish uploading', { anchor: list });
+                }
+                break;
+            }
+            case 5:
                 changeStepProblems(4, add);
                 changeStepProblems(5, add);
                 break;
@@ -2807,6 +3049,9 @@
     function buildReview() {
         const container = document.getElementById('reviewContent');
         const siteName = lane === 'content' ? contentHomeName() : (document.getElementById('siteSearch').value || '');
+        const pageCardLine = lane === 'content' ? 'New content'
+            : lane === 'issue' ? (issueKind === 'idea' ? 'An idea to improve the site' : "Something's broken")
+            : null;
         const isStructured = lane === 'change' && hasRichContentAreas();
 
         const pageLine = !selectedPage ? ''
@@ -2814,13 +3059,13 @@
             : esc(selectedPage.url) + ' <span class="text-gray-500">(address you pasted)</span>';
         let html = reviewCard('Website and page', 'page', `
                 <p class="text-sm text-gray-900">${esc(siteName)}</p>
-                <p class="text-sm text-gray-600 break-words">${lane === 'content' ? 'New content' : pageLine}</p>`);
+                <p class="text-sm text-gray-600 break-words">${pageCardLine || pageLine}</p>`);
 
         // The content lane has no line items — a blank one sits in the DOM from
         // init, and rendering it produced an empty "Changes (1)" card whose Edit
         // led to the brief.
-        if (lane === 'content') {
-            // nothing to render here; the brief and where-it-lives cards follow
+        if (lane === 'content' || lane === 'issue') {
+            // nothing to render here; the lane's own cards follow
         } else if (isStructured) {
             // Structured form review
             const structuredItems = getStructuredItems();
@@ -2889,6 +3134,35 @@
                 ${extraSites.length ? `<p class="text-sm text-gray-600"><strong>Also on:</strong> ${esc(extraSites.join(', '))}</p>` : ''}`);
         }
 
+        if (lane === 'issue') {
+            const issue = collectIssue();
+            const label = (name, value) => {
+                const input = document.querySelector(`input[name="${name}"][value="${value}"]`);
+                return input ? input.parentElement.querySelector('span').textContent.trim() : '';
+            };
+            const row = (title, value) => value ? `<p class="text-sm text-gray-600"><strong>${esc(title)}:</strong> ${esc(value)}</p>` : '';
+            const body = issueKind === 'idea'
+                ? `<p class="text-sm text-gray-900 font-medium">${esc(issue.summary)}</p>
+                   ${row('The problem it solves', issue.problem)}
+                   ${row('Who would use it', [...document.querySelectorAll('.idea-audience:checked')].map(cb => cb.parentElement.querySelector('.audience-chip').textContent.trim()).join(', '))}
+                   ${row('How people manage now', issue.workaround)}
+                   ${row("What's driving it", issue.driver)}`
+                : `<p class="text-sm text-gray-900 font-medium">${esc(issue.summary)}</p>
+                   ${row('What happened', issue.what_happened)}
+                   ${row('What should have happened', issue.expected)}
+                   ${row('How often', issue.frequency ? label('bug_frequency', issue.frequency) : '')}
+                   ${row('Who it affects', issue.affects ? label('bug_affects', issue.affects) : '')}`;
+            html += reviewCard(issueKind === 'idea' ? 'Your idea' : 'The problem', 'issue', body);
+
+            const pageUrl = issuePageUrl();
+            html += reviewCard('Where', 'issue-where', `
+                <p class="text-sm text-gray-900 break-words">${pageUrl === 'whole-site' ? 'Across the whole site' : esc(pageUrl)}</p>
+                ${issueKind === 'idea'
+                    ? row('An example', issue.example_url)
+                    : row('Seen on', [issue.device ? label('bug_device', issue.device) : '', issue.browser].filter(Boolean).join(', ')) + row('Error message', issue.error_message)}
+                ${briefFiles.length ? `<div class="text-sm text-gray-600"><strong>Files:</strong>${reviewFileList(briefFiles)}</div>` : ''}`);
+        }
+
         // Deadline
         const dlChoice = document.querySelector('input[name="has_deadline"]:checked');
         if (dlChoice) {
@@ -2951,9 +3225,10 @@
         const isStructured = lane === 'change' && hasRichContentAreas();
         let items = [];
 
-        if (lane === 'content') {
-            // A content request carries a brief, not line items. Reading the blank
-            // one left by init threw on `.action-type:checked` and killed submit.
+        if (lane === 'content' || lane === 'issue') {
+            // Content carries a brief, and bugs and ideas their own answers, not
+            // line items. Reading the blank one left by init threw on
+            // `.action-type:checked` and killed submit.
             items = [];
         } else if (isStructured) {
             items = getStructuredItems();
@@ -2989,7 +3264,7 @@
         const payload = {
             // New content's site is its main home, which can differ from step 1.
             site_id: parseInt(isNew ? contentHomeId() : document.getElementById('siteSelect').value),
-            page_url: isNew ? 'new-content' : selectedPage.url,
+            page_url: isNew ? 'new-content' : (selectedPage ? selectedPage.url : ''),
             page_title: isNew ? null : (selectedPage ? (selectedPage.title || null) : null),
             page_entered: !isNew && !!(selectedPage && selectedPage.entered),
             cpt_slug: isNew ? 'content' : (selectedPage ? selectedPage.cpt_slug : (getCurrentCptSlug() || 'page')),
@@ -3019,6 +3294,24 @@
                 })),
             })),
         };
+
+        // Bugs and ideas: no page picker, no brief. The site is the one chosen
+        // at step 1, and the answers go in `issue`.
+        if (lane === 'issue') {
+            Object.assign(payload, {
+                page_url: issuePageUrl(),
+                page_title: null,
+                page_entered: false,
+                cpt_slug: 'issue',
+                is_new_page: false,
+                request_type: issueKind,
+                content_type: null,
+                content_brief: null,
+                issue: collectIssue(),
+                brief_files: briefFiles,
+                additional_site_ids: [],
+            });
+        }
 
         try {
             // Refresh CSRF token in case the session has expired
@@ -3165,6 +3458,24 @@
                     existsDetail: document.getElementById('briefExistsDetail').value,
                 },
                 contentType: document.querySelector('input[name="content_type"]:checked')?.value || null,
+                issueKind,
+                issue: {
+                    summary: document.getElementById('issueSummary').value,
+                    whatHappened: document.getElementById('bugWhatHappened').value,
+                    expected: document.getElementById('bugExpected').value,
+                    frequency: document.querySelector('input[name="bug_frequency"]:checked')?.value || null,
+                    affects: document.querySelector('input[name="bug_affects"]:checked')?.value || null,
+                    device: document.querySelector('input[name="bug_device"]:checked')?.value || null,
+                    browser: document.getElementById('bugBrowser').value,
+                    errorMessage: document.getElementById('bugErrorMessage').value,
+                    problem: document.getElementById('ideaProblem').value,
+                    audience: [...document.querySelectorAll('.idea-audience:checked')].map(cb => cb.value),
+                    workaround: document.getElementById('ideaWorkaround').value,
+                    driver: document.getElementById('ideaDriver').value,
+                    exampleUrl: document.getElementById('ideaExampleUrl').value,
+                    where: document.querySelector('input[name="issue_where"]:checked')?.value || null,
+                    url: document.getElementById('issueUrlInput').value,
+                },
                 homeSiteId: home.dataset.chosen ? home.value : null,
                 additionalSites: [...document.querySelectorAll('.additional-site:checked')].map(cb => cb.value),
                 answers,
@@ -3317,6 +3628,26 @@
                 contentHomeSelect.dataset.chosen = '1';
             }
             renderWhereItLives(d.additionalSites || []);
+        }
+
+        if (d.lane === 'issue') {
+            if (d.issueKind) setChecked(document.querySelector(`input[name="issue_kind"][value="${d.issueKind}"]`));
+            const i = d.issue || {};
+            setText(document.getElementById('issueSummary'), i.summary);
+            setText(document.getElementById('bugWhatHappened'), i.whatHappened);
+            setText(document.getElementById('bugExpected'), i.expected);
+            if (i.frequency) setChecked(document.querySelector(`input[name="bug_frequency"][value="${i.frequency}"]`));
+            if (i.affects) setChecked(document.querySelector(`input[name="bug_affects"][value="${i.affects}"]`));
+            if (i.device) setChecked(document.querySelector(`input[name="bug_device"][value="${i.device}"]`));
+            setText(document.getElementById('bugBrowser'), i.browser);
+            setText(document.getElementById('bugErrorMessage'), i.errorMessage);
+            setText(document.getElementById('ideaProblem'), i.problem);
+            (i.audience || []).forEach(v => setChecked(document.querySelector(`.idea-audience[value="${v}"]`)));
+            setText(document.getElementById('ideaWorkaround'), i.workaround);
+            setText(document.getElementById('ideaDriver'), i.driver);
+            setText(document.getElementById('ideaExampleUrl'), i.exampleUrl);
+            if (i.where) setChecked(document.querySelector(`input[name="issue_where"][value="${i.where}"]`));
+            setText(document.getElementById('issueUrlInput'), i.url);
         }
 
         Object.entries(d.answers || {}).forEach(([qId, value]) => {

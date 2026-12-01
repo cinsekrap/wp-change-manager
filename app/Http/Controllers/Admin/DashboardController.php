@@ -52,7 +52,9 @@ class DashboardController extends Controller
 
         // A request meets SLA when completed before its deadline, or when the
         // SLA clock was stopped (scheduled to an agreed date / awaiting training).
-        $metSla = $completed->filter(function ($cr) use ($doneAt) {
+        // Only requests with a turnaround clock: content, bugs and ideas have none.
+        $slaCompleted = $completed->filter(fn ($cr) => $cr->hasSla());
+        $metSla = $slaCompleted->filter(function ($cr) use ($doneAt) {
             $done = $doneAt($cr);
             $clockStopped = $cr->statusLogs->whereIn('new_status', ['scheduled', 'training'])->isNotEmpty();
             return $clockStopped || ($done !== null && $done->lte($cr->slaDeadline()));
@@ -81,7 +83,7 @@ class DashboardController extends Controller
             'avg_days_content' => $contentDays->isNotEmpty() ? round($contentDays->avg(), 1) : null,
             // Split like avg_days above: content is slow by design and would
             // otherwise drag the compliance figure down for the change lane.
-            'sla_pct' => $completed->count() ? (int) round($metSla->count() / $completed->count() * 100) : null,
+            'sla_pct' => $slaCompleted->count() ? (int) round($metSla->count() / $slaCompleted->count() * 100) : null,
             'sla_pct_change' => ($changeCompleted = $completed->where('request_type', 'change'))->count()
                 ? (int) round($metSla->where('request_type', 'change')->count() / $changeCompleted->count() * 100)
                 : null,
@@ -127,7 +129,7 @@ class DashboardController extends Controller
 
         // Content is not a page type: it would show up here as one big "Content"
         // bar. It has its own pipeline card instead.
-        $byCpt = $requests->reject(fn ($cr) => $cr->isContentRequest())->groupBy(fn ($cr) => $cr->cptType?->name ?? ucfirst($cr->cpt_slug ?? 'Unknown'))
+        $byCpt = $requests->reject(fn ($cr) => $cr->isContentRequest() || $cr->isIssue())->groupBy(fn ($cr) => $cr->cptType?->name ?? ucfirst($cr->cpt_slug ?? 'Unknown'))
             ->map(fn ($group) => $group->count())
             ->sortDesc()
             ->take(8);

@@ -62,7 +62,7 @@ class BulkStatusRulesTest extends TestCase
     public function test_the_bulk_list_is_every_status_except_those(): void
     {
         $this->assertEqualsCanonicalizing(
-            array_values(array_diff(ChangeRequest::STATUSES, ['declined', 'cancelled', 'scheduled', 'on_hold', 'awaiting_user'])),
+            array_values(array_diff(ChangeRequest::STATUSES, ChangeRequest::REASONED_CLOSING_STATUSES, ['scheduled', 'on_hold', 'awaiting_user'])),
             BulkActionController::STATUSES,
         );
     }

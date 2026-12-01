@@ -40,9 +40,14 @@ class RequestStatusChanged extends Mailable
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'pageTitle' => $this->changeRequest->subjectDescription(),
-                'pageUrl' => ($this->changeRequest->is_new_page || $this->changeRequest->isAccessRequest())
-                    ? null
-                    : \App\Support\SafeUrl::for($this->changeRequest->page_url),
+                'pageUrl' => match (true) {
+                    $this->changeRequest->isIssue() => \App\Support\SafeUrl::for($this->changeRequest->issuePageUrl()),
+                    $this->changeRequest->is_new_page || $this->changeRequest->isAccessRequest() => null,
+                    default => \App\Support\SafeUrl::for($this->changeRequest->page_url),
+                },
+                'isIssue' => $this->changeRequest->isIssue(),
+                'isBug' => $this->changeRequest->isBug(),
+                'duplicateOfReference' => $this->newStatus === 'duplicate' ? $this->changeRequest->duplicateOf?->reference : null,
                 'isNewPage' => $this->changeRequest->is_new_page,
                 'isAccessRequest' => $this->changeRequest->isAccessRequest(),
                 'isContentRequest' => $this->changeRequest->isContentRequest(),

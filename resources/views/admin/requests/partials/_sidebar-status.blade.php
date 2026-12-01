@@ -27,10 +27,17 @@
                 </option>
             @endforeach
         </select>
+        <div id="duplicateField" class="hidden mb-2">
+            <label for="duplicateOf" class="block text-xs font-medium text-gray-500 mb-1">Duplicate of (reference, required)</label>
+            <input type="text" name="duplicate_of" id="duplicateOf" value="{{ old('duplicate_of', $changeRequest->duplicateOf?->reference) }}"
+                placeholder="WCR-…" autocomplete="off" class="field-input">
+            @error('duplicate_of') <p class="field-error">{{ $message }}</p> @enderror
+        </div>
         <div id="reasonField" class="hidden mb-2">
             <label for="rejectionReason" class="block text-xs font-medium text-gray-500 mb-1">
                 Reason (required){{ $requesterName ? ' — sent to the requester' : '' }}
             </label>
+            <p id="reasonHint" class="hidden mb-1 text-xs text-gray-500"></p>
             <textarea name="rejection_reason" id="rejectionReason" rows="2"
                 class="field-input">{{ old('rejection_reason') }}</textarea>
             @error('rejection_reason') <p class="field-error">{{ $message }}</p> @enderror
@@ -71,8 +78,21 @@
     <script>
     function toggleReasonField() {
         var val = document.getElementById('statusSelect').value;
-        var showReason = val === 'declined' || val === 'cancelled';
+        var reasoned = @json(\App\Models\ChangeRequest::REASONED_CLOSING_STATUSES);
+        var showReason = reasoned.indexOf(val) !== -1;
         document.getElementById('reasonField').classList.toggle('hidden', !showReason);
+        // What the reason has to explain, for the statuses that most need one.
+        var reasonHints = {
+            cant_reproduce: 'Say what you tried, so they can tell us if they see it again.',
+            working_as_intended: 'Explain why it works this way. Without it, this reads as being brushed off.',
+            duplicate: 'They can follow the original request instead.'
+        };
+        var hint = document.getElementById('reasonHint');
+        hint.textContent = reasonHints[val] || '';
+        hint.classList.toggle('hidden', !reasonHints[val]);
+        var duplicateField = document.getElementById('duplicateField');
+        duplicateField.classList.toggle('hidden', val !== 'duplicate');
+        duplicateField.querySelector('input').required = val === 'duplicate';
 
         var showHoldReason = val === 'on_hold';
         document.getElementById('holdReasonField').classList.toggle('hidden', !showHoldReason);
@@ -94,7 +114,14 @@
     toggleReasonField();
     </script>
 
-    @if($changeRequest->rejection_reason && in_array($changeRequest->status, ['declined', 'cancelled']))
+    @if($changeRequest->status === 'duplicate' && $changeRequest->duplicateOf)
+    <p class="mt-2 text-sm text-gray-700">
+        Duplicate of <a href="{{ route('admin.requests.show', $changeRequest->duplicateOf) }}" class="text-primary hover:underline font-medium">{{ $changeRequest->duplicateOf->reference }}</a>
+        <span class="text-gray-500">— {{ $changeRequest->duplicateOf->subjectDescription() }}</span>
+    </p>
+    @endif
+
+    @if($changeRequest->rejection_reason && in_array($changeRequest->status, \App\Models\ChangeRequest::REASONED_CLOSING_STATUSES))
     <div class="mt-2 p-2.5 bg-red-50 border border-red-200 rounded-lg">
         <p class="text-xs font-medium text-red-700 mb-0.5">Reason</p>
         <p class="text-sm text-red-800">{{ $changeRequest->rejection_reason }}</p>
@@ -159,7 +186,7 @@
                 </form>
             </div>
         @endif
-    @elseif(!$isContent && in_array($changeRequest->status, ['requested', 'requires_referral']))
+    @elseif(!$isContent && !$changeRequest->isIssue() && in_array($changeRequest->status, ['requested', 'requires_referral']))
         @php
             $siteApprovers = collect($changeRequest->site?->default_approvers ?? []);
             $addsSiteApprovers = $changeRequest->approvers->isEmpty() && $siteApprovers->isNotEmpty();

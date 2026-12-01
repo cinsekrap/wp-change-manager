@@ -518,8 +518,9 @@ async function questionsByLane() {
     await wait(40);
     // Other questions may already apply to both lanes (or to content only), so
     // each is judged by what it says it applies to.
+    // Bugs and ideas have their own questions, asked on neither of these lanes.
     check('the content lane hides change-only questions', groups.slice(1)
-        .every((g) => g.classList.contains('hidden') === (g.dataset.appliesTo === 'change')));
+        .every((g) => g.classList.contains('hidden') === ['change', 'issue'].includes(g.dataset.appliesTo)));
     check('the content lane asks a question that applies to both', !groups[0].classList.contains('hidden'));
 
     // Content never goes straight to approval, so a "No" carries no warning there.
@@ -530,7 +531,7 @@ async function questionsByLane() {
     click(window, doc.querySelector('.lane-option[data-lane="change"]'));
     await wait(40);
     check('the change lane asks the change questions', groups
-        .every((g) => g.classList.contains('hidden') === (g.dataset.appliesTo === 'content')));
+        .every((g) => g.classList.contains('hidden') === ['content', 'issue'].includes(g.dataset.appliesTo)));
     // #50: a failing answer says the request will need extra review.
     check('a failing answer explains the extra review', !groups[0].querySelector('.check-note').classList.contains('hidden')
         && /extra review/.test(groups[0].querySelector('.check-note').textContent));
@@ -855,6 +856,171 @@ async function draftsSurviveReload() {
     }
 }
 
+// Bugs and ideas: a third lane, split into two at step 2.
+async function bugLane() {
+    const ctx = await loadWizard({ submitOk: true });
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="issue"]'));
+    await wait(40);
+    check('the issue lane asks bug or idea', !$('laneIssueChoice').classList.contains('hidden'));
+    check('the issue lane hides the page picker', $('lanePickerWrap').classList.contains('hidden'));
+
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('bug or idea must be chosen', visible(doc, 'page')
+        && errorsIn(doc.querySelector('[data-panel="page"]')).includes('Say whether something is broken or you have an idea'));
+
+    const bug = doc.querySelector('input[name="issue_kind"][value="bug"]');
+    bug.checked = true; fire(window, bug, 'change');
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('the bug lane skips the governance gate', $('governanceGate').classList.contains('hidden'));
+    check('bug step 3 asks what is wrong', visible(doc, 'issue') && /what's wrong/i.test($('issueHeading').textContent));
+    check('bug step 3 hides the idea questions', $('issueIdeaFields').classList.contains('hidden'));
+
+    click(window, $('nextBtn'));
+    await wait(60);
+    const issueErrors = errorsIn(doc.querySelector('[data-panel="issue"]'));
+    check('an empty bug report names each missing answer', issueErrors.length === 5 && issueErrors.includes("Say what's wrong, in a sentence"));
+
+    setValue(window, $('issueSummary'), 'The referral form goes blank');
+    setValue(window, $('bugWhatHappened'), 'Pressed Submit, page went blank.');
+    setValue(window, $('bugExpected'), 'A thank-you page.');
+    const freq = doc.querySelector('input[name="bug_frequency"][value="every_time"]');
+    freq.checked = true; fire(window, freq, 'change');
+    const affects = doc.querySelector('input[name="bug_affects"][value="everyone"]');
+    affects.checked = true; fire(window, affects, 'change');
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('bug step 4 asks where', visible(doc, 'issue-where'));
+    check('bug step 4 pre-fills the device', !!doc.querySelector('input[name="bug_device"]:checked'));
+
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('where must be answered', errorsIn(doc.querySelector('[data-panel="issue-where"]')).includes('Say where it is'));
+
+    const page = doc.querySelector('input[name="issue_where"][value="page"]');
+    page.checked = true; fire(window, page, 'change');
+    setValue(window, $('issueUrlInput'), 'https://elsewhere.example/page');
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('a page on another site is refused', visible(doc, 'issue-where')
+        && errorsIn(doc.querySelector('[data-panel="issue-where"]')).some((e) => /isn't on/.test(e)));
+
+    const domain = doc.querySelector('.site-option').dataset.domain;
+    setValue(window, $('issueUrlInput'), `https://${domain}/referrals`);
+    setValue(window, $('bugErrorMessage'), 'Error 500');
+    chooseFiles(window, $('issueFileInput'), ['screenshot.png']);
+    await wait(60);
+    check('the screenshot is listed on the bug step', /screenshot\.png/.test($('issueFileList').textContent));
+
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('bug step 5 shows details and questions together', visible(doc, 'details') && visible(doc, 'questions'));
+    check('the bug lane asks only bug-and-idea questions', [...doc.querySelectorAll('.question-group:not(.hidden)')].every((g) => g.dataset.appliesTo === 'issue'));
+    await finishChangeLane(ctx);
+
+    const review = $('reviewContent').textContent || '';
+    check('bug review shows the problem', review.includes('The referral form goes blank') && review.includes('Every time'));
+    check('bug review shows the page and screenshot', review.includes(`https://${domain}/referrals`) && review.includes('screenshot.png'));
+
+    click(window, $('submitBtn'));
+    await wait(200);
+    const payload = ctx.getSubmitted();
+    if (ctx.errors.length) console.log('  errors:', JSON.stringify(ctx.errors.slice(0, 3)));
+    check('bug submit raised no errors', ctx.errors.length === 0);
+    check('payload is a bug', payload?.request_type === 'bug' && payload?.cpt_slug === 'issue');
+    check('payload carries the answers', payload?.issue?.summary === 'The referral form goes blank'
+        && payload?.issue?.frequency === 'every_time' && payload?.issue?.affects === 'everyone'
+        && payload?.issue?.error_message === 'Error 500' && !!payload?.issue?.device);
+    check('payload carries the page', payload?.page_url === `https://${domain}/referrals`);
+    check('payload carries the screenshot', payload?.brief_files?.[0]?.original_name === 'screenshot.png');
+    check('payload has no line items', Array.isArray(payload?.items) && payload.items.length === 0);
+}
+
+async function ideaLane() {
+    const ctx = await loadWizard({ submitOk: true });
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="issue"]'));
+    await wait(40);
+    const idea = doc.querySelector('input[name="issue_kind"][value="idea"]');
+    idea.checked = true; fire(window, idea, 'change');
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('idea step 3 asks about the idea', visible(doc, 'issue') && /your idea/i.test($('issueHeading').textContent));
+    check('idea step 3 hides the bug questions', $('issueBugFields').classList.contains('hidden'));
+
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('an empty idea names each missing answer', errorsIn(doc.querySelector('[data-panel="issue"]')).length === 3);
+
+    setValue(window, $('issueSummary'), 'Opening times on service pages');
+    setValue(window, $('ideaProblem'), "Families can't find clinic times on their phone.");
+    const aud = doc.querySelector('.idea-audience[value="public"]');
+    aud.checked = true; fire(window, aud, 'change');
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('idea step 4 hides the device questions', $('issueBugExtras').classList.contains('hidden'));
+
+    const site = doc.querySelector('input[name="issue_where"][value="site"]');
+    site.checked = true; fire(window, site, 'change');
+    setValue(window, $('ideaExampleUrl'), 'example.org/clinics');
+    click(window, $('nextBtn'));
+    await wait(60);
+    await finishChangeLane(ctx);
+
+    const review = $('reviewContent').textContent || '';
+    check('idea review shows the idea and where', review.includes('Opening times on service pages') && review.includes('Across the whole site'));
+
+    click(window, $('submitBtn'));
+    await wait(200);
+    const payload = ctx.getSubmitted();
+    check('idea submit raised no errors', ctx.errors.length === 0);
+    check('payload is an idea for the whole site', payload?.request_type === 'idea' && payload?.page_url === 'whole-site');
+    check('payload carries the idea', payload?.issue?.problem === "Families can't find clinic times on their phone."
+        && payload?.issue?.audience?.[0] === 'public' && payload?.issue?.example_url === 'https://example.org/clinics'
+        && payload?.issue?.frequency === undefined);
+}
+
+async function issueDraftSurvivesReload() {
+    const a = await loadWizard();
+    {
+        const { window, doc } = a;
+        const $ = (id) => doc.getElementById(id);
+        await chooseSiteAndReachStepTwo(a);
+        click(window, doc.querySelector('.lane-option[data-lane="issue"]'));
+        await wait(40);
+        const idea = doc.querySelector('input[name="issue_kind"][value="idea"]');
+        idea.checked = true; fire(window, idea, 'change');
+        click(window, $('nextBtn'));
+        await wait(60);
+        setValue(window, $('issueSummary'), 'A map of clinics');
+        setValue(window, $('ideaProblem'), 'People get lost.');
+        const aud = doc.querySelector('.idea-audience[value="staff"]');
+        aud.checked = true; fire(window, aud, 'change');
+        click(window, $('nextBtn'));
+        await wait(200);
+    }
+    const b = await loadWizard({ session: a.saved() });
+    {
+        const { doc } = b;
+        const $ = (id) => doc.getElementById(id);
+        await wait(250);
+        check('an idea draft returns to its step', visible(doc, 'issue-where') && /Step 4/.test($('stepLabel').textContent));
+        check('an idea draft keeps its answers', $('issueSummary').value === 'A map of clinics'
+            && $('ideaProblem').value === 'People get lost.'
+            && doc.querySelector('.idea-audience[value="staff"]').checked
+            && !$('issueIdeaExtras').classList.contains('hidden'));
+        check('restoring an idea draft raised no errors', b.errors.length === 0);
+    }
+}
+
 console.log(`\nWizard tests against ${BASE}\n`);
 await contentLane();
 await changeLane();
@@ -865,6 +1031,9 @@ await pastedAddressAndGate();
 await contentHomeAndDuplicates();
 await selfService();
 await draftsSurviveReload();
+await bugLane();
+await ideaLane();
+await issueDraftSurvivesReload();
 
 let passed = 0;
 for (const [name, ok] of results) {

@@ -45,6 +45,8 @@ class ListCompletenessTest extends TestCase
             ['referred', 'approved', 'training', 'trained', 'scheduled',
              'scoped', 'in_progress', 'awaiting_approval',
              'on_hold', 'awaiting_user'],
+            // Bugs and ideas: open, so counted wherever open work is.
+            ['investigating', 'confirmed', 'planned', 'in_development'],
         );
 
         $uncounted = array_diff(ChangeRequest::STATUSES, $counted, $terminal);
@@ -61,7 +63,11 @@ class ListCompletenessTest extends TestCase
         foreach (ChangeRequest::STATUSES as $status) {
             $request = ChangeRequest::create([
                 'reference' => 'CR-'.strtoupper(bin2hex(random_bytes(4))),
-                'request_type' => in_array($status, ChangeRequest::CONTENT_ONLY_STATUSES) ? 'content' : 'change',
+                'request_type' => match (true) {
+                    in_array($status, ChangeRequest::CONTENT_ONLY_STATUSES) => 'content',
+                    in_array($status, ChangeRequest::ISSUE_ONLY_STATUSES) => 'bug',
+                    default => 'change',
+                },
                 'site_id' => $site->id,
                 'page_url' => '/a-page',
                 'page_title' => 'A page',

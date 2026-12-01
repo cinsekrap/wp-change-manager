@@ -12,7 +12,8 @@ class CheckQuestion extends Model
     public const APPLIES_TO = [
         'change' => 'Change requests',
         'content' => 'New content',
-        'both' => 'Both',
+        'both' => 'Change requests and new content',
+        'issue' => 'Bugs and ideas',
     ];
 
     protected $attributes = [
@@ -39,15 +40,26 @@ class CheckQuestion extends Model
         return $query->orderBy('sort_order')->orderBy('id');
     }
 
-    /** Questions asked on a given kind of request ('change' or 'content'). */
+    /**
+     * Questions asked on a given kind of request. Bugs and ideas have their
+     * own category: "Both" means change requests and new content only.
+     */
     public function scopeForLane($query, string $lane)
     {
-        return $query->whereIn('applies_to', [$lane, 'both']);
+        return $query->whereIn('applies_to', self::categoriesFor($lane));
     }
 
     public function appliesToLane(string $lane): bool
     {
-        return in_array($this->applies_to, [$lane, 'both'], true);
+        return in_array($this->applies_to, self::categoriesFor($lane), true);
+    }
+
+    /** @return list<string> */
+    private static function categoriesFor(string $lane): array
+    {
+        return in_array($lane, ChangeRequest::ISSUE_TYPES, true) || $lane === 'issue'
+            ? ['issue']
+            : [$lane, 'both'];
     }
 
     public function appliesToLabel(): string

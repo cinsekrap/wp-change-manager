@@ -134,6 +134,62 @@
                 'text' => 'This request has been cancelled and will not be actioned.',
             ],
         ];
+        $magnifier = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>';
+        $tick = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>';
+        $code = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>';
+        $closed = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/>';
+        $statusExplainers += [
+            // Bugs and ideas.
+            'investigating' => [
+                'icon' => $magnifier, 'bg' => 'bg-sky-50 border-sky-200', 'iconColor' => 'text-sky-500',
+                'title' => "We're looking into it",
+                'text' => "We're trying to make the problem happen ourselves so we can find the cause. If we need more from you, we'll ask.",
+            ],
+            'confirmed' => [
+                'icon' => $tick, 'bg' => 'bg-orange-50 border-orange-200', 'iconColor' => 'text-orange-500',
+                'title' => 'Bug confirmed',
+                'text' => "We've found the problem and it's on our list to fix. We'll email you when there's a fix.",
+            ],
+            'planned' => [
+                'icon' => $tick, 'bg' => 'bg-primary/5 border-primary/20', 'iconColor' => 'text-primary',
+                'title' => "We're going to do this",
+                'text' => "Your idea is on our plans for the site. We'll email you as it moves forward.",
+            ],
+            'in_development' => [
+                'icon' => $code, 'bg' => 'bg-blue-50 border-blue-200', 'iconColor' => 'text-blue-500',
+                'title' => 'Being worked on',
+                'text' => "We're working on this now. It will go out with a future update to the site.",
+            ],
+            'cant_reproduce' => [
+                'icon' => $closed, 'bg' => 'bg-gray-50 border-gray-200', 'iconColor' => 'text-gray-400',
+                'title' => "We couldn't make it happen",
+                'text' => "We tried, but couldn't make this problem happen ourselves, so we've closed the report. What we tried is below. If it happens again, please report it with as much detail as you can.",
+            ],
+            'working_as_intended' => [
+                'icon' => $closed, 'bg' => 'bg-gray-50 border-gray-200', 'iconColor' => 'text-gray-400',
+                'title' => 'Working as intended',
+                'text' => "We've looked into this and the site is working the way it was designed to. The reason is below.",
+            ],
+            'duplicate' => [
+                'icon' => $closed, 'bg' => 'bg-gray-50 border-gray-200', 'iconColor' => 'text-gray-400',
+                'title' => 'Already reported',
+                'text' => "Someone has already told us about this, so we're tracking it there instead.",
+            ],
+        ];
+        if ($changeRequest->isIssue()) {
+            $statusExplainers['requested']['title'] = $changeRequest->isBug() ? 'We have your bug report' : 'We have your idea';
+            $statusExplainers['requested']['text'] = $changeRequest->isBug()
+                ? "We'll look into it and email you when we know more."
+                : "We'll consider it alongside our other plans for the site and email you once we've decided.";
+            $statusExplainers['scheduled']['text'] = "This is planned for an update to the site. We'll email you once it's out.";
+            $statusExplainers['done']['title'] = $changeRequest->isBug() ? 'Fixed' : 'Released';
+            $statusExplainers['done']['text'] = $changeRequest->isBug()
+                ? "The problem has been fixed. If you still see it, please let us know."
+                : 'Your idea is now live on the site. Thank you for suggesting it.';
+            $statusExplainers['declined']['title'] = 'Not planned';
+            $statusExplainers['declined']['text'] = "We've decided not to go ahead with this. The reason is below.";
+        }
+
         // Content that is done has gone live, which is a different thing to tell
         // someone from "the changes you asked for have been made".
         if ($changeRequest->isContentRequest()) {
@@ -207,6 +263,15 @@
                 <dt class="text-gray-500">{{ $contentSites->count() > 1 ? 'Sites' : 'Site' }}</dt>
                 <dd class="text-gray-900 font-medium text-right">{{ $contentSites->isEmpty() ? 'Not yet decided' : $contentSites->pluck('name')->join(', ') }}</dd>
             </div>
+            @elseif ($changeRequest->isIssue())
+            <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">{{ $changeRequest->isBug() ? 'The problem' : 'Your idea' }}</dt>
+                <dd class="text-gray-900 font-medium text-right">{{ $changeRequest->subjectDescription() }}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+                <dt class="text-gray-500">Where</dt>
+                <dd class="text-gray-900 text-right break-all">{{ $changeRequest->issuePageUrl() ?? 'Across the whole site' }}</dd>
+            </div>
             @else
             <div class="flex justify-between">
                 <dt class="text-gray-500">Page</dt>
@@ -229,7 +294,7 @@
                     </dd>
                 </div>
             @endif
-            @unless ($changeRequest->isContentRequest())
+            @unless ($changeRequest->isContentRequest() || $changeRequest->isIssue())
             <div class="flex justify-between">
                 <dt class="text-gray-500">Change items</dt>
                 <dd class="text-gray-900 font-medium">{{ $changeRequest->items_count }}</dd>
@@ -310,10 +375,21 @@
         </div>
     @endif
 
+    {{-- Duplicate: the reference to follow instead. Only the reference and
+         where it has got to: the other request is someone else's. --}}
+    @if ($changeRequest->status === 'duplicate' && $changeRequest->duplicateOf)
+        <div class="bg-gray-50 border border-gray-200 rounded-lg p-4 mb-6">
+            <p class="text-sm text-gray-700">
+                Being tracked as <span class="font-mono font-medium">{{ $changeRequest->duplicateOf->reference }}</span>,
+                which is currently <strong>{{ strtolower(\App\Models\ChangeRequest::publicStatusLabel($changeRequest->duplicateOf->status, $changeRequest->duplicateOf->request_type)) }}</strong>.
+            </p>
+        </div>
+    @endif
+
     {{-- Rejection reason --}}
-    @if (in_array($changeRequest->status, ['declined', 'cancelled']) && $changeRequest->rejection_reason)
+    @if (in_array($changeRequest->status, \App\Models\ChangeRequest::REASONED_CLOSING_STATUSES) && $changeRequest->rejection_reason)
         <div class="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-            <p class="text-sm font-medium text-red-800 mb-1">Reason</p>
+            <p class="text-sm font-medium text-red-800 mb-1">{{ $changeRequest->status === 'cant_reproduce' ? 'What we tried' : 'Reason' }}</p>
             <p class="text-sm text-red-700">{{ $changeRequest->rejection_reason }}</p>
         </div>
     @endif

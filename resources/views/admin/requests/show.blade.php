@@ -30,10 +30,17 @@
 
                     @include('admin.requests.partials._content-draft')
 
-                    @unless($changeRequest->isContentRequest())
+                    @if($changeRequest->isIssue())
+                        @include('admin.requests.partials._issue-report')
+                        @include('admin.requests.partials._brief-files', [
+                            'filesTitle' => 'Screenshots and files',
+                            'filesHelp' => 'What the requester sent with the report.',
+                        ])
+                        @include('admin.requests.partials._check-answers')
+                    @elseif(!$changeRequest->isContentRequest())
                         @include('admin.requests.partials._items')
                         @include('admin.requests.partials._check-answers')
-                    @endunless
+                    @endif
                 @endif
 
                 @include('admin.requests.partials._add-note')
@@ -68,7 +75,10 @@
             @include('admin.requests.partials._sidebar-training')
         @endif
 
-        @include('admin.requests.partials._sidebar-approvals')
+        {{-- Bugs and ideas are never approved one by one. --}}
+        @unless($changeRequest->isIssue())
+            @include('admin.requests.partials._sidebar-approvals')
+        @endunless
     </div>
 </div>
 @endsection

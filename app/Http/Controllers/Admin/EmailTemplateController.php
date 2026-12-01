@@ -172,6 +172,15 @@ class EmailTemplateController extends Controller
             }
         }
 
+        // Bug and idea previews render even when the latest request is neither.
+        if (in_array($template, ['bug-received', 'idea-received'], true)) {
+            $sample->request_type = $template === 'bug-received' ? 'bug' : 'idea';
+            $sample->page_url = \App\Models\ChangeRequest::WHOLE_SITE;
+            $sample->issue_details = $template === 'bug-received'
+                ? ['summary' => 'The referral form goes blank when I press Submit']
+                : ['summary' => 'Show clinic opening times on the service pages'];
+        }
+
         // The change-lane approval email, even when the latest request is content:
         // content has its own template and preview.
         if (in_array($template, ['approval-requested', 'approval-overridden']) && $sample->request_type === 'content') {
@@ -215,6 +224,7 @@ class EmailTemplateController extends Controller
             'training-confirmed' => new TrainingConfirmed($sample),
             'access-granted' => new AccessGranted($sample),
             'content-suggestion-received' => new \App\Mail\ContentSuggestionReceived($sample),
+            'bug-received', 'idea-received' => new \App\Mail\IssueReceived($sample),
             'content-revision-needed' => new \App\Mail\ContentRevisionNeeded($sample, $sampleApprover),
             'content-changes-asked' => new \App\Mail\ContentChangesAsked($sample, $sampleApprover, new ChangeRequestApprover([
                 'name' => 'Dr Cara Byrne — Lead Nurse',
