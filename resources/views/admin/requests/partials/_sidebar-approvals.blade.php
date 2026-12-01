@@ -198,7 +198,7 @@
                     <option value="">Choose an approver...</option>
                     @foreach($clinicalApprovers as $ca)
                         @php $asked = in_array(strtolower($ca->email), $alreadyAsked, true); @endphp
-                        <option value="{{ $ca->id }}" data-expertise="{{ $ca->areas_of_expertise }}" @disabled($asked)>{{ $ca->label() }}{{ $asked ? ' (already asked)' : '' }}</option>
+                        <option value="{{ $ca->id }}" data-expertise="{{ $ca->areas_of_expertise }}" @disabled($asked)>{{ $ca->pickerLabel() }}{{ $asked ? ' (already asked)' : '' }}</option>
                     @endforeach
                 </select>
 
