@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TimestampsToTheMicrosecond;
 use Illuminate\Database\Eloquent\Model;
 
 class AuditLog extends Model
 {
+    use TimestampsToTheMicrosecond;
+
     protected $fillable = [
         'user_id',
         'action',
