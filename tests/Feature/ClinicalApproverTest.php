@@ -159,8 +159,21 @@ class ClinicalApproverTest extends TestCase
 
         $this->get(route('admin.requests.show', $request))
             ->assertSuccessful()
-            ->assertSee('Dr Helen Johal — Clinical Lead, Community Nursing')
-            ->assertSee('Continence, wound care, long-term conditions in older adults');
+            ->assertSee('Dr Helen Johal — Continence, wound care, long-term conditions in older adults')
+            ->assertDontSee('Dr Helen Johal — Clinical Lead, Community Nursing');
+    }
+
+    public function test_the_picker_falls_back_to_the_name_and_shortens_long_expertise(): void
+    {
+        $this->assertSame('Dr Helen Johal', $this->clinician(['areas_of_expertise' => null])->pickerLabel());
+
+        $long = $this->clinician([
+            'email' => 'long@example.nhs.uk',
+            'areas_of_expertise' => str_repeat('Diabetes and foot care, ', 10),
+        ])->pickerLabel();
+
+        $this->assertStringStartsWith('Dr Helen Johal — Diabetes and foot care', $long);
+        $this->assertStringEndsWith('...', $long);
     }
 
     public function test_the_admin_can_manage_the_list(): void

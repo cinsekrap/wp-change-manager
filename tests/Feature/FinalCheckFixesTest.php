@@ -358,13 +358,13 @@ class FinalCheckFixesTest extends TestCase
     {
         $this->loginAsAdmin();
         $request = $this->content();
-        $helen = ClinicalApprover::create(['name' => 'Dr Helen Johal', 'email' => 'helen@example.nhs.uk', 'job_title' => 'Consultant Podiatrist', 'is_active' => true]);
+        $helen = ClinicalApprover::create(['name' => 'Dr Helen Johal', 'email' => 'helen@example.nhs.uk', 'job_title' => 'Consultant Podiatrist', 'areas_of_expertise' => 'Diabetic foot care', 'is_active' => true]);
         $cara = ClinicalApprover::create(['name' => 'Dr Cara Byrne', 'email' => 'cara@example.nhs.uk', 'is_active' => true]);
         $this->out($request, $helen->label(), 'HELEN@example.nhs.uk');
 
         $html = $this->get(route('admin.requests.show', $request))->getContent();
 
-        $this->assertMatchesRegularExpression('/value="'.$helen->id.'"[^>]*disabled[^>]*>Dr Helen Johal — Consultant Podiatrist \(already asked\)/', $html);
+        $this->assertMatchesRegularExpression('/value="'.$helen->id.'"[^>]*disabled[^>]*>Dr Helen Johal — Diabetic foot care \(already asked\)/', $html);
         $this->assertMatchesRegularExpression('/value="'.$cara->id.'"[^>]*>Dr Cara Byrne<\/option>/', $html);
     }
 
