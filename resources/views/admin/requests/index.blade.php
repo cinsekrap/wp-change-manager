@@ -204,7 +204,7 @@
             <label for="filterType" class="block text-xs font-medium text-gray-500 mb-1">Type</label>
             <select id="filterType" name="type" onchange="this.form.submit()" class="field-input bg-white">
                 <option value="">All types</option>
-                @foreach(['change' => 'Change', 'content' => 'Content', 'access' => 'Access'] as $type => $typeLabel)
+                @foreach(\App\Models\ChangeRequest::TYPE_LABELS as $type => $typeLabel)
                     <option value="{{ $type }}" {{ request('type') === $type ? 'selected' : '' }}>{{ $typeLabel }}</option>
                 @endforeach
             </select>
@@ -300,6 +300,16 @@
                                 <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
                                 <span class="sr-only">Access request</span>
                             </span>
+                        @elseif($req->isBug())
+                            <span class="ml-1.5 text-gray-500" title="Bug report">
+                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-2.2 0-4 1.8-4 4v3a4 4 0 008 0v-3c0-2.2-1.8-4-4-4zm0 0V6m-3-1.5L10.5 6m4.5-1.5L13.5 6M8 12H4m16 0h-4M8 16l-3 2m11-2l3 2M8 9.5L5 8m11 1.5L19 8"/></svg>
+                                <span class="sr-only">Bug report</span>
+                            </span>
+                        @elseif($req->isIdea())
+                            <span class="ml-1.5 text-gray-500" title="Idea">
+                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+                                <span class="sr-only">Idea</span>
+                            </span>
                         @endif
                     </span>
                     {{-- What it is about, capped like the other free-text columns. --}}
@@ -341,8 +351,8 @@
                 <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
                     <div class="flex items-center space-x-1.5">
                         @include('admin.partials.priority-badge', ['priority' => $req->priority ?? 'normal'])
-                        @if($req->isContentRequest())
-                            {{-- The change lane's SLA does not apply to content. --}}
+                        @if(!$req->hasSla())
+                            {{-- No SLA on content, bugs or ideas. --}}
                         @elseif($req->slaStopped())
                             {{-- Same words as the request page, so a pause reads the same everywhere. --}}
                             <span class="inline-block w-2 h-2 rounded-full bg-purple-500 flex-shrink-0" title="{{ $req->slaPausedLabel() }}"></span>

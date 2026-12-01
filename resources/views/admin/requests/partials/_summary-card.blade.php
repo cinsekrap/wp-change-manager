@@ -26,10 +26,12 @@
                 </a>
             @endif
         </div>
+        @unless($changeRequest->isIssue())
         <div>
             <span class="text-gray-500">Type:</span>
             <span class="font-medium text-gray-900 ml-1">{{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</span>
         </div>
+        @endunless
         @endif
         <div>
             <span class="text-gray-500">Submitted:</span>
@@ -87,8 +89,9 @@
     @endif
 
     {{-- A content request has no page yet (page_url is a placeholder), and its
-         title is the page heading, so there is nothing to repeat here. --}}
-    @unless($changeRequest->isContentRequest())
+         title is the page heading, so there is nothing to repeat here. A bug or
+         idea says where it is in its own panel. --}}
+    @unless($changeRequest->isContentRequest() || $changeRequest->isIssue())
     <div class="mt-2 text-sm flex items-center">
         <span class="text-gray-500">Page:</span>
         @if($changeRequest->is_new_page)

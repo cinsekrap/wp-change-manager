@@ -22,6 +22,11 @@
                 <p class="text-xs text-gray-500 uppercase tracking-wide">Access to</p>
                 <p class="text-sm text-gray-800 font-semibold">{{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</p>
             </div>
+            @elseif($changeRequest->isIssue())
+            <div>
+                <p class="text-xs text-gray-500 uppercase tracking-wide">{{ $changeRequest->isBug() ? 'The problem' : 'Your idea' }}</p>
+                <p class="text-sm text-gray-800 font-semibold">{{ $changeRequest->subjectDescription() }}</p>
+            </div>
             @else
             <div>
                 <p class="text-xs text-gray-500 uppercase tracking-wide">Page</p>

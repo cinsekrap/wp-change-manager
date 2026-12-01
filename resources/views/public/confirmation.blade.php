@@ -9,12 +9,19 @@
         </svg>
     </div>
 
-    <h1 class="page-title mb-2">{{ $changeRequest->isContentRequest() ? 'Suggestion received' : 'Request submitted' }}</h1>
+    <h1 class="page-title mb-2">{{ match (true) {
+        $changeRequest->isContentRequest() => 'Suggestion received',
+        $changeRequest->isBug() => 'Bug report received',
+        $changeRequest->isIdea() => 'Idea received',
+        default => 'Request submitted',
+    } }}</h1>
     <p class="text-gray-600 mb-6">
         @if($changeRequest->isAccessRequest())
             Your access request has been received.
         @elseif($changeRequest->isContentRequest())
             Thanks — your content suggestion has been received.
+        @elseif($changeRequest->isIssue())
+            Thanks for telling us.
         @else
             Your website change request has been received.
         @endif
@@ -38,6 +45,9 @@
         @if($changeRequest->isAccessRequest())
             <p><strong>Access to:</strong> {{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</p>
             <p><strong>Access for:</strong> {{ $changeRequest->access_recipient_name }}</p>
+        @elseif($changeRequest->isIssue())
+            <p><strong>{{ $changeRequest->isBug() ? 'The problem' : 'Your idea' }}:</strong> {{ $changeRequest->subjectDescription() }}</p>
+            <p class="break-all"><strong>Where:</strong> {{ $changeRequest->issuePageUrl() ?? 'Across the whole site' }}</p>
         @elseif(! $changeRequest->isContentRequest())
             <p><strong>Page:</strong> {{ $changeRequest->page_title ?: $changeRequest->page_url }}</p>
             <p><strong>Changes:</strong> {{ $changeRequest->items->count() }} item(s)</p>
@@ -49,6 +59,10 @@
             Please keep your reference number for your records. Once the request is approved, {{ $changeRequest->access_recipient_name }} will receive a training email — access is granted after they confirm they've completed the training.
         @elseif($changeRequest->isContentRequest())
             Please keep your reference number. A content designer will read your brief and work out what it needs. New content takes time to plan and write, so this usually takes a while — we'll email you when it moves forward.
+        @elseif($changeRequest->isBug())
+            Please keep your reference number. We'll look into it and email you when we know more. If we need anything else from you, we'll ask.
+        @elseif($changeRequest->isIdea())
+            Please keep your reference number. We'll consider it alongside our other plans for the site and email you once we've decided whether to go ahead.
         @else
             Please keep your reference number for your records. The marketing team will review your request shortly.
         @endif

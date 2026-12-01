@@ -163,7 +163,7 @@ class ChangeRequestController extends Controller
         // Page history only means something for a real page. Every content request
         // shares the placeholder page_url, so this would list all of them as prior
         // requests for the same page.
-        $pageHistory = $changeRequest->isContentRequest()
+        $pageHistory = ($changeRequest->isContentRequest() || $changeRequest->isIssue())
             ? collect()
             : ChangeRequest::where('page_url', $changeRequest->page_url)
                 ->where('site_id', $changeRequest->site_id)
@@ -271,8 +271,15 @@ class ChangeRequestController extends Controller
             'status' => 'required|in:' . implode(',', $changeRequest->statusOptions()),
         ];
 
-        if (in_array($request->status, ['declined', 'cancelled'])) {
+        if (in_array($request->status, ChangeRequest::REASONED_CLOSING_STATUSES)) {
             $rules['rejection_reason'] = 'required|string|max:2000';
+        }
+
+        // A duplicate names the request it duplicates, so the requester can
+        // follow that one instead.
+        $duplicateOf = null;
+        if ($request->status === 'duplicate') {
+            $rules['duplicate_of'] = 'required|string|max:50';
         }
 
         if ($request->status === 'on_hold') {
@@ -283,7 +290,19 @@ class ChangeRequestController extends Controller
             $rules['scheduled_date'] = 'required|date|after_or_equal:today';
         }
 
-        $request->validate($rules);
+        $request->validate($rules, [
+            'rejection_reason.required' => 'Say why. The reason is emailed to the requester.',
+            'duplicate_of.required' => 'Give the reference of the request this duplicates.',
+        ]);
+
+        if ($request->status === 'duplicate') {
+            $duplicateOf = ChangeRequest::where('reference', strtoupper(trim($request->duplicate_of)))->first();
+            if (! $duplicateOf || $duplicateOf->is($changeRequest)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'duplicate_of' => $duplicateOf ? "A request can't duplicate itself." : 'No request has that reference.',
+                ]);
+            }
+        }
 
         $oldStatus = $changeRequest->status;
         $newStatus = $request->status;
@@ -298,11 +317,13 @@ class ChangeRequestController extends Controller
 
             $updateData = ['status' => $newStatus];
 
-            if (in_array($newStatus, ['declined', 'cancelled'])) {
+            if (in_array($newStatus, ChangeRequest::REASONED_CLOSING_STATUSES)) {
                 $updateData['rejection_reason'] = $request->rejection_reason;
             } else {
                 $updateData['rejection_reason'] = null;
             }
+
+            $updateData['duplicate_of_id'] = $duplicateOf?->id;
 
             if ($newStatus === 'on_hold') {
                 $updateData['hold_reason'] = $request->hold_reason;
@@ -669,7 +690,7 @@ class ChangeRequestController extends Controller
             $query->open();
         }
 
-        if (in_array($request->input('type'), ['change', 'content', 'access'], true)) {
+        if (in_array($request->input('type'), ['change', 'content', 'access', 'bug', 'idea'], true)) {
             $query->where('request_type', $request->input('type'));
         }
 

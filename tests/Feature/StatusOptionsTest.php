@@ -125,7 +125,7 @@ class StatusOptionsTest extends TestCase
 
     public function test_every_status_is_offered_to_at_least_one_lane(): void
     {
-        $offered = collect(['change', 'access', 'content'])
+        $offered = collect(['change', 'access', 'content', 'bug', 'idea'])
             ->flatMap(fn ($type) => $this->request($type, 'done')->statusOptions())
             ->unique();
 

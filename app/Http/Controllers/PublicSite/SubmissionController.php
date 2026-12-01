@@ -30,7 +30,12 @@ class SubmissionController extends Controller
         // sends an empty items array for it rather than omitting the key. That is
         // a present field, so a blanket min:1 rejected every content submission
         // while leaving the PHP tests — which omit the key — perfectly happy.
-        $wantsItems = $request->input('request_type') !== 'content';
+        // Bugs and ideas carry their own answers instead, the same way.
+        $type = $request->input('request_type');
+        $wantsItems = $type !== 'content' && ! in_array($type, ChangeRequest::ISSUE_TYPES, true);
+        $isBug = $type === 'bug';
+        $isIdea = $type === 'idea';
+        $options = fn (string $key) => \Illuminate\Validation\Rule::in(array_keys(config("issues.{$key}")));
 
         $validated = $request->validate([
             'site_id' => ['required', \Illuminate\Validation\Rule::exists('sites', 'id')->where('is_active', true)],
@@ -41,7 +46,7 @@ class SubmissionController extends Controller
             'page_entered' => 'nullable|boolean',
             'cpt_slug' => 'required|string|max:100',
             'is_new_page' => 'boolean',
-            'request_type' => 'nullable|in:change,access,content',
+            'request_type' => 'nullable|in:change,access,content,bug,idea',
             'requester_name' => 'required|string|max:255',
             'requester_email' => 'required|email|max:255',
             'requester_phone' => 'nullable|string|max:50',
@@ -63,6 +68,21 @@ class SubmissionController extends Controller
             'content_brief.measure' => 'nullable|string|max:1000',
             'content_brief.already_exists' => 'required_with:content_brief|in:yes,no,not_sure',
             'content_brief.already_exists_detail' => 'nullable|string|max:2000',
+            'issue' => ($isBug || $isIdea) ? 'required|array' : 'nullable|array',
+            'issue.summary' => ($isBug || $isIdea) ? 'required|string|max:200' : 'nullable',
+            'issue.what_happened' => $isBug ? 'required|string|max:5000' : 'nullable',
+            'issue.expected' => $isBug ? 'required|string|max:5000' : 'nullable',
+            'issue.frequency' => $isBug ? ['required', $options('frequency')] : 'nullable',
+            'issue.affects' => $isBug ? ['required', $options('affects')] : 'nullable',
+            'issue.device' => $isBug ? ['nullable', $options('device')] : 'nullable',
+            'issue.browser' => $isBug ? 'nullable|string|max:100' : 'nullable',
+            'issue.error_message' => $isBug ? 'nullable|string|max:2000' : 'nullable',
+            'issue.problem' => $isIdea ? 'required|string|max:5000' : 'nullable',
+            'issue.audience' => $isIdea ? 'required|array|min:1' : 'nullable',
+            'issue.audience.*' => $isIdea ? [$options('audience')] : 'nullable',
+            'issue.workaround' => $isIdea ? 'nullable|string|max:2000' : 'nullable',
+            'issue.driver' => $isIdea ? 'nullable|string|max:2000' : 'nullable',
+            'issue.example_url' => $isIdea ? ['nullable', 'string', 'max:2048', new \App\Rules\WebUrl] : 'nullable',
             'brief_files' => 'nullable|array|max:5',
             'brief_files.*.filename' => 'required|string',
             'brief_files.*.original_name' => 'required|string',
@@ -121,6 +141,15 @@ class SubmissionController extends Controller
             $validated['page_title'] = null;
         }
 
+        // A bug or idea is about one page of the chosen site, or the whole site.
+        if (in_array($lane, ChangeRequest::ISSUE_TYPES, true) && $validated['page_url'] !== ChangeRequest::WHOLE_SITE) {
+            $site = Site::find($validated['site_id']);
+            if (! $site || ! self::isOnSite($validated['page_url'], $site->domain)) {
+                $validator->errors()->add('page_url', 'The page address must be a page on '.($site->domain ?? 'the chosen website').'.');
+            }
+            $validated['page_title'] = null;
+        }
+
         if ($lane !== 'access') {
             $answers = $this->answersForLane($validated['check_answers'] ?? [], $lane, $validator);
             if (array_key_exists('check_answers', $validated)) {
@@ -155,6 +184,9 @@ class SubmissionController extends Controller
                 'is_new_page' => $validated['is_new_page'] ?? false,
                 'content_type' => $validated['content_type'] ?? null,
                 'content_brief' => $validated['content_brief'] ?? null,
+                'issue_details' => in_array($validated['request_type'] ?? 'change', ChangeRequest::ISSUE_TYPES, true)
+                    ? self::issueDetails($validated['request_type'], $validated['issue'] ?? [])
+                    : null,
                 // Content starts as a suggestion: nothing is committed until it is
                 // agreed.
                 'status' => ($validated['request_type'] ?? 'change') === 'content' ? 'suggested' : 'requested',
@@ -258,9 +290,11 @@ class SubmissionController extends Controller
             // yet — it has not been scoped or written — and referring it would
             // email approvers about copy that does not exist while telling the
             // requester it will take months. Content leaves 'suggested' by hand.
+            // Bugs and ideas are never approved: releases are approved as a whole.
             $canAutoRefer = $allChecksPassed
                 && !$site->requires_approval
-                && !$changeRequest->isContentRequest();
+                && !$changeRequest->isContentRequest()
+                && !$changeRequest->isIssue();
 
             // Only auto-add approvers and send emails if checks pass and site doesn't require manual approval
             $defaultApprovers = $site->default_approvers ?? [];
@@ -288,9 +322,11 @@ class SubmissionController extends Controller
         // different expectation about what happens next and how long it takes.
         EmailLog::dispatch(
             $changeRequest->requester_email,
-            $changeRequest->isContentRequest()
-                ? new \App\Mail\ContentSuggestionReceived($changeRequest)
-                : new RequestSubmitted($changeRequest),
+            match (true) {
+                $changeRequest->isContentRequest() => new \App\Mail\ContentSuggestionReceived($changeRequest),
+                $changeRequest->isIssue() => new \App\Mail\IssueReceived($changeRequest),
+                default => new RequestSubmitted($changeRequest),
+            },
             $changeRequest
         );
 
@@ -366,6 +402,28 @@ class SubmissionController extends Controller
         }
 
         return $answers;
+    }
+
+    /**
+     * Only the answers that belong to this kind of report, trimmed, with empty
+     * ones dropped.
+     */
+    private static function issueDetails(string $type, array $given): array
+    {
+        $keys = $type === 'bug'
+            ? ['summary', 'what_happened', 'expected', 'frequency', 'affects', 'device', 'browser', 'error_message']
+            : ['summary', 'problem', 'audience', 'workaround', 'driver', 'example_url'];
+
+        $details = [];
+        foreach ($keys as $key) {
+            $value = $given[$key] ?? null;
+            $value = is_array($value) ? array_values(array_unique($value)) : (is_string($value) ? trim($value) : null);
+            if ($value !== null && $value !== '' && $value !== []) {
+                $details[$key] = $value;
+            }
+        }
+
+        return $details;
     }
 
     /**

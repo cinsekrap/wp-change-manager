@@ -4,7 +4,7 @@
 
 @section('content')
     <h2 style="margin:0 0 16px;color:#44403c;font-size:20px;font-weight:700;">
-        New request
+        {{ ($subjectLabel ?? null) === 'Bug' ? 'New bug report' : (($subjectLabel ?? null) === 'Idea' ? 'New idea' : 'New request') }}
     </h2>
 
     <p style="margin:0 0 16px;">
@@ -21,17 +21,19 @@
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $siteName }}</td>
         </tr>
         <tr>
-            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Page</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">{{ $subjectLabel ?? 'Page' }}</td>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $pageTitle }}</td>
         </tr>
         <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Requester</td>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $requesterName }} ({{ $requesterEmail }})</td>
         </tr>
+        @unless($isIssue ?? false)
         <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Items</td>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $itemCount }} {{ Str::plural('change', $itemCount) }}</td>
         </tr>
+        @endunless
     </table>
 
     {{-- CTA Button --}}

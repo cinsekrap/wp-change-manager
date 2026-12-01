@@ -161,6 +161,22 @@ return [
         'placeholders' => ['subject', 'reference', 'site_name', 'cpt_name', 'recipient_name'],
     ],
 
+    'bug_received' => [
+        'name' => 'Bug Report Received',
+        'description' => 'Sent to the person who reported a bug, when they send it.',
+        'subject' => 'Bug report received: {subject}',
+        'body' => 'Thanks for reporting this. We\'ll look into it and try to make it happen ourselves, and we\'ll email you when we know more. If we need anything else from you, we\'ll ask.',
+        'placeholders' => ['subject', 'reference', 'site_name'],
+    ],
+
+    'idea_received' => [
+        'name' => 'Idea Received',
+        'description' => 'Sent to the person who suggested an idea for a website, when they send it.',
+        'subject' => 'Idea received: {subject}',
+        'body' => 'Thanks for sending this. We\'ll consider it alongside our other plans for the site and email you once we\'ve decided whether to go ahead.',
+        'placeholders' => ['subject', 'reference', 'site_name'],
+    ],
+
     'content_suggestion_received' => [
         'name' => 'Content Suggestion Received',
         'description' => 'Sent to the person who suggested new content, when they submit it.',

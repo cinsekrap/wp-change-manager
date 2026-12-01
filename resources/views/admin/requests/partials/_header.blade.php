@@ -6,7 +6,7 @@
         <div>
             <p class="text-xs text-gray-500 tracking-wide">
                 {{ $changeRequest->reference }}
-                &middot; {{ ucfirst($changeRequest->request_type ?? 'change') }}
+                &middot; {{ \App\Models\ChangeRequest::typeLabel($changeRequest->request_type) }}
                 @if($changeRequest->site) &middot; {{ $changeRequest->site->name }} @endif
             </p>
             <h1 class="page-title mt-0.5">{{ $changeRequest->subjectDescription() }}</h1>

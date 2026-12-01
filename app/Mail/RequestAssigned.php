@@ -40,6 +40,13 @@ class RequestAssigned extends Mailable
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'pageTitle' => $this->changeRequest->subjectDescription(),
+                // A bug or idea has a summary, not a page.
+                'subjectLabel' => match ($this->changeRequest->request_type) {
+                    'bug' => 'Bug',
+                    'idea' => 'Idea',
+                    default => 'Page',
+                },
+                'isIssue' => $this->changeRequest->isIssue(),
                 'requesterName' => $this->changeRequest->requester_name,
                 'assigneeName' => $this->assignee->name,
                 'adminUrl' => route('admin.requests.show', $this->changeRequest),

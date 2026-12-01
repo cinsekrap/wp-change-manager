@@ -11,7 +11,7 @@ class ChangeRequest extends Model
 {
     protected $fillable = [
         'reference', 'request_type', 'site_id', 'page_url', 'page_title', 'cpt_slug',
-        'content_type', 'content_brief', 'public_title', 'draft_content', 'draft_fields',
+        'content_type', 'content_brief', 'issue_details', 'duplicate_of_id', 'public_title', 'draft_content', 'draft_fields',
         'published_url', 'published_title',
         'is_new_page', 'status', 'previous_status', 'priority', 'rejection_reason', 'hold_reason',
         'clarification_message', 'clarification_requested_at',
@@ -30,6 +30,7 @@ class ChangeRequest extends Model
             'check_answers' => 'array',
             'draft_fields' => 'array',
             'content_brief' => 'array',
+            'issue_details' => 'array',
             'deadline_date' => 'date',
             'scheduled_date' => 'date',
             'training_sent_at' => 'datetime',
@@ -42,11 +43,44 @@ class ChangeRequest extends Model
         ];
     }
 
-    public const STATUSES = ['suggested', 'scoped', 'in_progress', 'awaiting_approval', 'requested', 'requires_referral', 'referred', 'approved', 'training', 'trained', 'scheduled', 'on_hold', 'awaiting_user', 'done', 'declined', 'cancelled'];
+    public const STATUSES = ['suggested', 'scoped', 'in_progress', 'awaiting_approval', 'requested', 'requires_referral', 'referred', 'investigating', 'confirmed', 'planned', 'approved', 'training', 'trained', 'in_development', 'scheduled', 'on_hold', 'awaiting_user', 'done', 'declined', 'cancelled', 'cant_reproduce', 'working_as_intended', 'duplicate'];
+
+    /** What each request type is called in the admin. */
+    public const TYPE_LABELS = [
+        'change' => 'Change',
+        'content' => 'Content',
+        'access' => 'Access',
+        'bug' => 'Bug report',
+        'idea' => 'Idea',
+    ];
+
+    public static function typeLabel(?string $type): string
+    {
+        return self::TYPE_LABELS[$type ?? 'change'] ?? ucfirst((string) $type);
+    }
+
+    /** Bug reports and ideas: no approval, no SLA, statuses of their own. */
+    public const ISSUE_TYPES = ['bug', 'idea'];
+
+    /** Triage and closing a bug report without fixing it. */
+    public const BUG_ONLY_STATUSES = ['investigating', 'confirmed', 'cant_reproduce', 'working_as_intended'];
+
+    /** Ideas go straight from Requested to Planned or Not Planned (declined). */
+    public const IDEA_ONLY_STATUSES = ['planned'];
+
+    /** Shared by bugs and ideas, and by nothing else. */
+    public const ISSUE_ONLY_STATUSES = ['investigating', 'confirmed', 'planned', 'in_development', 'cant_reproduce', 'working_as_intended', 'duplicate'];
+
+    /**
+     * Closing without doing the work. Each needs a reason, which is emailed to
+     * the requester: "working as intended" with no explanation reads as being
+     * brushed off.
+     */
+    public const REASONED_CLOSING_STATUSES = ['declined', 'cancelled', 'cant_reproduce', 'working_as_intended', 'duplicate'];
 
     public const POST_REFERRED_STATUSES = ['approved', 'training', 'trained', 'scheduled', 'done'];
 
-    public const TERMINAL_STATUSES = ['done', 'declined', 'cancelled'];
+    public const TERMINAL_STATUSES = ['done', 'declined', 'cancelled', 'cant_reproduce', 'working_as_intended', 'duplicate'];
 
     public const ACCESS_ONLY_STATUSES = ['training', 'trained'];
 
@@ -87,6 +121,9 @@ class ChangeRequest extends Model
         'scoped' => 'Sized Up',
         'in_progress' => 'Being Written',
         'awaiting_approval' => 'Awaiting Clinical Approval',
+        'in_development' => 'In Development',
+        'cant_reproduce' => "Can't Reproduce",
+        'working_as_intended' => 'Working as Intended',
     ];
 
     /**
@@ -107,6 +144,13 @@ class ChangeRequest extends Model
         'done' => 'bg-emerald-100 text-emerald-800',
         'declined' => 'bg-red-100 text-red-800',
         'cancelled' => 'bg-gray-200 text-gray-600',
+        'investigating' => 'bg-sky-100 text-sky-800',
+        'confirmed' => 'bg-orange-100 text-orange-800',
+        'planned' => 'bg-indigo-100 text-indigo-800',
+        'in_development' => 'bg-blue-100 text-blue-800',
+        'cant_reproduce' => 'bg-gray-200 text-gray-600',
+        'working_as_intended' => 'bg-gray-200 text-gray-600',
+        'duplicate' => 'bg-gray-200 text-gray-600',
         'suggested' => 'bg-stone-100 text-stone-700',
         'scoped' => 'bg-stone-200 text-stone-700',
         'in_progress' => 'bg-sky-100 text-sky-800',
@@ -125,8 +169,14 @@ class ChangeRequest extends Model
      */
     public static function statusLabel(string $status, ?string $requestType = null): string
     {
-        if ($status === 'done' && $requestType === 'content') {
-            return 'Live';
+        $byType = [
+            'content' => ['done' => 'Live'],
+            'bug' => ['done' => 'Fixed'],
+            'idea' => ['done' => 'Released', 'declined' => 'Not Planned'],
+        ];
+
+        if ($label = $byType[$requestType][$status] ?? null) {
+            return $label;
         }
 
         return self::STATUS_LABELS[$status] ?? ucfirst(str_replace('_', ' ', $status));
@@ -342,6 +392,45 @@ class ChangeRequest extends Model
         return $this->request_type === 'access';
     }
 
+    /** A bug report or an idea for one of the websites. */
+    public function isIssue(): bool
+    {
+        return in_array($this->request_type, self::ISSUE_TYPES, true);
+    }
+
+    public function isBug(): bool
+    {
+        return $this->request_type === 'bug';
+    }
+
+    public function isIdea(): bool
+    {
+        return $this->request_type === 'idea';
+    }
+
+    /** What the issue form recorded for one question, or null. */
+    public function issueDetail(string $key): mixed
+    {
+        $value = ($this->issue_details ?? [])[$key] ?? null;
+
+        return $value === '' ? null : $value;
+    }
+
+    /** The page a bug or idea is about, or null when it is the whole site. */
+    public function issuePageUrl(): ?string
+    {
+        return $this->isIssue() && $this->page_url !== self::WHOLE_SITE ? $this->page_url : null;
+    }
+
+    /** page_url for a bug or idea about the whole site rather than one page. */
+    public const WHOLE_SITE = 'whole-site';
+
+    /** The request a bug or idea was closed as a duplicate of. */
+    public function duplicateOf()
+    {
+        return $this->belongsTo(self::class, 'duplicate_of_id');
+    }
+
     /**
      * A human description of what this request is about, for emails and views.
      *
@@ -353,6 +442,10 @@ class ChangeRequest extends Model
     {
         if ($this->isAccessRequest()) {
             return $this->cptType->name ?? $this->cpt_slug;
+        }
+
+        if ($this->isIssue()) {
+            return $this->issueDetail('summary') ?: ($this->isBug() ? 'Bug report' : 'Idea');
         }
 
         if ($this->isContentRequest()) {
@@ -504,12 +597,23 @@ class ChangeRequest extends Model
      */
     public function statusOptions(): array
     {
+        // Bugs and ideas have no approval step, so nothing to refer or approve.
+        $issueExcluded = array_merge(
+            self::ACCESS_ONLY_STATUSES,
+            self::CONTENT_ONLY_STATUSES,
+            ['requires_referral', 'referred', 'approved'],
+        );
+
         $excluded = match (true) {
-            $this->isAccessRequest() => array_merge(self::CHANGE_ONLY_STATUSES, self::CONTENT_ONLY_STATUSES),
+            $this->isAccessRequest() => array_merge(self::CHANGE_ONLY_STATUSES, self::CONTENT_ONLY_STATUSES, self::ISSUE_ONLY_STATUSES),
             // Content requests do get scheduled — they skip the access training
             // states, and the change lane's intake and referral path.
-            $this->isContentRequest() => array_merge(self::ACCESS_ONLY_STATUSES, self::REFERRAL_STATUSES),
-            default => array_merge(self::ACCESS_ONLY_STATUSES, self::CONTENT_ONLY_STATUSES),
+            $this->isContentRequest() => array_merge(self::ACCESS_ONLY_STATUSES, self::REFERRAL_STATUSES, self::ISSUE_ONLY_STATUSES),
+            // A bug is closed as can't reproduce or working as intended, not
+            // declined; an idea that won't happen is Not Planned (declined).
+            $this->isBug() => array_merge($issueExcluded, self::IDEA_ONLY_STATUSES, ['declined']),
+            $this->isIdea() => array_merge($issueExcluded, self::BUG_ONLY_STATUSES),
+            default => array_merge(self::ACCESS_ONLY_STATUSES, self::CONTENT_ONLY_STATUSES, self::ISSUE_ONLY_STATUSES),
         };
 
         // Waiting on the requester is reached by sending them a question, which
@@ -861,8 +965,8 @@ class ChangeRequest extends Model
     {
         $ids = static::query()
             ->open()
-            ->where('request_type', '!=', 'content')
-            ->get(['id', 'status', 'priority', 'created_at', 'sla_paused_hours'])
+            ->whereIn('request_type', self::SLA_TYPES)
+            ->get(['id', 'request_type', 'status', 'priority', 'created_at', 'sla_paused_hours'])
             ->filter(fn (self $cr) => $cr->isOverSla())
             ->pluck('id');
 
@@ -1055,8 +1159,14 @@ class ChangeRequest extends Model
      */
     public function hasSla(): bool
     {
-        return ! $this->isContentRequest();
+        return in_array($this->request_type ?? 'change', self::SLA_TYPES, true);
     }
+
+    /**
+     * The request types with a turnaround clock. Content is slow by design;
+     * bugs and ideas go into planned releases, so a countdown means nothing.
+     */
+    public const SLA_TYPES = ['change', 'access'];
 
     /**
      * Working days until the SLA deadline: positive before it, 0 on the day,

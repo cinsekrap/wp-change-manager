@@ -4,6 +4,9 @@
 
 @section('content')
     {{-- Status-specific heading with colour accent --}}
+    @if($isIssue)
+    @include('emails.partials.issue-status-message')
+    @else
     @if($rawStatus === 'done')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#ECFDF5;border-left:4px solid #059669;border-radius:4px;">
         <h2 style="margin:0 0 4px;color:#065F46;font-size:20px;font-weight:700;">{{ $isAccessRequest ? 'Access has been set up' : ($isContentRequest ? 'Your content is live' : 'Your changes are complete') }}</h2>
@@ -131,6 +134,7 @@
         {!! nl2br(e($customBody ?? $defaultBody)) !!}
     </p>
     @endif
+    @endif
 
     {{-- Request context --}}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border-collapse:collapse;">
@@ -146,6 +150,15 @@
         <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Access for</td>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $recipientName }}</td>
+        </tr>
+        @elseif($isIssue)
+        <tr>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">{{ $isBug ? 'The problem' : 'Your idea' }}</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $pageTitle }}</td>
+        </tr>
+        <tr>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Where</td>
+            <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;word-break:break-all;">{{ $pageUrl ?? 'Across the whole site' }}</td>
         </tr>
         @else
         <tr>
@@ -192,11 +205,16 @@
             // Named as the admin names them, so the two never disagree.
             $steps = ['suggested', 'scoped', 'in_progress', 'awaiting_approval', 'approved', 'done'];
             $stepLabels = array_map(fn ($step) => \App\Models\ChangeRequest::statusLabel($step, 'content'), $steps);
+        } elseif ($isIssue) {
+            $steps = $isBug
+                ? ['requested', 'investigating', 'confirmed', 'in_development', 'scheduled', 'done']
+                : ['requested', 'planned', 'in_development', 'scheduled', 'done'];
+            $stepLabels = array_map(fn ($step) => $step === 'requested' ? 'Submitted' : \App\Models\ChangeRequest::statusLabel($step, $isBug ? 'bug' : 'idea'), $steps);
         } else {
             $steps = ['requested', 'referred', 'approved', 'scheduled', 'done'];
             $stepLabels = ['Submitted', 'Referred', 'Approved', 'Scheduled', 'Complete'];
         }
-        $isTerminal = in_array($rawStatus, ['declined', 'cancelled']);
+        $isTerminal = in_array($rawStatus, \App\Models\ChangeRequest::REASONED_CLOSING_STATUSES);
         $currentIndex = array_search($rawStatus, $steps);
         if ($currentIndex === false && !$isTerminal) {
             // Statuses that sit between steps rather than on one: show the step

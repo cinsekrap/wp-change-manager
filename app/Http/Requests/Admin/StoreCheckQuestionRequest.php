@@ -21,7 +21,7 @@ class StoreCheckQuestionRequest extends FormRequest
             'sort_order' => 'integer|min:0',
             'is_active' => 'boolean',
             'is_required' => 'boolean',
-            'applies_to' => ['sometimes', 'in:change,content,both'],
+            'applies_to' => ['sometimes', 'in:change,content,both,issue'],
         ];
     }
 
