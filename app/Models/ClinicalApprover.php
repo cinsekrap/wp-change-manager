@@ -31,15 +31,35 @@ class ClinicalApprover extends Model
         return $this->job_title ? "{$this->name} — {$this->job_title}" : $this->name;
     }
 
+    /** Their areas of expertise on one line, or '' when none are recorded. */
+    public function expertise(): string
+    {
+        return trim(preg_replace('/\s+/', ' ', (string) $this->areas_of_expertise));
+    }
+
     /**
-     * Name and expertise, for choosing who to ask: what they know decides
-     * whether they are the right person, not their job title. Long lists are
-     * cut short here; the full text shows below the picker once chosen.
+     * Expertise then name, for choosing who to ask: what they know decides
+     * whether they are the right person, so the picker is read by topic. Long
+     * lists are cut short here; the full text shows below the picker once
+     * chosen.
      */
     public function pickerLabel(): string
     {
-        $expertise = trim(preg_replace('/\s+/', ' ', (string) $this->areas_of_expertise));
+        $expertise = $this->expertise();
 
-        return $expertise !== '' ? "{$this->name} — ".\Illuminate\Support\Str::limit($expertise, 70) : $this->name;
+        return $expertise !== '' ? \Illuminate\Support\Str::limit($expertise, 70)." — {$this->name}" : $this->name;
+    }
+
+    /**
+     * Ordered by topic for the picker, A–Z by expertise then name. Anyone with
+     * no expertise recorded comes last, by name.
+     *
+     * @param  \Illuminate\Support\Collection<int, self>  $approvers
+     * @return \Illuminate\Support\Collection<int, self>
+     */
+    public static function byTopic(\Illuminate\Support\Collection $approvers): \Illuminate\Support\Collection
+    {
+        return $approvers->sort(fn (self $a, self $b) => [$a->expertise() === '', mb_strtolower($a->expertise()), mb_strtolower($a->name)]
+            <=> [$b->expertise() === '', mb_strtolower($b->expertise()), mb_strtolower($b->name)])->values();
     }
 }

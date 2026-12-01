@@ -159,7 +159,7 @@ class ClinicalApproverTest extends TestCase
 
         $this->get(route('admin.requests.show', $request))
             ->assertSuccessful()
-            ->assertSee('Dr Helen Johal — Continence, wound care, long-term conditions in older adults')
+            ->assertSee('Continence, wound care, long-term conditions in older adults — Dr Helen Johal')
             ->assertDontSee('Dr Helen Johal — Clinical Lead, Community Nursing');
     }
 
@@ -172,8 +172,26 @@ class ClinicalApproverTest extends TestCase
             'areas_of_expertise' => str_repeat('Diabetes and foot care, ', 10),
         ])->pickerLabel();
 
-        $this->assertStringStartsWith('Dr Helen Johal — Diabetes and foot care', $long);
-        $this->assertStringEndsWith('...', $long);
+        $this->assertStringStartsWith('Diabetes and foot care', $long);
+        $this->assertStringEndsWith('... — Dr Helen Johal', $long);
+    }
+
+    public function test_the_picker_is_sorted_by_topic(): void
+    {
+        $request = $this->contentRequest($this->siteWithApprovers());
+        $this->clinician(['name' => 'Alice Hayes', 'email' => 'a@example.nhs.uk', 'areas_of_expertise' => 'Safeguarding, SEND & Neurodevelopment']);
+        $this->clinician(['name' => 'Pauline Bigwood', 'email' => 'p@example.nhs.uk', 'areas_of_expertise' => 'Early Years Development']);
+        $this->clinician(['name' => 'Zoe Adams', 'email' => 'z@example.nhs.uk', 'areas_of_expertise' => 'emotional Wellbeing']);
+        $this->clinician(['name' => 'Aaron Able', 'email' => 'aa@example.nhs.uk', 'areas_of_expertise' => null]);
+
+        $this->loginAsAdmin();
+
+        $this->get(route('admin.requests.show', $request))->assertSeeInOrder([
+            'Early Years Development — Pauline Bigwood',
+            'emotional Wellbeing — Zoe Adams',
+            'Safeguarding, SEND &amp; Neurodevelopment — Alice Hayes',
+            '>Aaron Able<',
+        ], false);
     }
 
     public function test_the_admin_can_manage_the_list(): void

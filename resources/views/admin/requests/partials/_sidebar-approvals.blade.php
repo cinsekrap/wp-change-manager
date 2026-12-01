@@ -177,7 +177,7 @@
         @elseif($isContent)
         {{-- Clinical sign-off names someone from the managed list, not free text. --}}
         @php
-            $clinicalApprovers = \App\Models\ClinicalApprover::active()->ordered()->get();
+            $clinicalApprovers = \App\Models\ClinicalApprover::byTopic(\App\Models\ClinicalApprover::active()->get());
             $hasCopy = filled($changeRequest->draft_content);
             // Someone already on this request can't be added twice; shown but
             // not choosable, so the list still says who has been asked.
