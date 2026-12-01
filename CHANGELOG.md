@@ -7,6 +7,21 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 2.4.0
+
+### ⚙️ After updating
+- Requesters are now emailed when their request passes its turnaround time while still waiting for approval. The first run after updating will email everyone whose request is already in that state, once each.
+
+### Features
+- Requesters are emailed once if their request passes its turnaround time while it is still waiting for approval, so they can remind whoever needs to approve it.
+- When revised copy goes back for clinical approval, clinicians who saw an earlier version get a "Revised copy to check" email that says why they're seeing it again: they asked for changes (with what they said), they approved an earlier version, or a colleague asked for changes. It has its own template in the template editor.
+
+### Improvements
+- The "Ask a clinical approver" list shows each clinician's areas of expertise rather than their job title.
+
+### Bug Fixes
+- Update Status no longer does nothing on a request that was once Scheduled and has since moved on.
+
 ## 2.3.0
 
 ### Features
