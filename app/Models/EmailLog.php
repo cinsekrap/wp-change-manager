@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TimestampsToTheMicrosecond;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Mail;
 
 class EmailLog extends Model
 {
+    use TimestampsToTheMicrosecond;
+
     protected $fillable = [
         'mailable_class', 'recipient_email', 'subject', 'body_html',
         'change_request_id', 'status', 'error_message',

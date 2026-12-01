@@ -592,12 +592,12 @@ class ChangeRequest extends Model
 
     public function notes()
     {
-        return $this->hasMany(ChangeRequestNote::class)->orderBy('created_at');
+        return $this->hasMany(ChangeRequestNote::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function statusLogs()
     {
-        return $this->hasMany(ChangeRequestStatusLog::class)->orderBy('created_at');
+        return $this->hasMany(ChangeRequestStatusLog::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function approvers()
@@ -641,6 +641,7 @@ class ChangeRequest extends Model
                 'content_hash' => $v['approved_content_hash'] ?? null,
                 'asked_at' => isset($v['asked_at']) ? Carbon::parse($v['asked_at']) : null,
                 'responded_at' => isset($v['responded_at']) ? Carbon::parse($v['responded_at']) : $log->created_at,
+                'logged_at' => $log->created_at,
                 'recorded_by' => $v['recorded_by'] ?? null,
             ];
         });
@@ -657,6 +658,7 @@ class ChangeRequest extends Model
                 'content_hash' => $a->approved_content_hash,
                 'asked_at' => $a->requested_at ?? $a->created_at,
                 'responded_at' => $a->responded_at ?? $a->updated_at,
+                'logged_at' => null,
                 'recorded_by' => $a->recorded_by ? ($a->recordedByUser->name ?? 'an admin') : null,
             ]);
 
@@ -679,7 +681,7 @@ class ChangeRequest extends Model
 
     public function emailLogs()
     {
-        return $this->hasMany(EmailLog::class)->orderBy('created_at');
+        return $this->hasMany(EmailLog::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function approvalOverriddenByUser()

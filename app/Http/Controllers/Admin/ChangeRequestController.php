@@ -196,9 +196,17 @@ class ChangeRequestController extends Controller
         // Every round's answers, from the record made when each was given:
         // the approver rows are reset when the copy changes.
         foreach ($changeRequest->approvalDecisions() as $decision) {
+            // The answer's own time is to the second; the record of it, made
+            // the moment it was given, is to the microsecond, so it places the
+            // answer before the status change and emails it caused. An answer
+            // an admin recorded later keeps the time it was given.
+            $logged = $decision->logged_at ?? null;
             $activities->push((object) [
                 'type' => 'approval',
                 'date' => $decision->responded_at,
+                'at' => $logged && $logged->format('Y-m-d H:i:s') === $decision->responded_at?->format('Y-m-d H:i:s')
+                    ? $logged
+                    : $decision->responded_at,
                 'user' => \Illuminate\Support\Str::before($decision->name, ' — '),
                 'approval_status' => $decision->status,
                 'notes' => $decision->notes,
@@ -232,7 +240,25 @@ class ChangeRequestController extends Controller
             'user' => $changeRequest->requester_name,
         ]);
 
-        $activities = $activities->sortBy('date');
+        // In the order things happened. Times are kept to the microsecond, so
+        // what one click wrote sorts as it was written. Older entries are only
+        // to the second: there an answer goes before what it caused, and the
+        // rest keep the order they were gathered in.
+        $rank = fn ($a) => match ($a->type) {
+            'created' => 0,
+            'approval', 'override' => 1,
+            default => 2,
+        };
+
+        $activities = $activities
+            ->values()
+            ->map(function ($a, $i) {
+                $a->seq = $i;
+
+                return $a;
+            })
+            ->sort(fn ($x, $y) => [($x->at ?? $x->date)?->format('Y-m-d H:i:s.u'), $rank($x), $x->seq]
+                <=> [($y->at ?? $y->date)?->format('Y-m-d H:i:s.u'), $rank($y), $y->seq]);
 
         $adminUsers = User::admins()->orderBy('name')->get();
 

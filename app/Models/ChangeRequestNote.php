@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TimestampsToTheMicrosecond;
 use Illuminate\Database\Eloquent\Model;
 
 class ChangeRequestNote extends Model
 {
+    use TimestampsToTheMicrosecond;
+
     protected $fillable = ['change_request_id', 'user_id', 'note'];
 
     public function changeRequest()
