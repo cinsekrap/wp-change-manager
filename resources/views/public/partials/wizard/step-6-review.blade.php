@@ -1,9 +1,9 @@
 {{-- Step 6: Review & submit --}}
 <div class="card card-body wizard-step hidden" data-step="6" data-panel="review">
-    <h2 class="text-xl font-bold text-gray-900 mb-2">Review your request</h2>
-    <p class="text-sm text-gray-500 mb-4">Please check everything looks correct before submitting.</p>
+    <h2 class="text-[22px] font-[680] tracking-[-0.015em] text-ink mb-2">Review your request</h2>
+    <p class="text-sm text-ink-3 mb-4">Please check everything looks correct before submitting.</p>
 
     <div id="reviewContent" class="space-y-4"></div>
 
-    <div id="submitError" class="hidden mt-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg"></div>
+    <div id="submitError" class="hidden mt-4 p-3 bg-urgent-soft border border-urgent/30 text-urgent text-sm rounded-lg"></div>
 </div>

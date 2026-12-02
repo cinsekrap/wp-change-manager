@@ -3,8 +3,8 @@
 
 @section('content')
 <div class="card p-8 text-center">
-    <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-        <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <div class="w-16 h-16 bg-done-soft rounded-full flex items-center justify-center mx-auto mb-4">
+        <svg class="w-8 h-8 text-done" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
         </svg>
     </div>
@@ -15,7 +15,7 @@
         $changeRequest->isIdea() => 'Idea received',
         default => 'Request submitted',
     } }}</h1>
-    <p class="text-gray-600 mb-6">
+    <p class="text-ink-2 mb-6">
         @if($changeRequest->isAccessRequest())
             Your access request has been received.
         @elseif($changeRequest->isContentRequest())
@@ -27,12 +27,12 @@
         @endif
     </p>
 
-    <div class="bg-gray-50 rounded-lg p-4 inline-block mb-6">
-        <p class="text-sm text-gray-500">Your reference number</p>
+    <div class="bg-sunk rounded-lg p-4 inline-block mb-6">
+        <p class="text-sm text-ink-3">Your reference number</p>
         <p class="text-2xl font-bold text-primary font-mono">{{ $changeRequest->reference }}</p>
     </div>
 
-    <div class="text-sm text-gray-500 space-y-1 mb-8">
+    <div class="text-sm text-ink-3 space-y-1 mb-8">
         @if($changeRequest->isContentRequest())
             {{-- Content can be for several sites; the primary is one of them, so
                  it is listed once here rather than again on a line of its own. --}}
@@ -54,7 +54,7 @@
         @endif
     </div>
 
-    <p class="text-sm text-gray-600 mb-6">
+    <p class="text-sm text-ink-2 mb-6">
         @if($changeRequest->isAccessRequest())
             Please keep your reference number for your records. Once the request is approved, {{ $changeRequest->access_recipient_name }} will receive a training email — access is granted after they confirm they've completed the training.
         @elseif($changeRequest->isContentRequest())
@@ -68,13 +68,13 @@
         @endif
     </p>
 
-    <p class="text-sm text-gray-500 mb-6">You can <a href="{{ route('tracking') }}" class="text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current font-medium">track the status of your request</a> at any time.</p>
+    <p class="text-sm text-ink-3 mb-6">You can <a href="{{ route('tracking') }}" class="text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current font-medium">track the status of your request</a> at any time.</p>
 
     @if($changeRequest->isContentRequest())
     {{-- The one moment someone cares that the queue exists. It does not appear
          there until we have written a public title for it, so this promises a
          list to look at, not that theirs is on it yet. --}}
-    <p class="text-sm text-gray-500 mb-6">
+    <p class="text-sm text-ink-3 mb-6">
         Once we've written it up it will appear on our
         <a href="{{ route('suggestions') }}" class="text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current font-medium">list of content suggestions</a>,
         where you can follow its progress.
