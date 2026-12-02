@@ -7,7 +7,7 @@
     // for changes, and is shown in amber rather than as a rejection.
     $askedForChanges = $status === 'rejected' && $changeRequest->isContentRequest();
     $decision = match (true) {
-        $status === 'approved' => 'Approved',
+        $status === 'approved' => $changeRequest->isContentRequest() ? 'Signed off' : 'Approved',
         $askedForChanges => 'You asked for changes',
         default => ucfirst($status),
     };
@@ -43,6 +43,12 @@
         </p>
         <p class="text-sm text-gray-500 mt-1">{{ $changeRequest->subjectDescription() }} · {{ $changeRequest->reference }}</p>
     </div>
+
+    @if($status === 'approved' && $changeRequest->isContentRequest())
+        <p class="text-gray-600 mb-6 max-w-md mx-auto">
+            Your name is recorded against this copy as the clinician who signed it off.
+        </p>
+    @endif
 
     @if($askedForChanges)
         <p class="text-gray-600 mb-6 max-w-md mx-auto">

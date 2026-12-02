@@ -123,7 +123,7 @@
         @if($isAccessRequest)
             <strong>What does approval mean?</strong> By approving, you're confirming that you're happy for {{ $recipientName }} to be given access to manage this content directly. They'll need to complete training and confirm they're competent before access is set up. If you have concerns, you can reject the request with a note explaining why.
         @elseif($isContentRequest)
-            <strong>What does approval mean?</strong> By approving, you're confirming that this copy is clinically safe and accurate as written. Your approval is recorded against that exact wording. If anything needs changing, choose "Ask for changes" — your notes go to the content designer, who will revise the copy and ask you again.
+            <strong>What does signing off mean?</strong> By signing off, you're confirming that this copy is clinically safe and accurate as written. Your name is recorded against that exact wording as the clinician who signed it off. We're not asking for comments on style or wording — our content designer looks after that. If something is clinically wrong, unsafe or missing, choose "Ask for changes" — your notes go to the content designer, who will revise the copy and ask you again.
             @if(($otherClinicians ?? 0) > 0)
                 We've also asked {{ $otherClinicians }} {{ Str::plural('colleague', $otherClinicians) }}; only one of you needs to check it, so the first to answer decides.
             @endif

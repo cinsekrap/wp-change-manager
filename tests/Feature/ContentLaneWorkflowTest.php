@@ -269,7 +269,7 @@ class ContentLaneWorkflowTest extends TestCase
         $this->get(route('approval.show', $request->approvers->first()->token))
             ->assertSuccessful()
             ->assertSee('The copy under review.')
-            ->assertSee('The copy you are approving')
+            ->assertSee('The copy you are signing off')
             // The change-lane framing must not appear.
             ->assertDontSee('item(s)');
     }

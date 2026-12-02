@@ -205,7 +205,7 @@ return [
         'name' => 'Approved by a Colleague (to other clinicians)',
         'description' => 'Sent to the other clinicians who had the copy when one of them approves it. Only one approval is needed, so their link stops working.',
         'subject' => 'No longer needed: {subject}',
-        'body' => '{colleague_name} has checked and approved {content_title}, so we don\'t need you to. Thank you — there\'s nothing more to do.',
+        'body' => '{colleague_name} has checked and signed off {content_title}, so we don\'t need you to. Thank you — there\'s nothing more to do.',
         'placeholders' => ['subject', 'reference', 'content_title', 'approver_name', 'colleague_name'],
     ],
 
