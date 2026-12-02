@@ -97,7 +97,7 @@ class UpdateService
                 'zipball_url' => $data['zipball_url'] ?? null,
                 'checked_at' => now()->toIso8601String(),
             ];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::warning('Update check failed: ' . $e->getMessage());
 
             return $default;
@@ -222,11 +222,14 @@ class UpdateService
             $this->deleteDirectory($tempDir);
             $log['steps']['cleanup'] = 'Temp files removed.';
 
-            // 8. Migrate
+            // 8. Migrate. From here on this request is the previous version's code
+            // running against the new files, so anything can throw — an Error as
+            // much as an Exception. Each step catches Throwable, so the update is
+            // always logged and the steps after it still run.
             try {
                 Artisan::call('migrate', ['--force' => true]);
                 $log['steps']['migrate'] = trim(Artisan::output()) ?: 'Nothing to migrate.';
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $log['steps']['migrate'] = 'Error: ' . $e->getMessage();
             }
 
@@ -234,14 +237,14 @@ class UpdateService
             try {
                 Artisan::call('view:clear');
                 $log['steps']['view_clear'] = trim(Artisan::output());
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $log['steps']['view_clear'] = 'Error: ' . $e->getMessage();
             }
 
             try {
                 Artisan::call('config:clear');
                 $log['steps']['config_clear'] = trim(Artisan::output());
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $log['steps']['config_clear'] = 'Error: ' . $e->getMessage();
             }
 
@@ -256,7 +259,7 @@ class UpdateService
             Cache::forget('app_update_check');
 
             Log::info('App update installed successfully', $log);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $log['error'] = $e->getMessage();
             Log::error('App update failed', $log);
 
@@ -431,14 +434,14 @@ class UpdateService
                 Artisan::call('view:clear');
                 Artisan::call('config:clear');
                 $log['steps']['cache'] = 'Caches cleared.';
-            } catch (\Exception $e) {
+            } catch (\Throwable $e) {
                 $log['steps']['cache'] = 'Warning: ' . $e->getMessage();
             }
 
             $log['success'] = true;
             Cache::forget('app_update_check');
             Log::info('Rollback completed', $log);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $log['error'] = $e->getMessage();
             Log::error('Rollback failed', $log);
 
