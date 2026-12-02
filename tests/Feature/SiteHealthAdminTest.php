@@ -157,7 +157,8 @@ class SiteHealthAdminTest extends TestCase
         $html = $this->get(route('admin.dashboard'))
             ->assertOk()
             ->assertSee('Site health')
-            ->assertSeeInOrder(['Needs attention', 'Site health', 'Failing', 'Charlie', 'Problem', 'Bravo'])
+            // Failing first; each site's state sits after its name.
+            ->assertSeeInOrder(['Needs attention', 'Site health', 'Charlie', 'Failing', 'Bravo', 'Problem'])
             ->assertSee(route('admin.sites.health', $bravo))
             ->assertDontSee('Nothing needs attention right now.')
             ->getContent();
