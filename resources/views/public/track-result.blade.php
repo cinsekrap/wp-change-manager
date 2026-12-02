@@ -10,7 +10,7 @@
             $badgeColor = \App\Models\ChangeRequest::statusColor($changeRequest->status);
             $badgeLabel = \App\Models\ChangeRequest::publicStatusLabel($changeRequest->status, $changeRequest->request_type);
         @endphp
-        <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium {{ $badgeColor }}">
+        <span class="chip chip-dot {{ $badgeColor }}">
             {{ $badgeLabel }}
         </span>
     </div>
@@ -407,7 +407,7 @@
                     <li class="ml-4">
                         <div class="absolute -left-1.5 mt-1.5 w-3 h-3 rounded-full border-2 border-white bg-gray-300"></div>
                         <div class="flex items-center gap-2">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {{ $logColor }}">
+                            <span class="chip chip-sm {{ $logColor }}">
                                 {{ $logLabel }}
                             </span>
                             <span class="text-xs text-gray-500">{{ $log->created_at->format('j M Y, g:ia') }}</span>

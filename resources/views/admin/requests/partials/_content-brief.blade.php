@@ -8,7 +8,7 @@
         <div class="flex flex-wrap items-center gap-3">
             @if($changeRequest->content_type && config("content-types.{$changeRequest->content_type}"))
                 @php $type = config("content-types.{$changeRequest->content_type}"); @endphp
-                <span class="text-xs text-gray-500 border border-gray-200 rounded-full px-3 py-1 whitespace-nowrap">
+                <span class="text-xs text-gray-500 border border-line rounded-full px-3 py-1 whitespace-nowrap">
                     {{ $type['label'] }} — <strong class="font-bold text-gray-700">{{ $type['tag'] }}</strong>
                 </span>
             @else
@@ -58,21 +58,21 @@
     </dl>
 
     @if($changeRequest->watchers->isNotEmpty())
-    <div class="mt-6 pt-5 border-t border-gray-100">
+    <div class="mt-6 pt-5 border-t border-line-soft">
         <h3 class="text-sm font-semibold text-gray-700 mb-1">Following this suggestion</h3>
         <p class="text-xs text-gray-500 mb-3">People who asked to be told when it moves. Only confirmed addresses are emailed.</p>
         <ul class="space-y-2">
             @foreach($changeRequest->watchers as $watcher)
-                <li class="flex items-center justify-between p-2 border border-gray-200 rounded-lg">
+                <li class="flex items-center justify-between p-2 border border-line rounded-xl">
                     <span class="text-sm text-gray-700">{{ $watcher->email }}</span>
                     <span class="flex items-center gap-3">
-                        <span class="text-xs {{ $watcher->confirmed_at ? 'text-gray-500' : 'text-amber-600' }}">
+                        <span class="text-xs {{ $watcher->confirmed_at ? 'text-gray-500' : 'text-you' }}">
                             {{ $watcher->confirmed_at ? 'confirmed' : 'not confirmed — not emailed' }}
                         </span>
                         <form method="POST" action="{{ route('admin.requests.watcher.remove', [$changeRequest, $watcher]) }}"
                               data-confirm="Remove {{ $watcher->email }} from this suggestion?">
                             @csrf @method('DELETE')
-                            <button type="submit" class="text-xs text-red-600 hover:underline">Remove</button>
+                            <button type="submit" class="text-xs text-urgent hover:underline">Remove</button>
                         </form>
                     </span>
                 </li>
@@ -82,7 +82,7 @@
     @endif
 
     {{-- The only title safe to publish: written here, not taken from the requester. --}}
-    <form method="POST" action="{{ route('admin.requests.public-title', $changeRequest) }}" class="mt-6 pt-5 border-t border-gray-100">
+    <form method="POST" action="{{ route('admin.requests.public-title', $changeRequest) }}" class="mt-6 pt-5 border-t border-line-soft">
         @csrf @method('PATCH')
         <label for="publicTitle" class="field-label">Public title</label>
         <p class="field-help">

@@ -263,10 +263,11 @@ class DashboardController extends Controller
                     'url' => route('admin.requests.index', $group['params']),
                     // A few by name, oldest first, so the list reads as things to do.
                     'examples' => $count === 0 ? collect() : $group['query']
-                        ->with('cptType')
+                        ->with(['cptType', 'site:id,name', 'assignee:id,name'])
                         ->oldest()
                         ->take(3)
-                        ->get(['id', 'reference', 'request_type', 'page_url', 'page_title', 'public_title', 'content_type', 'cpt_slug', 'created_at']),
+                        // issue_details holds a bug's or idea's summary, its title.
+                        ->get(['id', 'reference', 'request_type', 'page_url', 'page_title', 'public_title', 'content_type', 'cpt_slug', 'issue_details', 'site_id', 'assigned_to', 'created_at']),
                 ];
             })
             ->filter(fn (array $group) => $group['count'] > 0)

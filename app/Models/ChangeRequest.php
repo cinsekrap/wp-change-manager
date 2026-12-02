@@ -127,39 +127,41 @@ class ChangeRequest extends Model
     ];
 
     /**
-     * Badge classes per status. Kept beside the labels so the two cannot drift —
-     * they were previously copied into six views and had already diverged.
-     * Must be literal strings: Tailwind's scanner cannot see a computed class.
+     * Badge family per status: whose move it is, not which status it is.
+     * chip-you: it's with the team. chip-wait: it's waiting on someone else or
+     * a date. chip-done: finished. chip-closed: closed without being done.
+     * Kept beside the labels so the two cannot drift. Literal class names, so
+     * Tailwind's scanner sees them.
      */
     public const STATUS_COLORS = [
-        'requested' => 'bg-amber-100 text-amber-800',
-        'requires_referral' => 'bg-pink-100 text-pink-800',
-        'referred' => 'bg-orange-100 text-orange-800',
-        'approved' => 'bg-indigo-100 text-indigo-800',
-        'training' => 'bg-sky-100 text-sky-800',
-        'trained' => 'bg-lime-100 text-lime-800',
-        'scheduled' => 'bg-purple-100 text-purple-800',
-        'on_hold' => 'bg-yellow-100 text-yellow-700',
-        'awaiting_user' => 'bg-cyan-100 text-cyan-700',
-        'done' => 'bg-emerald-100 text-emerald-800',
-        'declined' => 'bg-red-100 text-red-800',
-        'cancelled' => 'bg-gray-200 text-gray-600',
-        'investigating' => 'bg-sky-100 text-sky-800',
-        'confirmed' => 'bg-orange-100 text-orange-800',
-        'planned' => 'bg-indigo-100 text-indigo-800',
-        'in_development' => 'bg-blue-100 text-blue-800',
-        'cant_reproduce' => 'bg-gray-200 text-gray-600',
-        'working_as_intended' => 'bg-gray-200 text-gray-600',
-        'duplicate' => 'bg-gray-200 text-gray-600',
-        'suggested' => 'bg-stone-100 text-stone-700',
-        'scoped' => 'bg-stone-200 text-stone-700',
-        'in_progress' => 'bg-sky-100 text-sky-800',
-        'awaiting_approval' => 'bg-fuchsia-100 text-fuchsia-800',
+        'requested' => 'chip-you',
+        'requires_referral' => 'chip-wait',
+        'referred' => 'chip-wait',
+        'approved' => 'chip-you',
+        'training' => 'chip-wait',
+        'trained' => 'chip-you',
+        'scheduled' => 'chip-wait',
+        'on_hold' => 'chip-wait',
+        'awaiting_user' => 'chip-wait',
+        'done' => 'chip-done',
+        'declined' => 'chip-closed',
+        'cancelled' => 'chip-closed',
+        'investigating' => 'chip-you',
+        'confirmed' => 'chip-you',
+        'planned' => 'chip-wait',
+        'in_development' => 'chip-you',
+        'cant_reproduce' => 'chip-closed',
+        'working_as_intended' => 'chip-closed',
+        'duplicate' => 'chip-closed',
+        'suggested' => 'chip-you',
+        'scoped' => 'chip-you',
+        'in_progress' => 'chip-you',
+        'awaiting_approval' => 'chip-wait',
     ];
 
     public static function statusColor(string $status): string
     {
-        return self::STATUS_COLORS[$status] ?? 'bg-gray-100 text-gray-800';
+        return self::STATUS_COLORS[$status] ?? 'chip-plain';
     }
 
     /**

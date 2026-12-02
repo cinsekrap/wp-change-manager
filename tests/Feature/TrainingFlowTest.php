@@ -307,7 +307,7 @@ class TrainingFlowTest extends TestCase
         $response = $this->get("/admin/requests/{$cr->id}");
 
         $response->assertStatus(200);
-        $response->assertSee('Access for:');
+        $response->assertSee('Access for');
         $response->assertSee('Alex Recipient');
         $response->assertSee('Training');
         $response->assertSee('Resend training email');

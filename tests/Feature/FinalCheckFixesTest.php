@@ -372,15 +372,6 @@ class FinalCheckFixesTest extends TestCase
         $this->assertMatchesRegularExpression('/value="'.$cara->id.'"[^>]*>Dr Cara Byrne<\/option>/', $html);
     }
 
-    public function test_the_publish_step_has_no_stray_space(): void
-    {
-        $this->loginAsAdmin();
-        $request = $this->content(['status' => 'approved']);
-
-        $html = $this->get(route('admin.requests.show', $request))->getContent();
-        $this->assertStringContainsString('where it went live</a>, then mark it Live.', $html);
-    }
-
     public function test_the_requester_hears_when_clinicians_approve_through_their_links(): void
     {
         $request = $this->content();

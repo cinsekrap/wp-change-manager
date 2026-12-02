@@ -128,9 +128,9 @@ await (async () => {
     const p = await buildDraft();
     p.type('#fsummary', 'One two');
     check('the word count follows the typing', p.counter().textContent.trim().startsWith('2 /'));
-    check('under the limit is not flagged', !p.counter().classList.contains('text-amber-700'));
+    check('under the limit is not flagged', !p.counter().classList.contains('text-you'));
     p.type('#fsummary', 'One two three four five');
-    check('over the limit is flagged', p.counter().classList.contains('text-amber-700'));
+    check('over the limit is flagged', p.counter().classList.contains('text-you'));
 })();
 
 await (async () => {

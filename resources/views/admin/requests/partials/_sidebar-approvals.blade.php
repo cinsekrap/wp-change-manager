@@ -25,21 +25,21 @@
         <div class="flex items-center space-x-2">
             <span class="text-sm font-semibold text-gray-700">{{ $isContent ? 'Clinical approval' : 'Approvals' }}</span>
             @if($changeRequest->approval_overridden)
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">Overridden</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Overridden</span>
             @elseif($changeRequest->approvers->isNotEmpty())
                 @if($isContent && $changeRequest->isCopySignedOff())
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Approved</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">Approved</span>
                 @elseif(!$isContent && $changeRequest->approvalsAllApproved())
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">All approved</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">All approved</span>
                 @elseif($isContent && $hasRejection)
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">Changes asked for</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Changes asked for</span>
                 @elseif($changeRequest->approvalsComplete())
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">Has rejections</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Has rejections</span>
                 @else
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">Pending</span>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Pending</span>
                 @endif
             @elseif($needsClinician)
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">Needed</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Needed</span>
             @else
                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500">None</span>
             @endif
@@ -49,7 +49,7 @@
         </svg>
     </button>
 
-    <div id="approvalsBody" class="{{ $approvalsOpen ? '' : 'hidden' }} border-t border-gray-100 p-4">
+    <div id="approvalsBody" class="{{ $approvalsOpen ? '' : 'hidden' }} border-t border-line-soft p-4">
         @error('responded_at')
             <p class="field-error mb-3">{{ $message }}</p>
         @enderror
@@ -63,7 +63,7 @@
                           ? 'This adds the site\'s approvers ('.$siteApprovers->pluck('name')->implode(', ').') and emails those with an address. Continue?'
                           : 'Email '.$unaskedNames.' asking for approval?') }}">
                 @csrf
-                <button type="submit" class="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 text-sm font-medium transition-colors">
+                <button type="submit" class="w-full bg-you text-white px-4 py-2 rounded-xl hover:bg-you text-sm font-medium transition-colors">
                     @if($isContent)
                         Email the copy for approval ({{ $unasked->count() }})
                     @elseif($addsSiteApprovers)
@@ -76,19 +76,19 @@
         @endif
 
         @if($changeRequest->approval_overridden)
-        <div class="mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg" data-override-note>
-            <p class="text-xs font-medium text-amber-800">
+        <div class="mb-3 p-2.5 bg-you-soft rounded-xl" data-override-note>
+            <p class="text-xs font-medium text-you">
                 @if($isContent)
                     Approved without a clinician by {{ $changeRequest->approvalOverriddenByUser->name ?? 'a super admin' }}
                 @else
                     Approval gate overridden by {{ $changeRequest->approvalOverriddenByUser->name ?? 'a super admin' }}
                 @endif
             </p>
-            <p class="text-xs text-amber-600 mt-0.5">
+            <p class="text-xs text-you mt-0.5">
                 {{ $changeRequest->approval_overridden_at?->format('d M Y H:i') }}
             </p>
             @if($isContent)
-                <p class="text-xs text-amber-700 mt-1">No clinician is needed for it to go live. Adding an approver clears the override.</p>
+                <p class="text-xs text-you mt-1">No clinician is needed for it to go live. Adding an approver clears the override.</p>
             @endif
         </div>
         @endif
@@ -106,15 +106,15 @@
                 $groupApproved = $members->contains(fn($a) => $a->status === 'approved');
                 $groupRejected = $members->contains(fn($a) => $a->status === 'rejected');
             @endphp
-            <div class="border border-gray-200 rounded-lg overflow-hidden">
+            <div class="border border-line rounded-xl overflow-hidden">
                 <div class="flex items-center justify-between px-3 py-2 bg-gray-50">
                     <span class="text-xs font-semibold text-gray-600">{{ $groupName }}</span>
                     @if($groupApproved)
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Satisfied</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">Satisfied</span>
                     @elseif($groupRejected)
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">Rejected</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Rejected</span>
                     @else
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">Pending</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Pending</span>
                     @endif
                 </div>
                 <div class="divide-y divide-gray-100">
@@ -128,13 +128,13 @@
                                 @endif
                             </div>
                             @if($approver->status === 'approved')
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Approved</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">Approved</span>
                             @elseif($approver->status === 'rejected')
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">Rejected</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Rejected</span>
                             @elseif($groupApproved)
                                 <span class="text-xs text-gray-400">Not required</span>
                             @else
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">Pending</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Pending</span>
                             @endif
                         </div>
 
@@ -147,7 +147,7 @@
 
             {{-- Individual approvers --}}
             @foreach($ungrouped as $approver)
-            <div class="border border-gray-200 rounded-lg p-3">
+            <div class="border border-line rounded-xl p-3">
                 <div class="flex items-center justify-between mb-1">
                     <div>
                         <span class="text-sm font-medium text-gray-900">{{ $approver->name }}</span>
@@ -156,13 +156,13 @@
                         @endif
                     </div>
                     @if($approver->isPending())
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-700">Pending</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Pending</span>
                     @elseif($approver->status === 'approved')
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Approved</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">Approved</span>
                     @elseif($isContent)
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">Asked for changes</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Asked for changes</span>
                     @else
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">Rejected</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Rejected</span>
                     @endif
                 </div>
 
@@ -192,7 +192,7 @@
         {{-- Add approver form. Not offered on a closed request: nobody should be
              asked to decide something that has already been decided. --}}
         @if($isClosed)
-        <p class="border-t border-gray-100 pt-3 text-xs text-gray-500">
+        <p class="border-t border-line-soft pt-3 text-xs text-gray-500">
             This request is {{ \App\Models\ChangeRequest::statusLabel($changeRequest->status, $changeRequest->request_type) }}. Change its status to ask
             someone for approval.
         </p>
@@ -205,12 +205,12 @@
             // not choosable, so the list still says who has been asked.
             $alreadyAsked = $changeRequest->approvers->pluck('email')->filter()->map(fn ($e) => strtolower($e))->all();
         @endphp
-        <form method="POST" action="{{ route('admin.requests.approvers.add', $changeRequest) }}" class="border-t border-gray-100 pt-3">
+        <form method="POST" action="{{ route('admin.requests.approvers.add', $changeRequest) }}" class="border-t border-line-soft pt-3">
             @csrf
             <p class="field-help font-medium">Ask a clinical approver</p>
 
             @if($clinicalApprovers->isEmpty())
-                <p class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                <p class="text-xs text-you bg-you-soft rounded-xl p-2">
                     No clinical approvers set up yet.
                     <a href="{{ route('admin.clinical-approvers.index') }}" class="underline">Add one</a> before sending this for approval.
                 </p>
@@ -225,7 +225,7 @@
                 </select>
 
                 {{-- Their expertise, so the designer can tell this is the right person to ask. --}}
-                <p id="clinicalApproverExpertise" class="hidden mt-2 text-xs text-gray-500 bg-gray-100 rounded-lg p-2"></p>
+                <p id="clinicalApproverExpertise" class="hidden mt-2 text-xs text-gray-500 bg-gray-100 rounded-xl p-2"></p>
 
                 <button type="submit" class="btn btn-primary btn-sm mt-2 w-full">{{ $hasCopy ? 'Add and email the copy' : 'Add approver' }}</button>
                 <p class="mt-1 text-xs text-gray-500">
@@ -247,7 +247,7 @@
             @endif
         </form>
         @else
-        <form method="POST" action="{{ route('admin.requests.approvers.add', $changeRequest) }}" class="border-t border-gray-100 pt-3">
+        <form method="POST" action="{{ route('admin.requests.approvers.add', $changeRequest) }}" class="border-t border-line-soft pt-3">
             @csrf
             <p class="field-help font-medium">Add approver</p>
             <div class="space-y-2">
@@ -288,12 +288,12 @@
              without a clinician signing off this copy). Asking them is the way
              forward; this is for when that can't happen. --}}
         @if(auth()->user()->isSuperAdmin() && !$changeRequest->approval_overridden && $canOverride)
-        <form method="POST" action="{{ route('admin.requests.override-approvals', $changeRequest) }}" class="border-t border-gray-100 pt-3 mt-3"
+        <form method="POST" action="{{ route('admin.requests.override-approvals', $changeRequest) }}" class="border-t border-line-soft pt-3 mt-3"
               data-confirm="{{ $isContent
                   ? 'This lets it be approved and go live without a clinician signing off this copy.'.($toNotify ? ' '.$toNotify.' '.str('clinician')->plural($toNotify).' waiting to answer will be told.' : '').' Your name is recorded. Continue?'
                   : 'This will override the approval gate'.($toNotify ? ' and notify '.$toNotify.' pending '.str('approver')->plural($toNotify) : '').'. Your name is recorded. Continue?' }}">
             @csrf
-            <button type="submit" class="text-xs text-amber-700 hover:text-amber-900 underline">
+            <button type="submit" class="text-xs text-you hover:text-you underline">
                 {{ $isContent ? 'Override: approve without a clinician' : 'Override: approve without the approvers' }}
             </button>
         </form>

@@ -3,8 +3,8 @@
 
 @section('content')
 {{-- Shown when a reload brings back a request someone had started. --}}
-<div id="draftRestored" class="hidden mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg flex flex-col sm:flex-row sm:items-center gap-3">
-    <p class="flex-1 text-sm text-blue-700">
+<div id="draftRestored" class="hidden mb-6 p-4 bg-wait-soft border border-wait/30 rounded-lg flex flex-col sm:flex-row sm:items-center gap-3">
+    <p class="flex-1 text-sm text-wait">
         We've kept what you entered earlier.
         <span id="draftFilesNote" class="hidden">Files aren't kept, so attach any you need again.</span>
     </p>

@@ -7,109 +7,93 @@
     <title>@yield('title', 'Admin') — {{ config('app.name') }}</title>
     @include('layouts.partials.head')
 </head>
-<body class="bg-gray-50 min-h-screen">
-    <nav class="bg-white border-b border-gray-200">
+<body class="min-h-screen">
+    <nav class="relative z-20 border-b border-line bg-white/80 backdrop-blur" aria-label="Main">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex items-center justify-between h-14">
+            <div class="flex items-center gap-6 h-[60px]">
                 @php $isContent = request()->routeIs('admin.requests.content.*'); @endphp
-                @php $isConfig = request()->routeIs('admin.sites.*', 'admin.cpts.*', 'admin.questions.*', 'admin.settings.*', 'admin.settings.updates*', 'admin.settings.config*', 'admin.settings.notifications*', 'admin.users.*', 'admin.audit-log'); @endphp
-                <div class="flex items-center space-x-6">
-                    <a href="{{ route('admin.dashboard') }}" class="text-base font-semibold tracking-tight text-gray-900">{{ config('app.name') }}</a>
-                    <span class="-ml-3 text-xs text-gray-400">v{{ config('version.current') }}</span>
-                    <div class="hidden md:flex items-center space-x-1">
-                        <a href="{{ route('admin.dashboard') }}" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg {{ request()->routeIs('admin.dashboard') ? 'bg-primary/10 text-primary' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50' }}">
-                            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
-                            Dashboard
-                        </a>
-                        <a href="{{ route('admin.requests.index') }}" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg {{ request()->routeIs('admin.requests.*') && !$isContent ? 'bg-primary/10 text-primary' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50' }}">
-                            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/></svg>
-                            Requests
-                        </a>
+                @php $isConfig = request()->routeIs('admin.sites.*', 'admin.cpts.*', 'admin.questions.*', 'admin.settings.*', 'admin.settings.updates*', 'admin.settings.config*', 'admin.settings.notifications*', 'admin.users.*', 'admin.audit-log', 'admin.clinical-approvers.*'); @endphp
+                <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2.5 text-[15px] font-[650] tracking-[-0.01em] text-ink">
+                    <span class="grid size-7 place-items-center rounded-lg text-white" style="background: linear-gradient(140deg, #14b8a6, #0f766e); box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.12)" aria-hidden="true"><svg class="size-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></span>
+                    {{ config('app.name') }}
+                    <span class="text-xs font-normal text-ink-3">v{{ config('version.current') }}</span>
+                </a>
+                <div class="hidden md:flex items-center gap-1">
+                    <a href="{{ route('admin.dashboard') }}" class="rounded-[9px] px-3 py-[7px] text-sm font-medium {{ request()->routeIs('admin.dashboard') ? 'bg-sunk text-ink' : 'text-ink-2 hover:text-ink hover:bg-sunk/60' }}"{!! request()->routeIs('admin.dashboard') ? ' aria-current="page"' : '' !!}>Dashboard</a>
+                    <a href="{{ route('admin.requests.index') }}" class="rounded-[9px] px-3 py-[7px] text-sm font-medium {{ (request()->routeIs('admin.requests.*') && !$isContent) ? 'bg-sunk text-ink' : 'text-ink-2 hover:text-ink hover:bg-sunk/60' }}"{!! (request()->routeIs('admin.requests.*') && !$isContent) ? ' aria-current="page"' : '' !!}>Requests</a>
+                    {{-- Content the team starts and runs itself, as opposed to
+                         requests that arrive from the public form. --}}
+                    <a href="{{ route('admin.requests.content.create') }}" class="rounded-[9px] px-3 py-[7px] text-sm font-medium {{ $isContent ? 'bg-sunk text-ink' : 'text-ink-2 hover:text-ink hover:bg-sunk/60' }}"{!! $isContent ? ' aria-current="page"' : '' !!}>New content</a>
 
-                        {{-- Content the team starts and runs itself, as opposed to
-                             requests that arrive from the public form. --}}
-                        <a href="{{ route('admin.requests.content.create') }}" class="flex items-center px-3 py-2 text-sm font-medium rounded-lg {{ $isContent ? 'bg-primary/10 text-primary' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50' }}">
-                            <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                            New Content
-                        </a>
-
-                        {{-- Configuration dropdown --}}
-                        <div class="relative" id="configDropdown">
-                            <button type="button" onclick="document.getElementById('configMenu').classList.toggle('hidden')"
-                                class="flex items-center px-3 py-2 text-sm font-medium rounded-lg {{ $isConfig ? 'bg-primary/10 text-primary' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50' }}">
-                                <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                                Configuration
-                                <svg class="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                            </button>
-                            <div id="configMenu" class="hidden absolute left-0 mt-1 w-56 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+                    <div class="relative" id="configDropdown">
+                        <button type="button" onclick="document.getElementById('configMenu').classList.toggle('hidden')" aria-haspopup="true"
+                            class="flex items-center gap-1 rounded-[9px] px-3 py-[7px] text-sm font-medium {{ $isConfig ? 'bg-sunk text-ink' : 'text-ink-2 hover:text-ink hover:bg-sunk/60' }}">
+                            Configuration
+                            <svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
+                        </button>
+                        <div id="configMenu" class="menu hidden left-0 w-60">
                                 {{-- Grouped by subject. Anything a person cannot reach still does
                                      not appear, so the groups describe the work rather than the role. --}}
-                                <p class="px-4 pt-2 pb-1 group-label">Content</p>
-                                <a href="{{ route('admin.sites.index') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.sites.*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <p class="px-2.5 pt-2 pb-1 group-label">Content</p>
+                                <a href="{{ route('admin.sites.index') }}" class="menu-item {{ request()->routeIs('admin.sites.*') ? 'bg-sunk font-[550]' : '' }}">
                                     Sites
                                 </a>
                                 @if(auth()->user()->isSuperAdmin())
-                                <a href="{{ route('admin.cpts.index') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.cpts.*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.cpts.index') }}" class="menu-item {{ request()->routeIs('admin.cpts.*') ? 'bg-sunk font-[550]' : '' }}">
                                     Content types
                                 </a>
                                 @endif
-                                <a href="{{ route('admin.questions.index') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.questions.*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.questions.index') }}" class="menu-item {{ request()->routeIs('admin.questions.*') ? 'bg-sunk font-[550]' : '' }}">
                                     Check questions
                                 </a>
 
                                 @if(auth()->user()->isSuperAdmin())
-                                <p class="px-4 pt-3 pb-1 group-label">People</p>
-                                <a href="{{ route('admin.users.index') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.users.*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <p class="px-2.5 pt-3 pb-1 group-label">People</p>
+                                <a href="{{ route('admin.users.index') }}" class="menu-item {{ request()->routeIs('admin.users.*') ? 'bg-sunk font-[550]' : '' }}">
                                     Admins
                                 </a>
-                                <a href="{{ route('admin.clinical-approvers.index') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.clinical-approvers.*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.clinical-approvers.index') }}" class="menu-item {{ request()->routeIs('admin.clinical-approvers.*') ? 'bg-sunk font-[550]' : '' }}">
                                     Clinical approvers
                                 </a>
 
-                                <p class="px-4 pt-3 pb-1 group-label">System</p>
-                                <a href="{{ route('admin.settings.mail') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.mail*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <p class="px-2.5 pt-3 pb-1 group-label">System</p>
+                                <a href="{{ route('admin.settings.mail') }}" class="menu-item {{ request()->routeIs('admin.settings.mail*') ? 'bg-sunk font-[550]' : '' }}">
                                     Mail settings
                                 </a>
-                                <a href="{{ route('admin.settings.notifications') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.notifications*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.settings.notifications') }}" class="menu-item {{ request()->routeIs('admin.settings.notifications*') ? 'bg-sunk font-[550]' : '' }}">
                                     Notifications and SLA
                                 </a>
-                                <a href="{{ route('admin.settings.email-log') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.email-log*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.settings.email-log') }}" class="menu-item {{ request()->routeIs('admin.settings.email-log*') ? 'bg-sunk font-[550]' : '' }}">
                                     Email log
                                 </a>
-                                <a href="{{ route('admin.settings.entra') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.entra*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.settings.entra') }}" class="menu-item {{ request()->routeIs('admin.settings.entra*') ? 'bg-sunk font-[550]' : '' }}">
                                     Sign-in
                                 </a>
-                                <a href="{{ route('admin.settings.updates') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.updates*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.settings.updates') }}" class="menu-item {{ request()->routeIs('admin.settings.updates*') ? 'bg-sunk font-[550]' : '' }}">
                                     Updates
                                 </a>
-                                <a href="{{ route('admin.audit-log') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.audit-log') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.audit-log') }}" class="menu-item {{ request()->routeIs('admin.audit-log') ? 'bg-sunk font-[550]' : '' }}">
                                     Audit log
                                 </a>
-                                <a href="{{ route('admin.settings.config') }}" class="flex items-center px-4 py-2 text-sm {{ request()->routeIs('admin.settings.config*') ? 'bg-primary/10 text-primary font-medium' : 'text-gray-700 hover:bg-gray-50' }}">
+                                <a href="{{ route('admin.settings.config') }}" class="menu-item {{ request()->routeIs('admin.settings.config*') ? 'bg-sunk font-[550]' : '' }}">
                                     Import / export
                                 </a>
                                 @endif
-                            </div>
                         </div>
                     </div>
                 </div>
-                <div class="relative" id="userDropdown">
-                    <button type="button" onclick="document.getElementById('userMenu').classList.toggle('hidden')"
-                        class="flex items-center px-3 py-2 text-sm font-medium text-gray-700 rounded-lg hover:text-gray-900 hover:bg-gray-50">
+                <div class="relative ml-auto" id="userDropdown">
+                    <button type="button" onclick="document.getElementById('userMenu').classList.toggle('hidden')" aria-haspopup="true"
+                        class="flex items-center gap-2.5 rounded-[9px] py-1 pl-1 pr-2 text-sm font-[550] text-ink hover:bg-sunk/60">
+                        <x-admin.avatar :name="auth()->user()->name" />
                         {{ auth()->user()->name }}
-                        <svg class="w-3 h-3 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                        <svg class="size-3.5 text-ink-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
                     </button>
-                    <div id="userMenu" class="hidden absolute right-0 mt-2 w-40 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
-                        <a href="{{ route('admin.password.edit') }}" class="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                            <svg class="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
-                            Change password
-                        </a>
+                    <div id="userMenu" class="menu hidden right-0 w-48">
+                        <a href="{{ route('admin.password.edit') }}" class="menu-item">Change password</a>
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
-                            <button type="submit" class="flex items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
-                                <svg class="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-                                Log out
-                            </button>
+                            <button type="submit" class="menu-item">Log out</button>
                         </form>
                     </div>
                 </div>
@@ -117,15 +101,17 @@
         </div>
     </nav>
 
-    <main class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
+    <main class="max-w-7xl mx-auto pt-7 pb-14 px-4 sm:px-6 lg:px-8">
         @if(session('success'))
-            <div class="mb-4 p-4 bg-green-50 border border-green-200 text-green-700 rounded-lg">
+            <div class="mb-5 flex items-center gap-3 rounded-[14px] bg-done-soft px-4 py-3 text-sm font-[550] text-done" role="status">
+                <svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
                 {{ session('success') }}
             </div>
         @endif
 
         @if(session('error'))
-            <div class="mb-4 p-4 bg-red-50 border border-red-200 text-red-700 rounded-lg">
+            <div class="mb-5 flex items-center gap-3 rounded-[14px] bg-urgent-soft px-4 py-3 text-sm font-[550] text-urgent" role="alert">
+                <svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg>
                 {{ session('error') }}
             </div>
         @endif
@@ -142,7 +128,7 @@
     @if($whatsNewNotes)
     <div id="whatsNewModal" class="fixed inset-0 z-50 flex items-center justify-center">
         <div class="absolute inset-0 bg-black/50" onclick="dismissWhatsNew()"></div>
-        <div class="relative w-[90vw] max-w-lg max-h-[60vh] bg-white rounded-lg shadow-xl flex flex-col">
+        <div class="relative w-[90vw] max-w-lg max-h-[60vh] bg-white rounded-2xl shadow-pop flex flex-col">
             <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
                 <div>
                     <h2 class="card-title">What's new in v{{ $whatsNewVersion }}</h2>
@@ -224,7 +210,7 @@ window.showToast = function(message, type) {
         document.body.appendChild(holder);
     }
     var toast = document.createElement('div');
-    toast.className = 'px-4 py-3 rounded-lg shadow-lg text-sm text-white ' + (type === 'error' ? 'bg-red-600' : 'bg-emerald-600');
+    toast.className = 'px-4 py-2.5 rounded-xl shadow-pop text-sm text-white ' + (type === 'error' ? 'bg-urgent' : 'bg-ink');
     toast.textContent = message;
     holder.appendChild(toast);
     setTimeout(function() { toast.remove(); }, 6000);

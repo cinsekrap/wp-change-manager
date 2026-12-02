@@ -6,27 +6,31 @@
 
 @include('admin.requests.partials._alerts')
 
+@include('admin.requests.partials._facts')
+
+@include('admin.requests.partials._status-notes')
+
 @php
     // A brief belongs to content. Change and access requests get two tabs, not an
     // empty third one.
     $tabs = $changeRequest->isContentRequest()
         ? ['work' => 'The work', 'brief' => 'Brief', 'history' => 'History']
-        : ['work' => 'The work', 'history' => 'History'];
+        : ['work' => $changeRequest->request_type === 'change' ? 'The changes' : 'The work', 'history' => 'History'];
 
     // A count of notes and questions, so a colleague's note gets noticed.
     $noteCount = $changeRequest->notes->filter->isConversation()->count();
-    $tabs['history'] = $noteCount ? "History ({$noteCount})" : 'History';
+    if ($noteCount) {
+        $tabs['history'] = 'History <span class="seg-count">'.$noteCount.'</span>';
+    }
 @endphp
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2">
+<div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-7 items-start">
+    <div class="min-w-0">
         <x-admin.tabs :tabs="$tabs">
-            <div data-tab-panel="work" class="space-y-6">
+            <div data-tab-panel="work" class="space-y-5">
                 @if($changeRequest->isAccessRequest())
                     @include('admin.requests.partials._summary-card-access')
                 @else
-                    @include('admin.requests.partials._summary-card')
-
                     @include('admin.requests.partials._content-draft')
 
                     @if($changeRequest->isIssue())
@@ -46,14 +50,14 @@
             </div>
 
             @if($changeRequest->isContentRequest())
-                <div data-tab-panel="brief" class="space-y-6" hidden>
+                <div data-tab-panel="brief" class="space-y-5" hidden>
                     @include('admin.requests.partials._content-brief')
                     @include('admin.requests.partials._brief-files')
                     @include('admin.requests.partials._check-answers')
                 </div>
             @endif
 
-            <div data-tab-panel="history" class="space-y-6" hidden>
+            <div data-tab-panel="history" class="space-y-5" hidden>
                 @include('admin.requests.partials._activity')
 
                 @include('admin.requests.partials._audit-trail')
@@ -65,10 +69,9 @@
         </x-admin.tabs>
     </div>
 
-    {{-- Only what you change from this page. Everything read rather than edited
-         lives in the tabs. --}}
-    <div class="space-y-4">
-        @include('admin.requests.partials._sidebar-status')
+    {{-- The people on it, its approvals, and the facts that don't change. --}}
+    <aside class="space-y-4">
+        @include('admin.requests.partials._sidebar-people')
 
         @if($changeRequest->isAccessRequest())
             @include('admin.requests.partials._sidebar-training')
@@ -78,6 +81,8 @@
         @unless($changeRequest->isIssue())
             @include('admin.requests.partials._sidebar-approvals')
         @endunless
-    </div>
+
+        @include('admin.requests.partials._sidebar-details')
+    </aside>
 </div>
 @endsection

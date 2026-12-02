@@ -197,7 +197,7 @@ class ApprovalFlowTest extends TestCase
         $this->loginAsAdmin();
 
         $this->get(route('admin.requests.show', $request))
-            ->assertSee('Choose a clinical approver')
+            ->assertSee('Ask a clinical approver')
             ->assertDontSee('default approvers')
             ->assertDontSee(route('admin.requests.send-approval', $request), false);
     }

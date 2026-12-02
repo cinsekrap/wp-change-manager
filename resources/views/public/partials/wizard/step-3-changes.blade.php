@@ -1,7 +1,7 @@
 {{-- Step 3: What do you want to do? --}}
 <div class="card card-body wizard-step hidden" data-step="3" data-panel="changes">
-    <h2 class="text-xl font-bold text-gray-900 mb-2">What changes do you need?</h2>
-    <p id="step3Subtitle" class="text-sm text-gray-500 mb-4">Describe each change you need. You can add multiple changes.</p>
+    <h2 class="text-[22px] font-[680] tracking-[-0.015em] text-ink mb-2">What changes do you need?</h2>
+    <p id="step3Subtitle" class="text-sm text-ink-3 mb-4">Describe each change you need. You can add multiple changes.</p>
 
     {{-- Generic line items (used when no rich content areas) --}}
     <div id="genericFlow">
@@ -15,7 +15,7 @@
 
     {{-- Structured form (used when CPT has rich content areas) --}}
     <div id="structuredFlow" class="hidden">
-        <p class="text-sm text-gray-500 mb-4">Tick the sections you need to change — each one will open so you can describe what's needed.</p>
+        <p class="text-sm text-ink-3 mb-4">Tick the sections you need to change — each one will open so you can describe what's needed.</p>
 
         <!-- Accordion: each area is a row with inline-expanding form -->
         <div id="areaAccordion" class="space-y-2"></div>

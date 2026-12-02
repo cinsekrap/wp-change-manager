@@ -1,54 +1,60 @@
 {{-- Step 2: which lane, and for a change, which page. --}}
 <div class="card card-body wizard-step hidden" data-step="2" data-panel="page">
 
-    <div class="flex items-center gap-2 mb-5 pb-4 border-b border-gray-100">
-        <span class="text-sm text-gray-500">Site</span>
-        <span id="step2SiteChip" class="inline-flex items-center gap-2 bg-gray-100 px-3 py-1 rounded-full text-sm font-semibold text-gray-700"></span>
+    <div class="flex items-center gap-2 mb-5 pb-4 border-b border-line-soft">
+        <span class="text-sm text-ink-3">Site</span>
+        <span id="step2SiteChip" class="inline-flex items-center gap-2 bg-sunk px-3 py-1 rounded-full text-sm font-semibold text-ink-2"></span>
         <button type="button" id="step2ChangeSite" class="text-sm text-primary underline">Change</button>
     </div>
 
-    <h2 class="text-xl font-bold text-gray-900 mb-2">What are you working on?</h2>
-    <p class="text-sm text-gray-500 mb-4">These ask you different things, so it's worth getting right. You can go back and switch.</p>
+    <h2 class="text-[22px] font-[680] tracking-[-0.015em] text-ink mb-2">What are you working on?</h2>
+    <p class="text-sm text-ink-3 mb-4">These ask you different things, so it's worth getting right. You can go back and switch.</p>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="change">
+    <div class="grid grid-cols-1 gap-3 mb-6">
+        <label class="lane-option flex items-center gap-4 p-5 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="change">
             <input type="radio" name="wizard_lane" value="change" class="sr-only">
-            <svg class="w-6 h-6 text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4z"/></svg>
-            <span class="card-title lane-title mb-1">A page that already exists</span>
-            <span class="text-sm text-gray-500">Wording, images, contact details or links that need updating.</span>
+            <span class="type-icon type-change size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4z"/></svg></span>
+            <span class="min-w-0">
+            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">A page that already exists</span>
+            <span class="block text-sm text-ink-3">Wording, images, contact details or links that need updating.</span>
+            </span>
         </label>
 
-        <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="content">
+        <label class="lane-option flex items-center gap-4 p-5 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="content">
             <input type="radio" name="wizard_lane" value="content" class="sr-only">
-            <svg class="w-6 h-6 text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 5v14M5 12h14"/></svg>
-            <span class="card-title lane-title mb-1">Something new</span>
-            <span class="text-sm text-gray-500">Content that doesn't exist yet (this might be for one website, or to be used across many).</span>
+            <span class="type-icon type-content size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 5v14M5 12h14"/></svg></span>
+            <span class="min-w-0">
+            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Something new</span>
+            <span class="block text-sm text-ink-3">Content that doesn't exist yet (this might be for one website, or to be used across many).</span>
+            </span>
         </label>
 
-        <label class="lane-option flex flex-col p-5 border border-gray-300 rounded-lg cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="issue">
+        <label class="lane-option flex items-center gap-4 p-5 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="issue">
             <input type="radio" name="wizard_lane" value="issue" class="sr-only">
-            <svg class="w-6 h-6 text-gray-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
-            <span class="card-title lane-title mb-1">Something's not working, or an idea</span>
-            <span class="text-sm text-gray-500">Report a problem with the website, or suggest a way to improve it.</span>
+            <span class="type-icon type-bug size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg></span>
+            <span class="min-w-0">
+            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Something's not working, or an idea</span>
+            <span class="block text-sm text-ink-3">Report a problem with the website, or suggest a way to improve it.</span>
+            </span>
         </label>
     </div>
 
     {{-- Bugs and ideas: which of the two, before anything else. --}}
     <div id="laneIssueChoice" class="hidden">
-        <p id="issueKindLabel" class="field-label">Is something broken, or would you like something added or changed? <span class="text-red-500">*</span></p>
-        <div id="issueKindGroup" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2" role="radiogroup" aria-labelledby="issueKindLabel">
-            <label class="issue-kind-option flex items-start gap-3 p-4 border border-gray-300 rounded-lg cursor-pointer">
-                <input type="radio" name="issue_kind" value="bug" class="mt-1 h-4 w-4 text-primary border-gray-300">
+        <p id="issueKindLabel" class="field-label">Is something broken, or would you like something added or changed? <span class="text-urgent">*</span></p>
+        <div id="issueKindGroup" class="grid grid-cols-1 gap-3 mt-2" role="radiogroup" aria-labelledby="issueKindLabel">
+            <label class="issue-kind-option flex items-start gap-3 p-4 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40">
+                <input type="radio" name="issue_kind" value="bug" class="mt-1 h-4 w-4 text-primary border-line">
                 <span>
-                    <span class="block text-sm font-semibold text-gray-900">Something's broken</span>
-                    <span class="block text-xs text-gray-500 mt-1">A page, form, link or feature isn't working as it should.</span>
+                    <span class="block text-sm font-semibold text-ink">Something's broken</span>
+                    <span class="block text-xs text-ink-3 mt-1">A page, form, link or feature isn't working as it should.</span>
                 </span>
             </label>
-            <label class="issue-kind-option flex items-start gap-3 p-4 border border-gray-300 rounded-lg cursor-pointer">
-                <input type="radio" name="issue_kind" value="idea" class="mt-1 h-4 w-4 text-primary border-gray-300">
+            <label class="issue-kind-option flex items-start gap-3 p-4 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40">
+                <input type="radio" name="issue_kind" value="idea" class="mt-1 h-4 w-4 text-primary border-line">
                 <span>
-                    <span class="block text-sm font-semibold text-gray-900">An idea to improve the site</span>
-                    <span class="block text-xs text-gray-500 mt-1">Something added or changed that would help people using the site.</span>
+                    <span class="block text-sm font-semibold text-ink">An idea to improve the site</span>
+                    <span class="block text-xs text-ink-3 mt-1">Something added or changed that would help people using the site.</span>
                 </span>
             </label>
         </div>
@@ -64,19 +70,19 @@
         </div>
 
         {{-- Page rows are radio buttons, so arrow keys move between them and screen readers announce the choice. --}}
-        <div id="pageList" role="radiogroup" aria-label="Choose the page to change" class="max-h-64 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100"></div>
+        <div id="pageList" role="radiogroup" aria-label="Choose the page to change" class="max-h-64 overflow-y-auto border border-line rounded-lg divide-y divide-line-soft"></div>
         <p id="pageListStatus" class="sr-only" role="status"></p>
 
         {{-- The sitemap can miss pages. Rather than pick the nearest one, paste its address. --}}
         <div id="pageNotListed" class="mt-3">
             <button type="button" id="pageUrlToggle" aria-expanded="false" aria-controls="pageUrlWrap"
                 class="text-sm text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">Can't find it? Paste the page address</button>
-            <div id="pageUrlWrap" class="hidden mt-3 p-4 bg-gray-50 border border-gray-200 rounded-lg">
+            <div id="pageUrlWrap" class="hidden mt-3 p-4 bg-sunk border border-line rounded-lg">
                 <label for="pageUrlInput" class="field-label">Page address</label>
                 <p id="pageUrlHelp" class="field-help">Open the page in your browser and copy the address from the top of the window. It must be a page on <span class="page-url-domain font-medium"></span>.</p>
                 <input type="url" id="pageUrlInput" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="pageUrlHelp"
                     class="field-input bg-white">
-                <p class="mt-3 text-sm text-gray-600">
+                <p class="mt-3 text-sm text-ink-2">
                     {{-- No address here: the alert inbox is internal and was never
                          chosen to be published on a public page. --}}
                     Still stuck? Contact the web team.
@@ -84,67 +90,67 @@
             </div>
         </div>
 
-        <div id="blockedCptMessage" class="hidden mt-4 p-5 bg-amber-50 border-2 border-amber-200 rounded-xl">
+        <div id="blockedCptMessage" class="hidden mt-4 p-5 bg-you-soft border-2 border-you/30 rounded-xl">
             <div class="flex items-start space-x-3">
-                <svg class="w-6 h-6 text-amber-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <svg class="w-6 h-6 text-you flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <div>
-                    <p class="text-sm font-semibold text-amber-800 mb-2">Requests are not available for this content type</p>
-                    <div id="blockedCptText" class="text-sm text-amber-700 prose prose-sm max-w-none"></div>
+                    <p class="text-sm font-semibold text-you mb-2">Requests are not available for this content type</p>
+                    <div id="blockedCptText" class="text-sm text-you prose prose-sm max-w-none"></div>
                 </div>
             </div>
         </div>
 
         <div id="selfServiceCptMessage" class="hidden mt-4">
-            <div class="p-5 bg-blue-50 border-2 border-blue-200 rounded-xl">
+            <div class="p-5 bg-wait-soft rounded-2xl">
                 <div class="flex items-start space-x-3">
-                    <svg class="w-6 h-6 text-blue-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <svg class="w-6 h-6 text-wait flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     <div>
-                        <div id="selfServiceCptText" class="text-sm text-blue-700 prose prose-sm max-w-none mb-2"></div>
-                        <p class="text-sm text-blue-700">If you need access, complete the form below.</p>
+                        <div id="selfServiceCptText" class="text-sm text-wait prose prose-sm max-w-none mb-2"></div>
+                        <p class="text-sm text-wait">If you need access, complete the form below.</p>
                     </div>
                 </div>
             </div>
 
-            <div class="mt-4 p-5 bg-white border-2 border-blue-200 rounded-xl">
-                <h3 class="text-sm font-bold text-gray-900 mb-1">Request access</h3>
-                <p class="text-xs text-gray-500 mb-4">If you need access to manage this content, tell us why and we'll review your request.</p>
+            <div class="mt-4 p-5 bg-white border-2 border-wait/30 rounded-xl">
+                <h3 class="text-sm font-bold text-ink mb-1">Request access</h3>
+                <p class="text-xs text-ink-3 mb-4">If you need access to manage this content, tell us why and we'll review your request.</p>
 
                 <div class="space-y-3">
                     <div>
-                        <label for="ssReason" class="block text-xs font-medium text-gray-700 mb-1">Reason for needing access <span class="text-red-500">*</span></label>
+                        <label for="ssReason" class="block text-xs font-medium text-ink-2 mb-1">Reason for needing access <span class="text-urgent">*</span></label>
                         <textarea id="ssReason" rows="3" placeholder="Describe why you need access to manage this content..."
                             class="field-input"></textarea>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label for="ssName" class="block text-xs font-medium text-gray-700 mb-1">Your name <span class="text-red-500">*</span></label>
+                            <label for="ssName" class="block text-xs font-medium text-ink-2 mb-1">Your name <span class="text-urgent">*</span></label>
                             <input type="text" id="ssName" class="field-input">
                         </div>
                         <div>
-                            <label for="ssEmail" class="block text-xs font-medium text-gray-700 mb-1">Your email <span class="text-red-500">*</span></label>
+                            <label for="ssEmail" class="block text-xs font-medium text-ink-2 mb-1">Your email <span class="text-urgent">*</span></label>
                             <input type="email" id="ssEmail" class="field-input">
                         </div>
                     </div>
 
-                    <div class="pt-3 border-t border-gray-100">
+                    <div class="pt-3 border-t border-line-soft">
                         <div class="flex items-center justify-between mb-1">
-                            <h4 class="text-xs font-bold text-gray-900">Who needs access?</h4>
+                            <h4 class="text-xs font-bold text-ink">Who needs access?</h4>
                             <button type="button" id="ssSameAsMe" class="text-xs text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">Same as me</button>
                         </div>
-                        <p class="text-xs text-gray-500 mb-3">This person will receive the training email and be given access — it can be you or someone else.</p>
+                        <p class="text-xs text-ink-3 mb-3">This person will receive the training email and be given access — it can be you or someone else.</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label for="ssAccessName" class="block text-xs font-medium text-gray-700 mb-1">Their name <span class="text-red-500">*</span></label>
+                                <label for="ssAccessName" class="block text-xs font-medium text-ink-2 mb-1">Their name <span class="text-urgent">*</span></label>
                                 <input type="text" id="ssAccessName" class="field-input">
                             </div>
                             <div>
-                                <label for="ssAccessEmail" class="block text-xs font-medium text-gray-700 mb-1">Their email <span class="text-red-500">*</span></label>
+                                <label for="ssAccessEmail" class="block text-xs font-medium text-ink-2 mb-1">Their email <span class="text-urgent">*</span></label>
                                 <input type="email" id="ssAccessEmail" class="field-input">
                             </div>
                         </div>
                     </div>
-                    <div id="ssError" class="hidden p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg"></div>
-                    <div id="ssSuccess" class="hidden p-3 bg-green-50 border border-green-200 text-green-700 text-sm rounded-lg"></div>
+                    <div id="ssError" class="hidden p-3 bg-urgent-soft border border-urgent/30 text-urgent text-sm rounded-lg"></div>
+                    <div id="ssSuccess" class="hidden p-3 bg-done-soft border border-done/30 text-done text-sm rounded-lg"></div>
                     <button type="button" id="ssSubmitBtn" class="btn btn-primary" disabled>
                         Request access
                     </button>
@@ -155,18 +161,18 @@
 
     {{-- Content lane: what's coming, so a new piece of content reads as a conversation
          with a content designer rather than a form that ends in a page title. --}}
-    <div id="laneContentPreview" class="hidden p-5 bg-blue-50 border border-blue-200 rounded-lg">
-        <p class="text-sm font-bold text-blue-700 mb-3">What happens next</p>
-        <ol class="space-y-2 text-sm text-blue-700">
-            <li><strong class="font-bold">3. A short brief.</strong> What the content is trying to achieve, who it's for, and what you want them to know or do.</li>
-            <li><strong class="font-bold">4. What job it does and where it lives.</strong> Pick the job it does for the reader. This site is suggested as its home; you can change that, or say it's needed on others too.</li>
-            <li><strong class="font-bold">5. Your details</strong>, then review and send. A content designer picks it up from there.</li>
+    <div id="laneContentPreview" class="hidden p-5 bg-sunk rounded-2xl">
+        <p class="text-sm font-semibold text-ink mb-3">What happens next</p>
+        <ol class="space-y-2 text-sm text-ink-2">
+            <li><strong class="font-semibold text-ink">3. A short brief.</strong> What the content is trying to achieve, who it's for, and what you want them to know or do.</li>
+            <li><strong class="font-semibold text-ink">4. What job it does and where it lives.</strong> Pick the job it does for the reader. This site is suggested as its home; you can change that, or say it's needed on others too.</li>
+            <li><strong class="font-semibold text-ink">5. Your details</strong>, then review and send. A content designer picks it up from there.</li>
         </ol>
         @if($contentWaitDays)
-        <p class="text-sm font-bold text-blue-700 mt-3 pt-3 border-t border-blue-200">
+        <p class="text-sm font-semibold text-ink mt-3 pt-3 border-t border-line">
             The wait for new content is currently around {{ $contentWaitDays }} {{ Str::plural('day', $contentWaitDays) }}.
         </p>
         @endif
-        <p class="text-sm text-blue-700 mt-3 pt-3 border-t border-blue-200">You won't be asked to write a page title or decide on a format. Whether it becomes a page, a leaflet or a section of an existing page is ours to work out from the brief.</p>
+        <p class="text-sm text-ink-2 mt-3 pt-3 border-t border-line">You won't be asked to write a page title or decide on a format. Whether it becomes a page, a leaflet or a section of an existing page is ours to work out from the brief.</p>
     </div>
 </div>

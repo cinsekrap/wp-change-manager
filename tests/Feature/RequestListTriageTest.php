@@ -67,7 +67,7 @@ class RequestListTriageTest extends TestCase
         // All, and turning Mine back off, both name scope=all rather than
         // dropping to the bare address that brings the saved view back.
         $this->assertStringContainsString(e(route('admin.requests.index', ['scope' => 'all'])), $html);
-        $this->assertStringNotContainsString('href="'.route('admin.requests.index').'"', preg_replace('#<nav class="bg-white.*?</nav>#s', '', $html));
+        $this->assertStringNotContainsString('href="'.route('admin.requests.index').'"', preg_replace('#<nav [^>]*aria-label="Main".*?</nav>#s', '', $html, 1));
     }
 
     public function test_coming_back_bare_restores_the_last_filters_and_says_so(): void

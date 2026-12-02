@@ -35,8 +35,8 @@
             }
         }
         let out = '', i = 0, j = 0;
-        const del = t => `<del class="bg-red-100 text-red-700 line-through rounded px-0.5">${esc(t)}</del>`;
-        const ins = t => `<ins class="bg-green-100 text-green-800 no-underline rounded px-0.5">${esc(t)}</ins>`;
+        const del = t => `<del class="bg-urgent-soft text-urgent line-through rounded px-0.5">${esc(t)}</del>`;
+        const ins = t => `<ins class="bg-done-soft text-done no-underline rounded px-0.5">${esc(t)}</ins>`;
         while (i < n && j < m) {
             if (a[i] === b[j]) { out += esc(a[i]); i++; j++; }
             else if (lcs[i + 1][j] >= lcs[i][j + 1]) { out += del(a[i]); i++; }
@@ -79,11 +79,11 @@
     }
 
     function readingAgeBadgeHtml(age) {
-        if (age === null) return '<span class="text-gray-500">Reading age: not enough text</span>';
+        if (age === null) return '<span class="text-ink-3">Reading age: not enough text</span>';
         let colour, dotColour;
-        if (age <= 11) { colour = 'text-green-600'; dotColour = 'bg-green-500'; }
-        else if (age <= 13) { colour = 'text-amber-600'; dotColour = 'bg-amber-500'; }
-        else { colour = 'text-red-600'; dotColour = 'bg-red-500'; }
+        if (age <= 11) { colour = 'text-done'; dotColour = 'bg-done-bar'; }
+        else if (age <= 13) { colour = 'text-you'; dotColour = 'bg-you'; }
+        else { colour = 'text-urgent'; dotColour = 'bg-urgent'; }
         return `<span class="${colour} font-medium inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full ${dotColour} inline-block"></span>Reading age: ${age}</span>`;
     }
 
@@ -286,7 +286,7 @@
 
         if (areas.length > 0) {
             const select = document.createElement('select');
-            select.className = 'content-area w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
+            select.className = 'content-area w-full px-3 py-2 border border-line rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
             let html = '<option value="">Select content area...</option>';
             areas.forEach(area => {
                 const selected = existingValue === area ? ' selected' : '';
@@ -297,7 +297,7 @@
         } else {
             const input = document.createElement('input');
             input.type = 'text';
-            input.className = 'content-area w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
+            input.className = 'content-area w-full px-3 py-2 border border-line rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
             input.placeholder = 'e.g. Main content, Sidebar, Hero image...';
             if (existingValue) input.value = existingValue;
             container.appendChild(input);
@@ -347,10 +347,10 @@
 
             // Checkbox header row
             const header = document.createElement('label');
-            header.className = 'flex items-center space-x-3 p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors';
-            header.innerHTML = `<input type="checkbox" class="area-checkbox h-4 w-4 text-primary border-gray-300 rounded accent-primary" data-area-idx="${idx}">` +
-                `<span class="flex-1"><span class="text-sm font-medium text-gray-900">${esc(areaObj.name)}</span>` +
-                `<span class="ml-2 text-xs text-gray-500">${esc(typeLabel)}</span></span>`;
+            header.className = 'flex items-center space-x-3 p-3 border border-line rounded-lg cursor-pointer hover:bg-sunk transition-colors';
+            header.innerHTML = `<input type="checkbox" class="area-checkbox h-4 w-4 text-primary border-line rounded accent-primary" data-area-idx="${idx}">` +
+                `<span class="flex-1"><span class="text-sm font-medium text-ink">${esc(areaObj.name)}</span>` +
+                `<span class="ml-2 text-xs text-ink-3">${esc(typeLabel)}</span></span>`;
 
             // Collapsible panel (hidden by default)
             const panel = document.createElement('div');
@@ -359,13 +359,13 @@
             const checkbox = header.querySelector('.area-checkbox');
             checkbox.addEventListener('change', function() {
                 if (this.checked) {
-                    header.classList.remove('border-gray-200');
+                    header.classList.remove('border-line');
                     header.classList.add('border-primary', 'bg-primary/5');
                     buildAreaForm(areaObj, idx, panel);
                     panel.classList.remove('hidden');
                 } else {
                     header.classList.remove('border-primary', 'bg-primary/5');
-                    header.classList.add('border-gray-200');
+                    header.classList.add('border-line');
                     removeAreaForm(idx);
                     panel.classList.add('hidden');
                 }
@@ -394,7 +394,7 @@
 
         const container = panel || document.querySelector(`#areaAccordion .area-accordion-item[data-area-idx="${idx}"] .area-accordion-panel`);
         const card = document.createElement('div');
-        card.className = 'structured-field border-2 border-gray-200 shadow-sm rounded-lg p-5 transition-colors';
+        card.className = 'structured-field border-2 border-line shadow-sm rounded-lg p-5 transition-colors';
         card.dataset.areaIndex = idx;
         card.dataset.areaName = area.name;
         card.dataset.areaType = area.type || 'textarea';
@@ -406,9 +406,9 @@
 
         let html = '';
         if (area.help) {
-            html += `<div class="mb-4 flex gap-2.5 p-3 bg-amber-50 border border-amber-200 rounded-lg">`;
-            html += `<svg class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>`;
-            html += `<p class="text-sm text-amber-800">${esc(area.help)}</p>`;
+            html += `<div class="mb-4 flex gap-2.5 p-3 bg-you-soft border border-you/30 rounded-lg">`;
+            html += `<svg class="w-5 h-5 text-you shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>`;
+            html += `<p class="text-sm text-you">${esc(area.help)}</p>`;
             html += `</div>`;
         }
 
@@ -420,14 +420,14 @@
             // New page — everything is "add", no picker needed
             html += `<input type="hidden" class="area-action-preset" value="add">`;
         } else {
-            html += `<div class="mb-4 pt-3 border-t border-gray-100">`;
+            html += `<div class="mb-4 pt-3 border-t border-line-soft">`;
             html += `<p class="field-help font-medium">What do you want to do?</p>`;
             html += `<div class="flex flex-wrap gap-2" role="group" aria-label="What do you want to do with ${esc(area.name)}?">`;
             if (allowAdd) {
-                html += `<button type="button" class="area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-green-300 text-green-700 hover:bg-green-50 transition-colors" data-action="add">Add</button>`;
+                html += `<button type="button" class="area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-done/30 text-done hover:bg-done-soft transition-colors" data-action="add">Add</button>`;
             }
-            html += `<button type="button" class="area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-gray-300 text-gray-700 hover:bg-gray-50 transition-colors" data-action="change">Change</button>`;
-            html += `<button type="button" class="area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-red-300 text-red-700 hover:bg-red-50 transition-colors" data-action="delete">Delete</button>`;
+            html += `<button type="button" class="area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-line text-ink-2 hover:bg-sunk transition-colors" data-action="change">Change</button>`;
+            html += `<button type="button" class="area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-urgent/30 text-urgent hover:bg-urgent-soft transition-colors" data-action="delete">Delete</button>`;
             html += `</div>`;
             html += `</div>`;
         }
@@ -448,29 +448,29 @@
 
                 // Update button styles — reset all, then highlight selected
                 card.querySelectorAll('.area-action-btn').forEach(b => {
-                    b.classList.remove('bg-green-500', 'text-white', 'border-green-500',
-                                       'bg-gray-800', 'border-gray-800',
-                                       'bg-red-500', 'border-red-500');
+                    b.classList.remove('bg-done-bar', 'text-white', 'border-done',
+                                       'bg-ink', 'border-ink',
+                                       'bg-urgent', 'border-urgent');
                     // Reset to default styles
                     const a = b.dataset.action;
-                    if (a === 'add') { b.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-green-300 text-green-700 hover:bg-green-50 transition-colors'; }
-                    else if (a === 'change') { b.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-gray-300 text-gray-700 hover:bg-gray-50 transition-colors'; }
-                    else if (a === 'delete') { b.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-red-300 text-red-700 hover:bg-red-50 transition-colors'; }
+                    if (a === 'add') { b.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-done/30 text-done hover:bg-done-soft transition-colors'; }
+                    else if (a === 'change') { b.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-line text-ink-2 hover:bg-sunk transition-colors'; }
+                    else if (a === 'delete') { b.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-urgent/30 text-urgent hover:bg-urgent-soft transition-colors'; }
                 });
 
                 // Fill selected button
                 if (action === 'add') {
-                    this.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-green-500 bg-green-500 text-white transition-colors';
-                    card.classList.remove('border-gray-200', 'border-gray-300', 'border-red-300');
-                    card.classList.add('border-green-300');
+                    this.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-done bg-done-bar text-white transition-colors';
+                    card.classList.remove('border-line', 'border-line', 'border-urgent/30');
+                    card.classList.add('border-done/30');
                 } else if (action === 'change') {
-                    this.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-gray-800 bg-gray-800 text-white transition-colors';
-                    card.classList.remove('border-gray-200', 'border-green-300', 'border-red-300');
-                    card.classList.add('border-gray-300');
+                    this.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-ink bg-ink text-white transition-colors';
+                    card.classList.remove('border-line', 'border-done/30', 'border-urgent/30');
+                    card.classList.add('border-line');
                 } else if (action === 'delete') {
-                    this.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-red-500 bg-red-500 text-white transition-colors';
-                    card.classList.remove('border-gray-200', 'border-green-300', 'border-gray-300');
-                    card.classList.add('border-red-300');
+                    this.className = 'area-action-btn px-3 py-1 text-xs font-medium rounded-full border-2 border-urgent bg-urgent text-white transition-colors';
+                    card.classList.remove('border-line', 'border-done/30', 'border-line');
+                    card.classList.add('border-urgent/30');
                 }
                 // Colour alone shouldn't be the only sign of which one is chosen.
                 card.querySelectorAll('.area-action-btn').forEach(b => b.setAttribute('aria-pressed', b === this ? 'true' : 'false'));
@@ -485,7 +485,7 @@
         const preset = card.querySelector('.area-action-preset');
         if (preset) {
             card.dataset.actionType = 'add';
-            card.classList.add('border-green-300');
+            card.classList.add('border-done/30');
             renderAreaFields(card, area, 'add');
         }
     }
@@ -524,7 +524,7 @@
 
     function currentContentLabelHtml() {
         return `<div class="flex flex-wrap items-baseline justify-between gap-x-3 mb-1">` +
-            `<label class="block text-xs font-medium text-gray-700">What's currently on the page?</label>${openPageLinkHtml()}</div>`;
+            `<label class="block text-xs font-medium text-ink-2">What's currently on the page?</label>${openPageLinkHtml()}</div>`;
     }
 
     // Points every "Open this page" link at the chosen page, so the current
@@ -546,7 +546,7 @@
         // uploaded under the old action would otherwise be sent unseen.
         discardUploads(structuredUploadedFiles[idx]);
         delete structuredUploadedFiles[idx];
-        const inputClass = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
+        const inputClass = 'w-full px-3 py-2 border border-line rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
         const areaObj = typeof area === 'string'
             ? { name: area, type: 'textarea', required: false, help: '', placeholder: '', options: [], word_limit: null, sub_fields: [], repeatable: false, reading_age: true }
             : area;
@@ -561,10 +561,10 @@
 
         if (action === 'delete') {
             // Delete: what should be removed + optional reason
-            fieldHtml += `<label class="field-label">What should be removed? <span class="text-red-500">*</span></label>`;
+            fieldHtml += `<label class="field-label">What should be removed? <span class="text-urgent">*</span></label>`;
             fieldHtml += `<p class="field-help">Copy/paste the content or describe what needs to be removed.</p>`;
             fieldHtml += `<textarea class="sf-input ${inputClass}" rows="4" placeholder="Paste or describe the content to remove..."></textarea>`;
-            fieldHtml += `<label class="field-label mt-3">Reason for removal <span class="text-gray-500 font-normal">(optional)</span></label>`;
+            fieldHtml += `<label class="field-label mt-3">Reason for removal <span class="text-ink-3 font-normal">(optional)</span></label>`;
             fieldHtml += `<input type="text" class="sf-delete-reason ${inputClass}" placeholder="e.g. Outdated, no longer relevant...">`;
 
             fieldsContainer.innerHTML = fieldHtml;
@@ -578,15 +578,15 @@
         if (action === 'change') {
             // Change: "current content" box + typed field for new content
             if (areaObj.type === 'group') {
-                fieldHtml += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
+                fieldHtml += `<div class="mb-3 p-3 bg-sunk border-2 border-line rounded-lg">`;
                 fieldHtml += currentContentLabelHtml();
                 fieldHtml += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Describe what's currently on the page..."></textarea>`;
                 fieldHtml += `</div>`;
-                fieldHtml += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg space-y-3">`;
-                fieldHtml += `<p class="block text-xs font-medium text-green-700 mb-1">What should it be?</p>`;
+                fieldHtml += `<div class="p-3 bg-done-soft border-2 border-done/30 rounded-lg space-y-3">`;
+                fieldHtml += `<p class="block text-xs font-medium text-done mb-1">What should it be?</p>`;
                 (areaObj.sub_fields || []).forEach(sf => {
                     fieldHtml += `<div>`;
-                    fieldHtml += `<label class="block text-xs font-medium text-gray-600 mb-1">${esc(sf.name)}</label>`;
+                    fieldHtml += `<label class="block text-xs font-medium text-ink-2 mb-1">${esc(sf.name)}</label>`;
                     if (sf.type === 'textarea') {
                         fieldHtml += `<textarea class="sf-group-input ${inputClass} bg-white" data-sf-name="${esc(sf.name)}" rows="3" placeholder="${esc(sf.placeholder || '')}"></textarea>`;
                     } else {
@@ -596,26 +596,26 @@
                 });
                 fieldHtml += `</div>`;
             } else {
-                fieldHtml += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
+                fieldHtml += `<div class="mb-3 p-3 bg-sunk border-2 border-line rounded-lg">`;
                 fieldHtml += currentContentLabelHtml();
                 fieldHtml += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Paste or describe what's currently on the page..."></textarea>`;
                 fieldHtml += `</div>`;
-                fieldHtml += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg">`;
-                fieldHtml += `<label class="block text-xs font-medium text-green-700 mb-1">What should it be?</label>`;
+                fieldHtml += `<div class="p-3 bg-done-soft border-2 border-done/30 rounded-lg">`;
+                fieldHtml += `<label class="block text-xs font-medium text-done mb-1">What should it be?</label>`;
                 fieldHtml += renderTypedField(areaObj, inputClass, true);
                 fieldHtml += `</div>`;
                 fieldHtml += `<div class="sf-diff-container mt-3">`;
-                fieldHtml += `<p class="block text-xs font-medium text-gray-500 mb-1">Preview of your changes</p>`;
-                fieldHtml += `<div class="sf-diff-preview text-sm text-gray-800 whitespace-pre-wrap leading-relaxed p-3 bg-gray-50 border border-gray-200 rounded-lg min-h-[2.5rem]"></div>`;
+                fieldHtml += `<p class="block text-xs font-medium text-ink-3 mb-1">Preview of your changes</p>`;
+                fieldHtml += `<div class="sf-diff-preview text-sm text-ink whitespace-pre-wrap leading-relaxed p-3 bg-sunk border border-line rounded-lg min-h-[2.5rem]"></div>`;
                 fieldHtml += `</div>`;
             }
         } else {
             // Add: just the typed field
             if (areaObj.type === 'group') {
-                fieldHtml += `<div class="border-2 border-gray-200 rounded-lg p-4 space-y-3 sf-group-card">`;
+                fieldHtml += `<div class="border-2 border-line rounded-lg p-4 space-y-3 sf-group-card">`;
                 (areaObj.sub_fields || []).forEach(sf => {
                     fieldHtml += `<div>`;
-                    fieldHtml += `<label class="block text-xs font-medium text-gray-600 mb-1">${esc(sf.name)}</label>`;
+                    fieldHtml += `<label class="block text-xs font-medium text-ink-2 mb-1">${esc(sf.name)}</label>`;
                     if (sf.type === 'textarea') {
                         fieldHtml += `<textarea class="sf-group-input ${inputClass}" data-sf-name="${esc(sf.name)}" rows="3" placeholder="${esc(sf.placeholder || '')}"></textarea>`;
                     } else {
@@ -680,11 +680,11 @@
                 const limit = parseInt(wordCounter.dataset.limit);
                 wordCounter.textContent = wc + ' / ' + limit + ' words';
                 if (wc > limit) {
-                    wordCounter.classList.remove('text-gray-500');
-                    wordCounter.classList.add('text-red-600', 'font-medium');
+                    wordCounter.classList.remove('text-ink-3');
+                    wordCounter.classList.add('text-urgent', 'font-medium');
                 } else {
-                    wordCounter.classList.remove('text-red-600', 'font-medium');
-                    wordCounter.classList.add('text-gray-500');
+                    wordCounter.classList.remove('text-urgent', 'font-medium');
+                    wordCounter.classList.add('text-ink-3');
                 }
             });
         }
@@ -713,7 +713,7 @@
      * Render a repeatable group field (multiple instances of sub-fields).
      */
     function renderRepeatableGroup(fieldsContainer, areaObj, action, areaIndex) {
-        const inputClass = 'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
+        const inputClass = 'w-full px-3 py-2 border border-line rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary';
         let instanceCount = 0;
 
         const instancesContainer = document.createElement('div');
@@ -735,24 +735,24 @@
         function addInstance() {
             instanceCount++;
             const instance = document.createElement('div');
-            instance.className = 'sf-group-instance border-2 border-gray-200 rounded-lg p-4 space-y-3';
+            instance.className = 'sf-group-instance border-2 border-line rounded-lg p-4 space-y-3';
             instance.dataset.instance = instanceCount;
 
             let html = `<div class="flex items-center justify-between mb-2">
-                <span class="sf-instance-number text-xs font-medium text-gray-500">#${instanceCount}</span>
-                <button type="button" class="remove-instance text-red-500 hover:text-red-700 text-xs" style="${instanceCount === 1 ? 'display:none' : ''}">Remove</button>
+                <span class="sf-instance-number text-xs font-medium text-ink-3">#${instanceCount}</span>
+                <button type="button" class="remove-instance text-urgent hover:text-urgent text-xs" style="${instanceCount === 1 ? 'display:none' : ''}">Remove</button>
             </div>`;
 
             if (action === 'change') {
-                html += `<div class="mb-3 p-3 bg-gray-50 border-2 border-gray-200 rounded-lg">`;
+                html += `<div class="mb-3 p-3 bg-sunk border-2 border-line rounded-lg">`;
                 html += currentContentLabelHtml();
                 html += `<textarea class="sf-current ${inputClass} bg-white" rows="2" placeholder="Describe what's currently on the page..."></textarea>`;
                 html += `</div>`;
-                html += `<div class="p-3 bg-green-50 border-2 border-green-200 rounded-lg space-y-3">`;
-                html += `<p class="block text-xs font-medium text-green-700 mb-1">What should it be?</p>`;
+                html += `<div class="p-3 bg-done-soft border-2 border-done/30 rounded-lg space-y-3">`;
+                html += `<p class="block text-xs font-medium text-done mb-1">What should it be?</p>`;
                 (areaObj.sub_fields || []).forEach(sf => {
                     html += `<div>`;
-                    html += `<label class="block text-xs font-medium text-gray-600 mb-1">${esc(sf.name)}</label>`;
+                    html += `<label class="block text-xs font-medium text-ink-2 mb-1">${esc(sf.name)}</label>`;
                     if (sf.type === 'textarea') {
                         html += `<textarea class="sf-group-input ${inputClass} bg-white" data-sf-name="${esc(sf.name)}" rows="3" placeholder="${esc(sf.placeholder || '')}"></textarea>`;
                     } else {
@@ -765,7 +765,7 @@
                 // Add action
                 (areaObj.sub_fields || []).forEach(sf => {
                     html += `<div>`;
-                    html += `<label class="block text-xs font-medium text-gray-600 mb-1">${esc(sf.name)}</label>`;
+                    html += `<label class="block text-xs font-medium text-ink-2 mb-1">${esc(sf.name)}</label>`;
                     if (sf.type === 'textarea') {
                         html += `<textarea class="sf-group-input ${inputClass}" data-sf-name="${esc(sf.name)}" rows="3" placeholder="${esc(sf.placeholder || '')}"></textarea>`;
                     } else {
@@ -833,7 +833,7 @@
                 html += `</select>`;
                 break;
             case 'checkbox':
-                html += `<label class="flex items-center space-x-2 cursor-pointer mt-1"><input type="checkbox" class="sf-input sf-checkbox h-4 w-4 text-primary border-gray-300 rounded"><span class="text-sm text-gray-700">Yes</span></label>`;
+                html += `<label class="flex items-center space-x-2 cursor-pointer mt-1"><input type="checkbox" class="sf-input sf-checkbox h-4 w-4 text-primary border-line rounded"><span class="text-sm text-ink-2">Yes</span></label>`;
                 break;
             case 'date':
                 html += `<input type="date" class="sf-input ${inputClass}${bgClass}">`;
@@ -846,13 +846,13 @@
 
         // Word counter for text/textarea/richtext with word_limit
         if (areaObj.word_limit && ['text', 'textarea', 'richtext'].includes(areaObj.type)) {
-            html += `<div class="sf-word-counter text-xs text-gray-500 mt-1" data-limit="${areaObj.word_limit}">0 / ${areaObj.word_limit} words</div>`;
+            html += `<div class="sf-word-counter text-xs text-ink-3 mt-1" data-limit="${areaObj.word_limit}">0 / ${areaObj.word_limit} words</div>`;
         }
 
         // Reading age indicator for textarea/richtext with reading_age enabled
         if ((areaObj.reading_age ?? true) && ['textarea', 'richtext'].includes(areaObj.type)) {
             html += `<div class="sf-reading-age text-xs mt-1 text-right">`;
-            html += `<span class="sf-reading-age-badge text-gray-500">Reading age: not enough text</span>`;
+            html += `<span class="sf-reading-age-badge text-ink-3">Reading age: not enough text</span>`;
             html += `<div class="mt-0.5"><a href="https://readability.ncldata.dev/" target="_blank" rel="noopener noreferrer" class="text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current inline-flex items-center gap-1">NHS Readability Tool <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6M15 3h6v6M10 14L21 3"/></svg></a></div>`;
             html += `</div>`;
         }
@@ -866,7 +866,7 @@
         let el = input.parentElement.querySelector('.file-error');
         if (!el) {
             el = document.createElement('p');
-            el.className = 'file-error text-xs text-red-600 mt-1';
+            el.className = 'file-error text-xs text-urgent mt-1';
             input.insertAdjacentElement('afterend', el);
         }
         el.textContent = message;
@@ -879,18 +879,18 @@
             clearTimeout(btn._armTimer);
             btn.dataset.armed = '';
             btn.textContent = btn.dataset.originalLabel;
-            btn.classList.remove('bg-red-600', 'text-white');
+            btn.classList.remove('bg-urgent', 'text-white');
             onConfirm();
             return;
         }
         btn.dataset.armed = '1';
         btn.dataset.originalLabel = btn.textContent;
         btn.textContent = message;
-        btn.classList.add('bg-red-600', 'text-white');
+        btn.classList.add('bg-urgent', 'text-white');
         btn._armTimer = setTimeout(() => {
             btn.dataset.armed = '';
             btn.textContent = btn.dataset.originalLabel;
-            btn.classList.remove('bg-red-600', 'text-white');
+            btn.classList.remove('bg-urgent', 'text-white');
         }, 5000);
     }
 
@@ -899,9 +899,9 @@
     // One "Uploading…" row for every uploader. Its .upload-pending class is
     // also how validation knows to hold Next and Submit until files land.
     function uploadingRowHtml(name) {
-        return `<div class="upload-pending flex items-center justify-between bg-gray-100 rounded-lg px-3 py-2">
-                <span class="text-sm text-gray-700 truncate mr-2">${esc(name)}</span>
-                <span class="text-xs text-gray-500 flex-shrink-0">Uploading…</span>
+        return `<div class="upload-pending flex items-center justify-between bg-sunk rounded-lg px-3 py-2">
+                <span class="text-sm text-ink-2 truncate mr-2">${esc(name)}</span>
+                <span class="text-xs text-ink-3 flex-shrink-0">Uploading…</span>
             </div>`;
     }
 
@@ -978,15 +978,15 @@
             data.description = '';
             bucket.push(data);
             const fileEl = document.createElement('div');
-            fileEl.className = 'bg-gray-50 rounded-lg p-3 border border-gray-200';
+            fileEl.className = 'bg-sunk rounded-lg p-3 border border-line';
             fileEl.dataset.filename = data.filename;
             fileEl.innerHTML = `<div class="flex items-center justify-between mb-2">` +
-                `<span class="text-sm text-gray-700 truncate mr-2 font-medium">${esc(data.original_name)}</span>` +
-                `<button type="button" class="text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(data.original_name)}">Remove</button>` +
+                `<span class="text-sm text-ink-2 truncate mr-2 font-medium">${esc(data.original_name)}</span>` +
+                `<button type="button" class="text-urgent hover:text-urgent text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(data.original_name)}">Remove</button>` +
                 `</div>` +
                 `<div class="space-y-2">` +
-                `<input type="text" placeholder="Document title (required)" aria-label="Title for ${esc(data.original_name)}" class="sf-file-title w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary">` +
-                `<textarea placeholder="Description (required)" aria-label="Description for ${esc(data.original_name)}" rows="2" class="sf-file-desc w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary"></textarea>` +
+                `<input type="text" placeholder="Document title (required)" aria-label="Title for ${esc(data.original_name)}" class="sf-file-title w-full px-3 py-1.5 border border-line rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary">` +
+                `<textarea placeholder="Description (required)" aria-label="Description for ${esc(data.original_name)}" rows="2" class="sf-file-desc w-full px-3 py-1.5 border border-line rounded-lg text-sm focus:ring-2 focus:ring-primary/15 focus:border-primary"></textarea>` +
                 `</div>`;
 
             fileEl.querySelector('.sf-file-title').addEventListener('input', function() {
@@ -1212,7 +1212,7 @@
     let issueKind = null; // 'bug' | 'idea', chosen at step 2 for the issue lane
     let problemsShownFor = null; // the step whose validation messages are on screen
     let problemSeq = 0;
-    const INVALID_CLASS = 'aria-[invalid=true]:border-red-500';
+    const INVALID_CLASS = 'aria-[invalid=true]:border-urgent';
     // The page address the governance ticks were given for. Coming back to the
     // gate for the same page finds them still ticked.
     let govAckFor = null;
@@ -1614,7 +1614,8 @@
             el.classList.toggle('border-primary', on);
             el.classList.toggle('border-2', on);
             el.classList.toggle('bg-primary/5', on);
-            el.classList.toggle('border-gray-300', !on);
+            el.classList.toggle('border-line', !on);
+            el.classList.toggle('bg-white', !on);
             const input = el.querySelector('input[name="wizard_lane"]');
             if (input) input.checked = on;
             const title = el.querySelector('.lane-title');
@@ -1650,7 +1651,8 @@
             const card = r.closest('.issue-kind-option');
             card.classList.toggle('border-primary', r.checked);
             card.classList.toggle('bg-primary/5', r.checked);
-            card.classList.toggle('border-gray-300', !r.checked);
+            card.classList.toggle('border-line', !r.checked);
+            card.classList.toggle('bg-white', !r.checked);
         });
         document.getElementById('issueBugFields').classList.toggle('hidden', !bug);
         document.getElementById('issueIdeaFields').classList.toggle('hidden', bug);
@@ -1707,8 +1709,8 @@
             chip.classList.toggle('bg-primary', this.checked);
             chip.classList.toggle('text-white', this.checked);
             chip.classList.toggle('font-semibold', this.checked);
-            chip.classList.toggle('bg-gray-100', !this.checked);
-            chip.classList.toggle('text-gray-700', !this.checked);
+            chip.classList.toggle('bg-sunk', !this.checked);
+            chip.classList.toggle('text-ink-2', !this.checked);
             checkStepValid();
             saveState();
         });
@@ -1844,11 +1846,11 @@
         wrap.innerHTML = [...document.querySelectorAll('.site-option')]
             .filter(o => o.dataset.value !== homeId)
             .map(o => `
-                <label class="flex items-center gap-3 p-3 border border-gray-200 rounded-lg cursor-pointer bg-white">
-                    <input type="checkbox" class="additional-site h-4 w-4 rounded border-gray-300 accent-primary" value="${esc(o.dataset.value)}"${checked.has(o.dataset.value) ? ' checked' : ''}>
-                    <span class="text-sm font-semibold text-gray-700">${esc(o.querySelector('span').textContent)}</span>
-                    <span class="text-xs text-gray-500">${esc(o.dataset.domain || '')}</span>
-                </label>`).join('') || '<p class="text-sm text-gray-500">There are no other sites to share this with.</p>';
+                <label class="flex items-center gap-3 p-3 border border-line rounded-lg cursor-pointer bg-white">
+                    <input type="checkbox" class="additional-site h-4 w-4 rounded border-line accent-primary" value="${esc(o.dataset.value)}"${checked.has(o.dataset.value) ? ' checked' : ''}>
+                    <span class="text-sm font-semibold text-ink-2">${esc(o.querySelector('span').textContent)}</span>
+                    <span class="text-xs text-ink-3">${esc(o.dataset.domain || '')}</span>
+                </label>`).join('') || '<p class="text-sm text-ink-3">There are no other sites to share this with.</p>';
         wrap.querySelectorAll('.additional-site').forEach(cb =>
             cb.addEventListener('change', () => { updateSharedNotice(); checkStepValid(); saveState(); }));
         updateSharedNotice();
@@ -1896,8 +1898,8 @@
             chip.classList.toggle('bg-primary', this.checked);
             chip.classList.toggle('text-white', this.checked);
             chip.classList.toggle('font-semibold', this.checked);
-            chip.classList.toggle('bg-gray-100', !this.checked);
-            chip.classList.toggle('text-gray-700', !this.checked);
+            chip.classList.toggle('bg-sunk', !this.checked);
+            chip.classList.toggle('text-ink-2', !this.checked);
             checkStepValid();
             saveState();
         });
@@ -1932,9 +1934,9 @@
         document.getElementById(isIssueLane() ? 'briefFileList' : 'issueFileList').innerHTML = '';
         const list = briefFileListEl();
         list.innerHTML = briefFiles.map(f => `
-            <div class="flex items-center justify-between bg-gray-100 rounded-lg px-3 py-2" data-filename="${esc(f.filename)}">
-                <span class="text-sm text-gray-700 truncate mr-2">${esc(f.original_name)}</span>
-                <button type="button" class="brief-file-remove text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(f.original_name)}">Remove</button>
+            <div class="flex items-center justify-between bg-sunk rounded-lg px-3 py-2" data-filename="${esc(f.filename)}">
+                <span class="text-sm text-ink-2 truncate mr-2">${esc(f.original_name)}</span>
+                <button type="button" class="brief-file-remove text-urgent hover:text-urgent text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(f.original_name)}">Remove</button>
             </div>`).join('') + briefUploading.map(u => uploadingRowHtml(u.name)).join('');
         list.querySelectorAll('.brief-file-remove').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -2009,9 +2011,9 @@
                 const data = await res.json();
                 if (!data.results || data.results.length === 0) { wrap.classList.add('hidden'); return; }
                 list.innerHTML = data.results.map(r => `
-                    <p class="text-xs text-gray-600">
+                    <p class="text-xs text-ink-2">
                         <a href="${esc(r.url || '/suggestions?q=' + encodeURIComponent(r.title))}" target="_blank" rel="noopener" class="text-primary underline">${esc(r.title)}</a>
-                        — ${r.live ? '<strong class="font-semibold text-gray-700">Live</strong>' : esc(r.status)}${(r.sites || []).length ? ' · ' + esc(r.sites.join(', ')) : ''}
+                        — ${r.live ? '<strong class="font-semibold text-ink-2">Live</strong>' : esc(r.status)}${(r.sites || []).length ? ' · ' + esc(r.sites.join(', ')) : ''}
                     </p>`).join('');
                 wrap.classList.remove('hidden');
             } catch (e) { wrap.classList.add('hidden'); }
@@ -2031,7 +2033,7 @@
                 el.classList.toggle('border-primary', on);
                 el.classList.toggle('border-2', on);
                 el.classList.toggle('bg-primary/5', on);
-                el.classList.toggle('border-gray-300', !on);
+                el.classList.toggle('border-line', !on);
             });
             checkStepValid();
             saveState();
@@ -2177,6 +2179,12 @@
         progressBar.style.width = ((currentStep / totalSteps) * 100) + '%';
         stepLabel.textContent = `Step ${currentStep} of ${totalSteps}`;
         stepTitle.textContent = (laneTitles[lane] || laneTitles.change)[currentStep - 1];
+        // The six named steps: done, this one, and those still to come.
+        document.querySelectorAll('[data-step-chip]').forEach(chip => {
+            const n = Number(chip.dataset.stepChip);
+            chip.dataset.state = n < currentStep ? 'done' : (n === currentStep ? 'now' : 'next');
+            chip.querySelector('[data-step-chip-title]').textContent = (laneTitles[lane] || laneTitles.change)[n - 1];
+        });
 
         if (currentStep === 2) {
             renderStep2SiteChip();
@@ -2765,10 +2773,10 @@
 
             uploadedFiles[itemId].push(data);
             const fileEl = document.createElement('div');
-            fileEl.className = 'flex items-center justify-between bg-gray-50 px-3 py-1.5 rounded text-sm';
+            fileEl.className = 'flex items-center justify-between bg-sunk px-3 py-1.5 rounded text-sm';
             fileEl.dataset.filename = data.filename;
-            fileEl.innerHTML = `<span class="text-gray-700 truncate mr-2">${esc(data.original_name)}</span>` +
-                `<button type="button" class="text-red-500 hover:text-red-700 text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(data.original_name)}">Remove</button>`;
+            fileEl.innerHTML = `<span class="text-ink-2 truncate mr-2">${esc(data.original_name)}</span>` +
+                `<button type="button" class="text-urgent hover:text-urgent text-xs font-medium flex-shrink-0" aria-label="Remove ${esc(data.original_name)}">Remove</button>`;
 
             fileEl.querySelector('button').addEventListener('click', () => {
                 discardUploads([data]);
@@ -2882,7 +2890,7 @@
             el = document.createElement('div');
             el.id = 'siteError';
             el.setAttribute('role', 'alert');
-            el.className = 'mt-4 p-4 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg';
+            el.className = 'mt-4 p-4 bg-urgent-soft border border-urgent/30 text-urgent text-sm rounded-lg';
             document.getElementById('siteSelect').parentNode.appendChild(el);
         }
         el.textContent = message;
@@ -2901,7 +2909,7 @@
     }
 
     function cptTabClass(active) {
-        return `cpt-tab px-3 py-1.5 rounded-full text-sm font-medium ${active ? 'bg-primary text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`;
+        return `cpt-tab px-3 py-1.5 rounded-full text-sm font-medium ${active ? 'bg-ink text-white' : 'bg-white text-ink-2 shadow-card hover:text-ink'}`;
     }
 
     function renderCptTabs() {
@@ -2975,16 +2983,16 @@
         if (status) status.textContent = pages.length === 0 ? none : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'} listed.`;
 
         if (pages.length === 0) {
-            container.innerHTML = `<div class="p-4 text-center text-sm text-gray-500">${esc(none)}</div>`;
+            container.innerHTML = `<div class="p-4 text-center text-sm text-ink-3">${esc(none)}</div>`;
             return;
         }
 
         container.innerHTML = pages.map(p => `
-            <label class="page-option block p-3 cursor-pointer hover:bg-gray-50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-primary"
+            <label class="page-option block p-3 cursor-pointer hover:bg-sunk has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-primary"
                  data-page-id="${p.id}" data-url="${esc(p.url)}" data-title="${esc(p.page_title || '')}" data-cpt="${esc(p.cpt_slug)}">
                 <input type="radio" name="wizard_page" value="${p.id}" class="sr-only">
-                <span class="block text-sm font-medium text-gray-900">${esc(p.page_title || '(No title)')}</span>
-                <span class="block text-xs text-gray-500 truncate">${esc(p.url)}</span>
+                <span class="block text-sm font-medium text-ink">${esc(p.page_title || '(No title)')}</span>
+                <span class="block text-xs text-ink-3 truncate">${esc(p.url)}</span>
             </label>
         `).join('');
         markSelectedPage();
@@ -3029,17 +3037,17 @@
 
     function reviewFileList(files) {
         if (!files || files.length === 0) return '';
-        return `<ul class="mt-1 text-xs text-gray-500 space-y-0.5">${files.map(f =>
-            `<li class="flex items-center gap-1"><svg class="w-3 h-3 shrink-0 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg><span class="truncate">${esc(f.original_name)}</span></li>`
+        return `<ul class="mt-1 text-xs text-ink-3 space-y-0.5">${files.map(f =>
+            `<li class="flex items-center gap-1"><svg class="w-3 h-3 shrink-0 text-ink-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg><span class="truncate">${esc(f.original_name)}</span></li>`
         ).join('')}</ul>`;
     }
 
     // Edit buttons name the panel they lead to; stepForPanel turns that into
     // the right step for the lane.
     function reviewCard(title, panel, body) {
-        return `<div class="border border-gray-200 rounded-lg p-4 space-y-2">
+        return `<div class="border border-line rounded-lg p-4 space-y-2">
                 <div class="flex justify-between">
-                    <h3 class="text-sm font-semibold text-gray-700">${esc(title)}</h3>
+                    <h3 class="text-sm font-semibold text-ink-2">${esc(title)}</h3>
                     <button type="button" class="edit-step text-xs text-primary hover:underline px-2 py-1 rounded hover:bg-primary/5" data-panel="${panel}" aria-label="Edit ${esc(title)}">Edit</button>
                 </div>
                 ${body}
@@ -3056,10 +3064,10 @@
 
         const pageLine = !selectedPage ? ''
             : selectedPage.title ? esc(selectedPage.title) + ' — ' + esc(selectedPage.url)
-            : esc(selectedPage.url) + ' <span class="text-gray-500">(address you pasted)</span>';
+            : esc(selectedPage.url) + ' <span class="text-ink-3">(address you pasted)</span>';
         let html = reviewCard('Website and page', 'page', `
-                <p class="text-sm text-gray-900">${esc(siteName)}</p>
-                <p class="text-sm text-gray-600 break-words">${pageCardLine || pageLine}</p>`);
+                <p class="text-sm text-ink">${esc(siteName)}</p>
+                <p class="text-sm text-ink-2 break-words">${pageCardLine || pageLine}</p>`);
 
         // The content lane has no line items — a blank one sits in the DOM from
         // init, and rendering it produced an empty "Changes (1)" card whose Edit
@@ -3073,16 +3081,16 @@
             structuredItems.forEach(item => {
                 const fileCount = (item.files || []).length;
                 const actionBadge = item.action_type === 'add'
-                    ? 'bg-green-100 text-green-800'
+                    ? 'bg-done-soft text-done'
                     : item.action_type === 'delete'
-                        ? 'bg-red-100 text-red-800'
-                        : 'bg-gray-100 text-gray-700';
-                body += `<div class="pl-3 border-l-2 border-gray-200">
+                        ? 'bg-urgent-soft text-urgent'
+                        : 'bg-sunk text-ink-2';
+                body += `<div class="pl-3 border-l-2 border-line">
                     <span class="text-xs font-medium px-2 py-0.5 rounded-full ${actionBadge}">${esc(item.action_type)}</span>
-                    <span class="text-xs font-medium text-gray-500 ml-1">${esc(item.content_area)}</span>
-                    ${item.current_content ? `<p class="text-xs text-gray-500 mt-1">Current: ${esc((item.current_content || '').substring(0, 100))}${(item.current_content || '').length > 100 ? '...' : ''}</p>` : ''}
-                    <p class="text-sm text-gray-700 mt-1">${esc((item.description || '').substring(0, 200))}${(item.description || '').length > 200 ? '...' : ''}</p>
-                    ${fileCount > 0 ? `<div class="mt-2 space-y-1">${(item.files || []).map(f => `<div class="text-xs text-gray-500"><span class="font-medium text-gray-600">${esc(f.title || f.original_name)}</span> <span class="text-gray-500">(${esc(f.original_name)})</span> — ${esc((f.description || '').substring(0, 80))}${(f.description || '').length > 80 ? '...' : ''}</div>`).join('')}</div>` : ''}
+                    <span class="text-xs font-medium text-ink-3 ml-1">${esc(item.content_area)}</span>
+                    ${item.current_content ? `<p class="text-xs text-ink-3 mt-1">Current: ${esc((item.current_content || '').substring(0, 100))}${(item.current_content || '').length > 100 ? '...' : ''}</p>` : ''}
+                    <p class="text-sm text-ink-2 mt-1">${esc((item.description || '').substring(0, 200))}${(item.description || '').length > 200 ? '...' : ''}</p>
+                    ${fileCount > 0 ? `<div class="mt-2 space-y-1">${(item.files || []).map(f => `<div class="text-xs text-ink-3"><span class="font-medium text-ink-2">${esc(f.title || f.original_name)}</span> <span class="text-ink-3">(${esc(f.original_name)})</span> — ${esc((f.description || '').substring(0, 80))}${(f.description || '').length > 80 ? '...' : ''}</div>`).join('')}</div>` : ''}
                 </div>`;
             });
             html += reviewCard(`Content changes (${structuredItems.length})`, 'changes', `<div class="space-y-3">${body}</div>`);
@@ -3097,12 +3105,12 @@
                 const current = item.querySelector('.item-current')?.value || '';
 
                 const text = (action === 'change' && current)
-                    ? `<p class="text-sm text-gray-800 mt-1 whitespace-pre-wrap leading-relaxed">${wordDiffHtml(current, desc)}</p>`
-                    : `<p class="text-sm text-gray-700 mt-1">${esc(desc.substring(0, 200))}${desc.length > 200 ? '...' : ''}</p>`;
+                    ? `<p class="text-sm text-ink mt-1 whitespace-pre-wrap leading-relaxed">${wordDiffHtml(current, desc)}</p>`
+                    : `<p class="text-sm text-ink-2 mt-1">${esc(desc.substring(0, 200))}${desc.length > 200 ? '...' : ''}</p>`;
 
-                body += `<div class="pl-3 border-l-2 border-gray-200">
-                    <span class="text-xs font-medium px-2 py-0.5 rounded-full ${action === 'add' ? 'bg-green-100 text-green-800' : action === 'delete' ? 'bg-red-100 text-red-800' : 'bg-gray-100 text-gray-700'}">${esc(action)}</span>
-                    ${area ? `<span class="text-xs text-gray-500 ml-1">${esc(area)}</span>` : ''}
+                body += `<div class="pl-3 border-l-2 border-line">
+                    <span class="text-xs font-medium px-2 py-0.5 rounded-full ${action === 'add' ? 'bg-done-soft text-done' : action === 'delete' ? 'bg-urgent-soft text-urgent' : 'bg-sunk text-ink-2'}">${esc(action)}</span>
+                    ${area ? `<span class="text-xs text-ink-3 ml-1">${esc(area)}</span>` : ''}
                     ${text}
                     ${reviewFileList(uploadedFiles[item.dataset.itemId])}
                 </div>`;
@@ -3122,16 +3130,16 @@
                 .map(cb => cb.parentElement.querySelector('span').textContent.trim());
 
             html += reviewCard('The brief', 'brief', `
-                <p class="text-sm text-gray-900">${esc(brief.achieve)}</p>
-                <p class="text-sm text-gray-600"><strong>For:</strong> ${esc(audienceLabels.join(', '))}</p>
-                <p class="text-sm text-gray-600"><strong>They should know or do:</strong> ${esc(brief.know_or_do)}</p>
-                ${brief.measure ? `<p class="text-sm text-gray-600"><strong>Success looks like:</strong> ${esc(brief.measure)}</p>` : ''}
-                ${brief.already_exists === 'yes' ? `<p class="text-sm text-gray-600"><strong>Something similar exists:</strong> ${esc(brief.already_exists_detail || '')}</p>` : ''}
-                ${briefFiles.length ? `<div class="text-sm text-gray-600"><strong>Files:</strong>${reviewFileList(briefFiles)}</div>` : ''}`);
+                <p class="text-sm text-ink">${esc(brief.achieve)}</p>
+                <p class="text-sm text-ink-2"><strong>For:</strong> ${esc(audienceLabels.join(', '))}</p>
+                <p class="text-sm text-ink-2"><strong>They should know or do:</strong> ${esc(brief.know_or_do)}</p>
+                ${brief.measure ? `<p class="text-sm text-ink-2"><strong>Success looks like:</strong> ${esc(brief.measure)}</p>` : ''}
+                ${brief.already_exists === 'yes' ? `<p class="text-sm text-ink-2"><strong>Something similar exists:</strong> ${esc(brief.already_exists_detail || '')}</p>` : ''}
+                ${briefFiles.length ? `<div class="text-sm text-ink-2"><strong>Files:</strong>${reviewFileList(briefFiles)}</div>` : ''}`);
             html += reviewCard('What it is, and where it lives', 'where', `
-                <p class="text-sm text-gray-900">${esc(typeLabel)}</p>
-                <p class="text-sm text-gray-600"><strong>Main home:</strong> ${esc(contentHomeName())}</p>
-                ${extraSites.length ? `<p class="text-sm text-gray-600"><strong>Also on:</strong> ${esc(extraSites.join(', '))}</p>` : ''}`);
+                <p class="text-sm text-ink">${esc(typeLabel)}</p>
+                <p class="text-sm text-ink-2"><strong>Main home:</strong> ${esc(contentHomeName())}</p>
+                ${extraSites.length ? `<p class="text-sm text-ink-2"><strong>Also on:</strong> ${esc(extraSites.join(', '))}</p>` : ''}`);
         }
 
         if (lane === 'issue') {
@@ -3140,14 +3148,14 @@
                 const input = document.querySelector(`input[name="${name}"][value="${value}"]`);
                 return input ? input.parentElement.querySelector('span').textContent.trim() : '';
             };
-            const row = (title, value) => value ? `<p class="text-sm text-gray-600"><strong>${esc(title)}:</strong> ${esc(value)}</p>` : '';
+            const row = (title, value) => value ? `<p class="text-sm text-ink-2"><strong>${esc(title)}:</strong> ${esc(value)}</p>` : '';
             const body = issueKind === 'idea'
-                ? `<p class="text-sm text-gray-900 font-medium">${esc(issue.summary)}</p>
+                ? `<p class="text-sm text-ink font-medium">${esc(issue.summary)}</p>
                    ${row('The problem it solves', issue.problem)}
                    ${row('Who would use it', [...document.querySelectorAll('.idea-audience:checked')].map(cb => cb.parentElement.querySelector('.audience-chip').textContent.trim()).join(', '))}
                    ${row('How people manage now', issue.workaround)}
                    ${row("What's driving it", issue.driver)}`
-                : `<p class="text-sm text-gray-900 font-medium">${esc(issue.summary)}</p>
+                : `<p class="text-sm text-ink font-medium">${esc(issue.summary)}</p>
                    ${row('What happened', issue.what_happened)}
                    ${row('What should have happened', issue.expected)}
                    ${row('How often', issue.frequency ? label('bug_frequency', issue.frequency) : '')}
@@ -3156,20 +3164,20 @@
 
             const pageUrl = issuePageUrl();
             html += reviewCard('Where', 'issue-where', `
-                <p class="text-sm text-gray-900 break-words">${pageUrl === 'whole-site' ? 'Across the whole site' : esc(pageUrl)}</p>
+                <p class="text-sm text-ink break-words">${pageUrl === 'whole-site' ? 'Across the whole site' : esc(pageUrl)}</p>
                 ${issueKind === 'idea'
                     ? row('An example', issue.example_url)
                     : row('Seen on', [issue.device ? label('bug_device', issue.device) : '', issue.browser].filter(Boolean).join(', ')) + row('Error message', issue.error_message)}
-                ${briefFiles.length ? `<div class="text-sm text-gray-600"><strong>Files:</strong>${reviewFileList(briefFiles)}</div>` : ''}`);
+                ${briefFiles.length ? `<div class="text-sm text-ink-2"><strong>Files:</strong>${reviewFileList(briefFiles)}</div>` : ''}`);
         }
 
         // Deadline
         const dlChoice = document.querySelector('input[name="has_deadline"]:checked');
         if (dlChoice) {
             const body = dlChoice.value === 'yes'
-                ? `<p class="text-sm text-gray-900 font-medium">${esc(formatDate(document.getElementById('deadlineDate').value))}</p>
-                   <p class="text-sm text-gray-600">${esc(document.getElementById('deadlineReason').value)}</p>`
-                : `<p class="text-sm text-gray-500">No specific deadline</p>`;
+                ? `<p class="text-sm text-ink font-medium">${esc(formatDate(document.getElementById('deadlineDate').value))}</p>
+                   <p class="text-sm text-ink-2">${esc(document.getElementById('deadlineReason').value)}</p>`
+                : `<p class="text-sm text-ink-3">No specific deadline</p>`;
             html += reviewCard('Deadline', 'questions', body);
         }
 
@@ -3179,7 +3187,7 @@
             let body = '';
             questions.forEach(group => {
                 const checked = group.querySelector('input[type="radio"]:checked');
-                body += `<p class="text-sm"><span class="text-gray-500">${esc(questionText(group))}</span> <strong class="text-gray-900 ml-1">${checked ? esc(checked.value) : '—'}</strong></p>`;
+                body += `<p class="text-sm"><span class="text-ink-3">${esc(questionText(group))}</span> <strong class="text-ink ml-1">${checked ? esc(checked.value) : '—'}</strong></p>`;
             });
             html += reviewCard('Check answers', 'questions', body);
         }
@@ -3187,11 +3195,11 @@
         // Contact details
         const priority = document.querySelector('input[name="priority"]:checked')?.value || 'normal';
         html += reviewCard('Your details', 'details', `
-            <p class="text-sm text-gray-900">${esc(document.getElementById('requesterName').value)}</p>
-            <p class="text-sm text-gray-600">${esc(document.getElementById('requesterEmail').value)}</p>
-            ${document.getElementById('requesterPhone').value ? `<p class="text-sm text-gray-600">${esc(document.getElementById('requesterPhone').value)}</p>` : ''}
-            ${document.getElementById('requesterRole').value ? `<p class="text-sm text-gray-600">${esc(document.getElementById('requesterRole').value)}</p>` : ''}
-            <p class="text-sm text-gray-600">Priority: <strong>${esc(priority.charAt(0).toUpperCase() + priority.slice(1))}</strong></p>`);
+            <p class="text-sm text-ink">${esc(document.getElementById('requesterName').value)}</p>
+            <p class="text-sm text-ink-2">${esc(document.getElementById('requesterEmail').value)}</p>
+            ${document.getElementById('requesterPhone').value ? `<p class="text-sm text-ink-2">${esc(document.getElementById('requesterPhone').value)}</p>` : ''}
+            ${document.getElementById('requesterRole').value ? `<p class="text-sm text-ink-2">${esc(document.getElementById('requesterRole').value)}</p>` : ''}
+            <p class="text-sm text-ink-2">Priority: <strong>${esc(priority.charAt(0).toUpperCase() + priority.slice(1))}</strong></p>`);
 
         container.innerHTML = html;
 
@@ -3208,7 +3216,7 @@
     async function submitForm() {
         const submitError = document.getElementById('submitError');
         submitError.classList.add('hidden');
-        submitError.classList.remove('bg-amber-50', 'border-amber-200', 'text-amber-700');
+        submitError.classList.remove('bg-you-soft', 'border-you/30', 'text-you');
 
         // A file still uploading would otherwise be left out without a word.
         if (hasPendingUploads(document.getElementById('wizardForm'))) {
@@ -3343,8 +3351,8 @@
                 const errEl = document.getElementById('submitError');
                 errEl.textContent = msg;
                 errEl.classList.remove('hidden');
-                errEl.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-700');
-                errEl.classList.remove('bg-red-50', 'border-red-200', 'text-red-700');
+                errEl.classList.add('bg-you-soft', 'border-you/30', 'text-you');
+                errEl.classList.remove('bg-urgent-soft', 'border-urgent/30', 'text-urgent');
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit request';
                 return;
@@ -3363,8 +3371,8 @@
                 const errEl = document.getElementById('submitError');
                 errEl.innerHTML = '<p>Something went wrong. This may be caused by your network or firewall. Please try again, or contact your IT team if the problem persists.</p>'
                     + '<p class="mt-2 text-sm">If the problem continues, please take a screenshot of the details below and send it to the marketing team.</p>'
-                    + '<details class="mt-2 text-xs"><summary class="cursor-pointer text-gray-500 hover:text-gray-700">Technical details</summary>'
-                    + '<pre class="mt-1 p-2 bg-gray-100 rounded overflow-auto max-h-40 text-gray-600">HTTP ' + esc(String(res.status)) + ' — ' + esc(contentType) + '\n\n' + esc(responseText.substring(0, 2000)) + '</pre></details>';
+                    + '<details class="mt-2 text-xs"><summary class="cursor-pointer text-ink-3 hover:text-ink-2">Technical details</summary>'
+                    + '<pre class="mt-1 p-2 bg-sunk rounded overflow-auto max-h-40 text-ink-2">HTTP ' + esc(String(res.status)) + ' — ' + esc(contentType) + '\n\n' + esc(responseText.substring(0, 2000)) + '</pre></details>';
                 errEl.classList.remove('hidden');
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit request';

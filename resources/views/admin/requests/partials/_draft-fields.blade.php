@@ -11,14 +11,14 @@
 @endphp
 
 @if($unplacedField)
-    <div class="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-        <p class="text-sm text-amber-800">This copy was written as one block of text, so it is all in <strong class="font-semibold">{{ $unplacedField }}</strong> for now. Move each part into the field it belongs in, then save.</p>
+    <div class="mb-6 p-4 bg-you-soft rounded-xl">
+        <p class="text-sm text-you">This copy was written as one block of text, so it is all in <strong class="font-semibold">{{ $unplacedField }}</strong> for now. Move each part into the field it belongs in, then save.</p>
     </div>
 @elseif($changeRequest->hasUnplacedDraft())
     {{-- No field here takes prose, so the copy is shown as written. --}}
-    <div class="mb-6 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-        <p class="text-sm text-amber-800 mb-2">This copy was written as one block of text. Copy each part into the field it belongs in — saving the fields replaces it.</p>
-        <div class="p-3 bg-white border border-amber-200 rounded-lg text-sm text-gray-700 whitespace-pre-wrap">{{ $changeRequest->draft_content }}</div>
+    <div class="mb-6 p-4 bg-you-soft rounded-xl">
+        <p class="text-sm text-you mb-2">This copy was written as one block of text. Copy each part into the field it belongs in — saving the fields replaces it.</p>
+        <div class="p-3 bg-white border border-line rounded-xl text-sm text-gray-700 whitespace-pre-wrap">{{ $changeRequest->draft_content }}</div>
     </div>
 @endif
 
@@ -121,7 +121,7 @@
 
 {{-- The text clinicians approve is every field run together, so that is what
      gets one reading age and the check on saving. --}}
-<div class="pt-4 border-t border-gray-100" data-whole-draft>
+<div class="pt-4 border-t border-line-soft" data-whole-draft>
     <p class="text-xs text-gray-500 text-right">The whole draft, as the clinical approver reads it</p>
     <textarea id="draftWhole" hidden aria-hidden="true" tabindex="-1">{{ $changeRequest->draft_content }}</textarea>
     @include('partials.reading-age', ['field' => 'draftWhole'])
@@ -170,7 +170,7 @@
         var count = input.value.trim() ? input.value.trim().split(/\s+/).length : 0;
         var over = count > Number(counter.dataset.limit);
         counter.querySelector('[data-word-count]').textContent = count;
-        counter.classList.toggle('text-amber-700', over);
+        counter.classList.toggle('text-you', over);
         counter.classList.toggle('font-medium', over);
         counter.classList.toggle('text-gray-500', !over);
     }

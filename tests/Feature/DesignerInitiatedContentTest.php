@@ -49,7 +49,7 @@ class DesignerInitiatedContentTest extends TestCase
         foreach ([route('admin.dashboard'), route('admin.requests.index')] as $url) {
             $this->get($url)
                 ->assertSuccessful()
-                ->assertSee('New Content')
+                ->assertSee('New content')
                 ->assertSee(route('admin.requests.content.create'), false);
         }
 

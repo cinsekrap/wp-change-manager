@@ -34,11 +34,39 @@
     --color-status-success: #15803d;
     --color-status-error: #b91c1c;
     --color-status-warning: #b45309;
+
+    /* The calm workspace (3.0). A warm paper ground, white surfaces lifted by
+       a soft shadow rather than boxed in by borders, and ink in three
+       strengths. */
+    --color-paper: #f6f5f1;
+    --color-sunk: #efede7;
+    --color-line: #e7e4de;
+    --color-line-soft: #f0eee9;
+    --color-ink: #1c1917;
+    --color-ink-2: #57534e;
+    --color-ink-3: #8a847d;
+
+    /* Three status families, so a colour means one thing everywhere: it's
+       with us (amber), it's waiting on someone else (blue), it's finished
+       (teal). Rose is kept for the few things that are actually late or
+       broken. Anything closed without being done stays grey. */
+    --color-you: #b45309;
+    --color-you-soft: #fff6e5;
+    --color-wait: #3b5bdb;
+    --color-wait-soft: #eef2ff;
+    --color-done: #0f766e;
+    --color-done-soft: #ecf8f6;
+    --color-done-bar: #0d9488;
+    --color-urgent: #be123c;
+    --color-urgent-soft: #fff0f2;
+
+    --shadow-card: 0 1px 2px rgb(28 25 23 / 0.05), 0 8px 24px -12px rgb(28 25 23 / 0.12);
+    --shadow-pop: 0 2px 4px rgb(28 25 23 / 0.04), 0 24px 48px -16px rgb(28 25 23 / 0.18);
 }
 
 @layer base {
     body {
-        @apply text-gray-900 antialiased;
+        @apply bg-paper text-ink antialiased;
         font-feature-settings: 'cv11', 'ss01';
     }
     h1, h2, h3, h4, h5, h6 {
@@ -66,37 +94,41 @@
     /* Buttons. One height. The variant says how important the action is, and
        .btn-sm exists only for table rows and sidebar cards. */
     .btn {
-        @apply inline-flex items-center justify-center gap-1.5 rounded-lg
-               px-4 py-2 text-sm font-medium whitespace-nowrap
+        @apply inline-flex items-center justify-center gap-1.5 rounded-[10px]
+               min-h-9 px-3.5 py-1.5 text-sm font-[550] whitespace-nowrap
                focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary
                disabled:opacity-40 disabled:cursor-not-allowed;
     }
-    .btn-primary   { @apply bg-primary text-white shadow-xs hover:bg-primary-hover; }
-    .btn-secondary { @apply border border-gray-300 bg-white text-gray-900 shadow-xs
-                            hover:bg-gray-50 hover:border-gray-400; }
-    .btn-danger    { @apply border border-red-200 bg-white text-status-error shadow-xs
-                            hover:bg-red-50 hover:border-red-300; }
-    .btn-quiet     { @apply px-0 text-gray-500 hover:text-gray-900; }
-    .btn-sm        { @apply px-3 py-1.5 text-xs; }
+    .btn-primary   { @apply border border-primary bg-primary text-white hover:bg-primary-hover;
+                     box-shadow: 0 1px 2px rgb(15 118 110 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.15); }
+    .btn-secondary { @apply border border-line bg-white text-ink hover:border-gray-300;
+                     box-shadow: 0 1px 1px rgb(28 25 23 / 0.04); }
+    .btn-danger    { @apply border border-urgent/25 bg-white text-urgent hover:bg-urgent-soft; }
+    .btn-ghost     { @apply border border-transparent bg-transparent text-ink-2 hover:bg-sunk hover:text-ink; }
+    .btn-quiet     { @apply min-h-0 px-0 py-0 text-ink-3 hover:text-ink; }
+    .btn-sm        { @apply min-h-[30px] rounded-lg px-2.5 py-1 text-[13px]; }
+    .btn-lg        { @apply min-h-11 rounded-xl px-5 text-[15px]; }
+    .icon-btn      { @apply inline-grid size-8 place-items-center rounded-[9px] text-ink-3 hover:bg-sunk hover:text-ink; }
 
-    /* Card. A border rather than a shadow: stacked cards stop vibrating against
-       each other, and dense pages hold together. */
-    .card        { @apply bg-white rounded-xl border border-gray-200; }
-    .card-body   { @apply p-5; }
-    .card-header { @apply px-5 py-3.5 border-b border-gray-100; }
+    /* Card. Lifted off the paper by a soft shadow, not boxed in by a border:
+       the page reads as a few surfaces rather than a grid of outlines. */
+    .card        { @apply bg-white rounded-2xl shadow-card; }
+    .card-body   { @apply px-[22px] py-5; }
+    .card-header { @apply px-[22px] py-4 border-b border-line-soft; }
 
     /* Type. Three levels. Spacing belongs to the container, not the heading. */
-    .page-title  { @apply text-2xl font-semibold tracking-tight text-gray-900; }
-    .page-lede   { @apply mt-1 text-sm text-gray-500 max-w-3xl; }
-    .card-title  { @apply text-base font-semibold text-gray-900; }
-    .group-label { @apply text-xs font-semibold uppercase tracking-wide text-gray-500; }
+    .page-title  { @apply text-[30px] leading-tight font-[680] tracking-[-0.022em] text-ink; }
+    .page-lede   { @apply mt-1 text-sm text-ink-2 max-w-3xl; }
+    .card-title  { @apply text-lg font-[650] tracking-[-0.012em] text-ink; }
+    /* Small section names inside a card: sentence case, quiet. */
+    .group-label { @apply text-xs font-[650] tracking-[0.02em] text-ink-3; }
 
     /* Fields. Help always above the input it explains, in one grey. */
     .field        { @apply mb-4; }
     .field-label  { @apply block text-sm font-medium text-gray-700 mb-1; }
     .field-help   { @apply text-xs text-gray-500 mb-1.5; }
-    .field-input  { @apply block w-full px-3 py-2 rounded-lg text-sm bg-white
-                           border border-gray-300 shadow-xs placeholder:text-gray-400
+    .field-input  { @apply block w-full px-3 py-2 rounded-[10px] text-sm bg-white
+                           border border-line placeholder:text-ink-3
                            focus:outline-none focus:ring-2 focus:ring-primary/15 focus:border-primary; }
     .field-error  { @apply mt-1 text-xs text-status-error; }
     /* The browser's own arrow differs per platform and sat beside the app's
@@ -110,9 +142,10 @@
 
     /* Tables. One padding, no striping — the row border is enough. */
     .table        { @apply min-w-full; }
-    .table th     { @apply px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide
-                           text-gray-500 bg-gray-50 border-b border-gray-200; }
-    .table td     { @apply px-5 py-3.5 text-sm border-b border-gray-100; }
+    .table th     { @apply px-5 py-3 text-left text-xs font-[650] text-ink-3
+                           border-b border-line-soft; }
+    .table td     { @apply px-5 py-3.5 text-sm border-b border-line-soft; }
+    .table tbody tr:hover td { @apply bg-[#fcfbf9]; }
     .table tbody tr:last-child td { @apply border-b-0; }
     /* Wide lists (Requests) trade a little padding for fitting without a sideways scroll. */
     .table-compact th, .table-compact td { @apply px-3; }
@@ -123,6 +156,83 @@
 
     .link { @apply font-medium text-primary underline decoration-primary/30 underline-offset-2
                    hover:decoration-primary; }
+
+    /* --- The calm workspace vocabulary (3.0) --------------------------------
+       Every screen is built from these, so they look like one product. */
+
+    /* Chips. A status, a fact or a tag. The family says whose move it is;
+       .chip-dot adds the small dot statuses carry. */
+    .chip        { @apply inline-flex h-6 items-center gap-1.5 rounded-full bg-sunk px-[9px]
+                          text-xs font-[550] whitespace-nowrap text-ink-2; }
+    .chip-sm     { @apply h-[22px] px-2 text-[11px]; }
+    .chip-dot::before { content: ''; @apply size-1.5 rounded-full bg-current; }
+    .chip-you    { @apply bg-you-soft text-you; }
+    .chip-wait   { @apply bg-wait-soft text-wait; }
+    .chip-done   { @apply bg-done-soft text-done; }
+    .chip-urgent { @apply bg-urgent-soft text-urgent; }
+    .chip-plain  { @apply border border-line bg-white text-ink-2; }
+    .chip-closed { @apply bg-sunk text-ink-3; }
+
+    /* People as faces. Tones are picked from the name, so a person keeps theirs. */
+    .avatar    { @apply inline-grid size-7 shrink-0 place-items-center rounded-full text-[11px]
+                        font-[650] text-white ring-2 ring-white; }
+    .avatar-sm { @apply size-[22px] text-[10px]; }
+    .avatar-lg { @apply size-10 text-sm; }
+    .avatar-1 { background: #0f766e; } .avatar-2 { background: #7c5ce0; } .avatar-3 { background: #d9622b; }
+    .avatar-4 { background: #2f6fde; } .avatar-5 { background: #b8417a; } .avatar-6 { background: #5f7a1f; }
+    .avatar-none { @apply bg-sunk text-ink-3; }
+
+    /* Request type as a small coloured tile. */
+    .type-icon      { @apply grid size-8 shrink-0 place-items-center rounded-[9px]; }
+    .type-change, .type-access { @apply bg-wait-soft text-wait; }
+    .type-content   { @apply bg-done-soft text-done; }
+    .type-bug       { @apply bg-urgent-soft text-urgent; }
+    .type-idea      { @apply bg-you-soft text-you; }
+
+    /* Segmented tabs: Draft / Brief / History and similar. */
+    .seg       { @apply inline-flex gap-0.5 rounded-xl bg-sunk p-[3px]; }
+    .seg-item  { @apply inline-flex items-center gap-1.5 rounded-[9px] px-3.5 py-[7px] text-sm font-[550]
+                        text-ink-2 hover:text-ink; }
+    .seg-item[aria-selected="true"], .seg-item.is-on {
+        @apply bg-white text-ink; box-shadow: 0 1px 2px rgb(28 25 23 / 0.08);
+    }
+    .seg-count { @apply text-[11px] text-ink-3; }
+
+    /* A few facts side by side above the work: who has it, when it's due. */
+    .facts      { @apply grid overflow-hidden rounded-2xl bg-white shadow-card sm:auto-cols-fr sm:grid-flow-col; }
+    .fact       { @apply flex flex-col gap-0.5 border-b border-line-soft px-[18px] py-3.5
+                         sm:border-b-0 sm:border-r last:border-0; }
+    .fact-label { @apply text-xs font-semibold text-ink-3; }
+    .fact-value { @apply text-sm font-[650] text-ink; }
+    .fact-sub   { @apply text-xs text-ink-3; }
+
+    /* Where a request is, as one segmented bar. */
+    .journey       { @apply grid gap-1.5 sm:auto-cols-fr sm:grid-flow-col; }
+    .journey-step  { @apply flex flex-col gap-1.5 text-xs font-medium text-ink-3; }
+    .journey-step::before { content: ''; @apply block h-1.5 rounded-full bg-line; }
+    .journey-done  { @apply text-ink-2; }
+    .journey-done::before { @apply bg-done-bar; }
+    .journey-now   { @apply font-[650] text-done; }
+    .journey-now::before { background: linear-gradient(90deg, var(--color-done-bar) 55%, #cdeeea 55%); }
+
+    /* Menus that open from a button (Change status, a person's actions). */
+    .menu       { @apply absolute z-30 mt-1 w-72 rounded-[14px] border border-line-soft bg-white p-1.5 shadow-pop; }
+    .menu-item  { @apply flex w-full items-center gap-2.5 rounded-[9px] px-2.5 py-[9px] text-left text-sm text-ink
+                         hover:bg-sunk disabled:cursor-not-allowed disabled:text-ink-3 disabled:hover:bg-transparent; }
+    .menu-note  { @apply px-2.5 py-1.5 text-xs text-ink-3; }
+    .menu-rule  { @apply mx-1 my-1.5 border-t border-line-soft; }
+
+    /* Long-form copy set like the page it will become. */
+    .doc    { @apply rounded-2xl bg-white px-6 py-8 shadow-card sm:px-14 sm:pt-10 sm:pb-12; }
+    .doc-heading { @apply mt-7 mb-2 text-xs font-[650] uppercase tracking-[0.04em] text-ink-3 first:mt-0; }
+    .doc-text    { @apply mb-3 text-base leading-[1.7] text-[#292524]; }
+
+    /* A quiet line between list rows. */
+    .rows > * + * { @apply border-t border-line-soft; }
+
+    .text-faint { @apply text-ink-3; }
+    .text-muted { @apply text-ink-2; }
+    .tnum { font-variant-numeric: tabular-nums; }
 
     /* Rendered Markdown (release notes). The typography plugin is not
        installed, so the few elements release notes use are styled here. */

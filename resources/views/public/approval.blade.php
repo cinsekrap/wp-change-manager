@@ -9,103 +9,105 @@
 @section('minimal-header', true)
 
 @section('content')
-<div class="card p-5 sm:p-8">
-    <p class="group-label mb-1">{{ $isContent ? 'Clinical sign-off' : ($changeRequest->isAccessRequest() ? 'Access request approval' : 'Approval request') }}</p>
-    <h1 class="text-2xl font-bold text-gray-900 mb-6">{{ $requestSubject }}</h1>
+<div class="space-y-6">
+    <header>
+        <p class="group-label">{{ $isContent ? 'Clinical sign-off' : ($changeRequest->isAccessRequest() ? 'Access request approval' : 'Approval request') }}</p>
+        <h1 class="page-title mt-1 text-[30px] leading-tight">{{ $requestSubject }}</h1>
+    </header>
 
     {{-- The copy moved on between this page loading and the approval arriving.
          Approving would have bound the clinician's name to text they never saw. --}}
     @if(!empty($copyChanged))
-        <div class="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-lg" role="alert">
-            <p class="text-sm font-semibold text-amber-900">This copy changed while you were reading — here is the latest version.</p>
-            <p class="text-sm text-amber-800 mt-1">Your approval has not been recorded. Please read the copy below again before you respond.</p>
+        <div class="rounded-2xl bg-you-soft px-5 py-4" role="alert">
+            <p class="text-sm font-semibold text-you">This copy changed while you were reading — here is the latest version.</p>
+            <p class="text-sm text-ink-2 mt-1">Your approval has not been recorded. Please read the copy below again before you respond.</p>
         </div>
     @endif
 
-    {{-- Request summary card --}}
-    <div class="bg-gray-50 rounded-lg p-6 mb-6">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-            <div>
-                <p class="text-xs text-gray-500 uppercase tracking-wide">Reference</p>
-                <p class="text-lg font-bold text-gray-900 font-mono">{{ $changeRequest->reference }}</p>
+    <div class="space-y-5">
+        {{-- The facts, in one strip. --}}
+        <div class="facts">
+            <div class="fact">
+                <span class="fact-label">Reference</span>
+                <span class="fact-value tnum">{{ $changeRequest->reference }}</span>
             </div>
             {{-- Content lists every site it is for just below, so not here as well. --}}
             @unless($isContent)
-            <div>
-                <p class="text-xs text-gray-500 uppercase tracking-wide">Site</p>
-                <p class="text-sm text-gray-800 font-semibold">{{ $changeRequest->site?->name ?? 'Not yet decided' }}</p>
+            <div class="fact">
+                <span class="fact-label">Site</span>
+                <span class="fact-value">{{ $changeRequest->site?->name ?? 'Not yet decided' }}</span>
             </div>
             @endunless
             @if($changeRequest->isAccessRequest())
-            <div>
-                <p class="text-xs text-gray-500 uppercase tracking-wide">Access to</p>
-                <p class="text-sm text-gray-800 font-semibold">{{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</p>
+            <div class="fact">
+                <span class="fact-label">Access to</span>
+                <span class="fact-value">{{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</span>
             </div>
-            <div>
-                <p class="text-xs text-gray-500 uppercase tracking-wide">Access for</p>
-                <p class="text-sm text-gray-800 font-semibold">{{ $changeRequest->access_recipient_name }}</p>
-                <p class="text-xs text-gray-500">{{ $changeRequest->access_recipient_email }}</p>
+            <div class="fact">
+                <span class="fact-label">Access for</span>
+                <span class="fact-value">{{ $changeRequest->access_recipient_name }}</span>
+                <span class="fact-sub">{{ $changeRequest->access_recipient_email }}</span>
             </div>
-            @elseif($changeRequest->isContentRequest())
-            <div>
-                <p class="text-xs text-gray-500 uppercase tracking-wide">Content type</p>
-                <p class="text-sm text-gray-800">{{ config("content-types.{$changeRequest->content_type}.label", 'New content') }}</p>
+            @elseif($isContent)
+            <div class="fact">
+                <span class="fact-label">Content type</span>
+                <span class="fact-value">{{ config("content-types.{$changeRequest->content_type}.label", 'New content') }}</span>
             </div>
             @else
-            <div>
-                <p class="text-xs text-gray-500 uppercase tracking-wide">Changes requested</p>
-                <p class="text-sm text-gray-800">{{ $changeRequest->items->count() }} item(s)</p>
+            <div class="fact">
+                <span class="fact-label">Changes requested</span>
+                <span class="fact-value">{{ $changeRequest->items->count() }} item(s)</span>
+            </div>
+            @endif
+            @if($changeRequest->deadline_date)
+            <div class="fact">
+                <span class="fact-label">Deadline</span>
+                <span class="fact-value text-you">{{ $changeRequest->deadline_date->format('j F Y') }}</span>
+                @if($changeRequest->deadline_reason)
+                    <span class="fact-sub">{{ $changeRequest->deadline_reason }}</span>
+                @endif
             </div>
             @endif
         </div>
 
         @if($changeRequest->isAccessRequest())
-        <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4">
-            <p class="text-sm text-gray-600">{{ $changeRequest->requester_name }} is asking for {{ $changeRequest->access_recipient_name === $changeRequest->requester_name ? 'access' : $changeRequest->access_recipient_name . ' to be given access' }} to manage <strong>{{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</strong> on {{ $changeRequest->site->name }} directly, instead of requesting changes through the marketing team.</p>
+        <div class="card card-body space-y-3 text-sm text-ink-2">
+            <p>{{ $changeRequest->requester_name }} is asking for {{ $changeRequest->access_recipient_name === $changeRequest->requester_name ? 'access' : $changeRequest->access_recipient_name . ' to be given access' }} to manage <strong class="font-semibold text-ink">{{ $changeRequest->cptType->name ?? $changeRequest->cpt_slug }}</strong> on {{ $changeRequest->site->name }} directly, instead of requesting changes through the marketing team.</p>
             @if($changeRequest->items->first()?->description)
-                <p class="text-xs text-gray-500 uppercase tracking-wide mt-3">Their reason</p>
-                <p class="text-sm text-gray-800 mt-1 whitespace-pre-wrap">{{ $changeRequest->items->first()->description }}</p>
+                <div>
+                    <p class="group-label">Their reason</p>
+                    <p class="mt-1 text-ink whitespace-pre-wrap">{{ $changeRequest->items->first()->description }}</p>
+                </div>
             @endif
-            <p class="text-sm text-gray-600 mt-3">If you approve, they'll be asked to complete a short training video and confirm they're competent before access is set up.</p>
+            <p>If you approve, they'll be asked to complete a short training video and confirm they're competent before access is set up.</p>
         </div>
-        @elseif($changeRequest->isContentRequest())
+        @elseif($isContent)
         {{-- Asked as a subject matter expert, not for a site: where it ends up
              isn't what they are checking, and often changes. --}}
         @php $expertise = \App\Models\ClinicalApprover::where('email', $approver->email)->first()?->expertise(); @endphp
-        <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4">
-            <p class="text-sm text-gray-600">
+        <div class="card card-body space-y-2 text-sm text-ink-2">
+            <p>
                 You're being asked as a subject matter expert{{ $expertise ? ' in '.$expertise : '' }}.
                 Please check whether this copy is clinically safe and accurate. Which website it appears on isn't part of what you're checking.
             </p>
             {{-- Before they read, so they read for the right thing. --}}
-            <p class="text-sm text-gray-600 mt-2">
-                <strong class="font-semibold text-gray-800">We're not asking about style, tone, structure or wording.</strong>
+            <p>
+                <strong class="font-semibold text-ink">We're not asking about style, tone, structure or wording.</strong>
                 Our content designer writes for the people reading it and keeps the reading age low. Please only ask for changes where something is clinically wrong, unsafe or missing.
             </p>
         </div>
         @else
-        <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4">
-            <p class="text-sm text-gray-600">The page these changes are requested for is:</p>
+        <div class="card card-body text-sm text-ink-2">
+            <p>The page these changes are requested for is:</p>
             @if($changeRequest->is_new_page)
-                <p class="text-sm font-medium text-gray-800 mt-1">New page: {{ $changeRequest->page_title }}</p>
+                <p class="mt-1 font-semibold text-ink">New page: {{ $changeRequest->page_title }}</p>
             @else
-                <a href="{{ \App\Support\SafeUrl::for($changeRequest->page_url) ?? '#' }}" target="_blank" class="inline-flex items-center mt-1 text-sm font-medium text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">
+                <a href="{{ \App\Support\SafeUrl::for($changeRequest->page_url) ?? '#' }}" target="_blank" class="inline-flex items-center mt-1 font-semibold text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">
                     {{ $changeRequest->page_title ?: $changeRequest->page_url }}
-                    <svg class="w-3.5 h-3.5 ml-1.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+                    <svg class="w-3.5 h-3.5 ml-1.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
                 </a>
             @endif
         </div>
-        @endif
-
-        @if($changeRequest->deadline_date)
-            <div class="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-4">
-                <p class="text-sm font-semibold text-amber-800">
-                    Deadline: {{ $changeRequest->deadline_date->format('j F Y') }}
-                </p>
-                @if($changeRequest->deadline_reason)
-                    <p class="text-xs text-amber-700 mt-1">{{ $changeRequest->deadline_reason }}</p>
-                @endif
-            </div>
         @endif
 
         {{-- Reading-age guidance: shown when any change raises the reading age.
@@ -123,140 +125,123 @@
             );
         @endphp
         @if($anyReadingAgeIncrease)
-            <div class="mb-4 p-4 bg-amber-50 border-2 border-amber-400 rounded-lg">
-                <div class="flex items-center gap-2 mb-2">
-                    <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <p class="text-sm font-bold text-amber-900 uppercase tracking-wide">Important — some of these changes raise the reading age</p>
-                </div>
-                <div class="space-y-2 text-sm text-amber-800">
+            <div class="rounded-2xl bg-you-soft px-5 py-4">
+                <p class="flex items-center gap-2 text-sm font-semibold text-you">
+                    <svg class="size-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Important — some of these changes raise the reading age
+                </p>
+                <div class="mt-2 space-y-2 text-sm text-ink-2">
                     <p>We often see requests where professionals prefer different wording, but many of these changes make content harder for our audience because they use more complex words or longer sentences.</p>
                     <p>We know it's important that we're taken seriously &mdash; but wording things simply is what helps our users.</p>
-                    <p class="font-medium">If the meaning hasn't changed, please don't approve the change. Making changes that aren't needed still takes the team's time.</p>
+                    <p class="font-semibold text-ink">If the meaning hasn't changed, please don't approve the change. Making changes that aren't needed still takes the team's time.</p>
                 </div>
             </div>
         @endif
 
-        {{-- The copy being signed off. The approval records a hash of exactly this
-             text, so it has to be what the approver actually reads. --}}
-        @if($changeRequest->isContentRequest())
-        <div class="mb-6">
-            <h2 class="text-sm font-semibold text-gray-700 mb-2">The copy you are signing off</h2>
+        {{-- The copy being signed off, set as the document it is. The approval
+             records a hash of exactly this text, so it has to be what the
+             approver actually reads. --}}
+        @if($isContent)
+        <section class="space-y-3" aria-labelledby="copyTitle">
+            @php $copyReadingAge = $changeRequest->draft_content ? \App\Support\ReadingAge::grade($changeRequest->draft_content) : null; @endphp
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="copyTitle" class="card-title">The copy you are signing off</h2>
+                {{-- The approver is the last person to read this before it publishes;
+                     they should see what the writer saw. --}}
+                @if($copyReadingAge !== null)
+                    <span class="chip chip-dot {{ $copyReadingAge <= 11 ? 'chip-done' : ($copyReadingAge <= 13 ? 'chip-you' : 'chip-urgent') }}">Reading age: {{ $copyReadingAge }}</span>
+                @endif
+            </div>
             @if($changeRequest->draft_content)
+                <article class="doc">
                 @if($changeRequest->draft_fields && $changeRequest->hasStructuredDraft())
                     {{-- The same copy the hash covers, shown in the sections it
                          was written into rather than run together. --}}
-                    <div class="p-4 bg-white border border-gray-200 rounded-lg space-y-4">
-                        @foreach($changeRequest->contentFields() as $field)
-                            @php
-                                $name = $field['name'];
-                                $value = $changeRequest->draft_fields[$name] ?? null;
-                                $entries = is_array($value) && array_is_list($value) ? $value : ($value === null || $value === '' ? [] : [$value]);
-                                $entries = collect($entries)->filter(fn ($e) => is_array($e) ? collect($e)->filter()->isNotEmpty() : filled($e));
-                            @endphp
-                            @if($entries->isNotEmpty())
-                            <div>
-                                <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{{ $name }}</p>
-                                @foreach($entries as $entry)
-                                    @if(is_array($entry))
-                                        <div class="mb-2 last:mb-0">
-                                            {{-- Configured order, not the order the database hands back. --}}
-                                            @foreach(\App\Models\ChangeRequest::orderSubFields($entry, $field['sub_fields'] ?? []) as $key => $val)
-                                                <p class="text-sm text-gray-800"><span class="text-gray-500">{{ $key }}:</span> {{ $val }}</p>
-                                            @endforeach
-                                        </div>
-                                    @else
-                                        <p class="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">{{ $entry }}</p>
-                                    @endif
-                                @endforeach
-                            </div>
-                            @endif
-                        @endforeach
-                    </div>
+                    @foreach($changeRequest->contentFields() as $field)
+                        @php
+                            $name = $field['name'];
+                            $value = $changeRequest->draft_fields[$name] ?? null;
+                            $entries = is_array($value) && array_is_list($value) ? $value : ($value === null || $value === '' ? [] : [$value]);
+                            $entries = collect($entries)->filter(fn ($e) => is_array($e) ? collect($e)->filter()->isNotEmpty() : filled($e));
+                        @endphp
+                        @if($entries->isNotEmpty())
+                            <h3 class="doc-heading">{{ $name }}</h3>
+                            @foreach($entries as $entry)
+                                @if(is_array($entry))
+                                    <div class="mb-4 last:mb-0">
+                                        {{-- Configured order, not the order the database hands back. --}}
+                                        @foreach(\App\Models\ChangeRequest::orderSubFields($entry, $field['sub_fields'] ?? []) as $key => $val)
+                                            <p class="doc-text mb-1"><span class="text-ink-3">{{ $key }}:</span> {{ $val }}</p>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <p class="doc-text whitespace-pre-wrap">{{ $entry }}</p>
+                                @endif
+                            @endforeach
+                        @endif
+                    @endforeach
                 @else
-                    <div class="p-4 bg-white border border-gray-200 rounded-lg text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">{{ $changeRequest->draft_content }}</div>
+                    <div class="doc-text mb-0 whitespace-pre-wrap">{{ $changeRequest->draft_content }}</div>
                 @endif
-                {{-- The approver is the last person to read this before it publishes;
-                     they should see what the writer saw. --}}
-                @php $copyReadingAge = \App\Support\ReadingAge::grade($changeRequest->draft_content); @endphp
-                @if($copyReadingAge !== null)
-                    @php
-                        $raColour = $copyReadingAge <= 11 ? 'text-green-600' : ($copyReadingAge <= 13 ? 'text-amber-600' : 'text-red-600');
-                        $raDot = $copyReadingAge <= 11 ? 'bg-green-500' : ($copyReadingAge <= 13 ? 'bg-amber-500' : 'bg-red-500');
-                    @endphp
-                    <p class="mt-2 text-xs text-right {{ $raColour }} font-medium">
-                        <span class="w-2 h-2 rounded-full {{ $raDot }} inline-block align-middle mr-1"></span>Reading age: {{ $copyReadingAge }}
+                </article>
+                @if($copyReadingAge !== null && $copyReadingAge > 13)
+                    <p class="rounded-xl bg-you-soft px-4 py-3 text-sm text-you">
+                        This copy reads older than most of our audience can manage. The average reading age in the UK is 9&ndash;10.
                     </p>
-                    @if($copyReadingAge > 13)
-                        <div class="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
-                            This copy reads older than most of our audience can manage. The average reading age in the UK is 9&ndash;10.
-                        </div>
-                    @endif
                 @endif
-                <p class="mt-2 text-xs text-gray-500">Your sign-off is recorded against this exact wording. If it changes afterwards, your sign-off is withdrawn and you will be asked again.</p>
+                <p class="text-xs text-ink-3">Your sign-off is recorded against this exact wording. If it changes afterwards, your sign-off is withdrawn and you will be asked again.</p>
             @else
-                <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+                <p class="rounded-2xl bg-you-soft px-5 py-4 text-sm text-you">
                     No copy has been written yet. Please do not sign off until there is something to check — contact the content designer.
-                </div>
+                </p>
             @endif
-        </div>
+        </section>
         @endif
 
         {{-- Items overview --}}
         @unless($changeRequest->isAccessRequest() || $changeRequest->isContentRequest())
         <div class="space-y-3">
             @foreach($changeRequest->items as $item)
-                @php
-                    $borderColor = match($item->action_type) {
-                        'add' => 'border-green-200',
-                        'delete' => 'border-red-200',
-                        default => 'border-gray-200',
-                    };
-                @endphp
-                <div class="bg-white rounded-lg border-2 {{ $borderColor }} p-4">
+                <div class="card card-body">
                     <div class="flex items-center gap-2 mb-2">
-                        <span class="inline-block px-2 py-0.5 text-xs font-semibold rounded-full
-                            @if($item->action_type === 'add') bg-green-100 text-green-800
-                            @elseif($item->action_type === 'change') bg-gray-100 text-gray-700
-                            @else bg-red-100 text-red-800
-                            @endif
-                        ">{{ ucfirst($item->action_type) }}</span>
+                        <span class="chip chip-sm {{ match($item->action_type) { 'add' => 'chip-done', 'change' => 'chip-wait', default => 'chip-urgent' } }}">{{ ucfirst($item->action_type) }}</span>
                         @if($item->content_area)
-                            <span class="text-xs text-gray-500">{{ $item->content_area }}</span>
+                            <span class="text-xs text-ink-3">{{ $item->content_area }}</span>
                         @endif
                     </div>
 
                     @if($item->action_type === 'change' && $item->current_content)
                         @php $raIncrease = \App\Support\ReadingAge::increase($item->current_content, $item->description); @endphp
                         <div class="space-y-2">
-                            <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                                <p class="text-xs font-medium text-gray-500 mb-1">Requested change</p>
-                                <p class="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">{!! \App\Support\WordDiff::toHtml($item->current_content, $item->description) !!}</p>
+                            <div class="rounded-xl bg-sunk p-3">
+                                <p class="text-xs font-medium text-ink-3 mb-1">Requested change</p>
+                                <p class="text-sm text-ink whitespace-pre-wrap leading-relaxed">{!! \App\Support\WordDiff::toHtml($item->current_content, $item->description) !!}</p>
                             </div>
-                            <div class="p-3 bg-green-50 border border-green-200 rounded-lg">
-                                <p class="text-xs font-medium text-green-700 mb-1">Updated content</p>
-                                <p class="text-sm text-gray-700 whitespace-pre-wrap">{{ $item->description }}</p>
+                            <div class="rounded-xl bg-done-soft p-3">
+                                <p class="text-xs font-medium text-done mb-1">Updated content</p>
+                                <p class="text-sm text-ink-2 whitespace-pre-wrap">{{ $item->description }}</p>
                             </div>
                             @if($raIncrease)
-                                <div class="p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-800">
+                                <div class="rounded-lg bg-you-soft p-2 text-xs text-you">
                                     &#9888; This change raises the reading age from {{ $raIncrease['from'] }} to {{ $raIncrease['to'] }} (the average reading age in the UK is 9&ndash;10). Check the meaning has actually changed, not just the wording.
                                 </div>
                             @endif
                         </div>
                     @elseif($item->action_type === 'delete')
-                        <div class="p-3 bg-red-50 border border-red-200 rounded-lg">
-                            <p class="text-xs font-medium text-red-700 mb-1">Content to remove</p>
-                            <p class="text-sm text-gray-700 whitespace-pre-wrap">{{ $item->description }}</p>
+                        <div class="rounded-xl bg-urgent-soft p-3">
+                            <p class="text-xs font-medium text-urgent mb-1">Content to remove</p>
+                            <p class="text-sm text-ink-2 whitespace-pre-wrap">{{ $item->description }}</p>
                         </div>
                         @if($item->current_content)
-                            <p class="mt-2 text-sm text-gray-500"><span class="font-medium">Reason:</span> {{ $item->current_content }}</p>
+                            <p class="mt-2 text-sm text-ink-3"><span class="font-medium">Reason:</span> {{ $item->current_content }}</p>
                         @endif
                     @elseif($item->action_type === 'add')
-                        <div class="p-3 bg-green-50 border border-green-200 rounded-lg">
-                            <p class="text-xs font-medium text-green-700 mb-1">New content</p>
-                            <p class="text-sm text-gray-700 whitespace-pre-wrap">{{ $item->description }}</p>
+                        <div class="rounded-xl bg-done-soft p-3">
+                            <p class="text-xs font-medium text-done mb-1">New content</p>
+                            <p class="text-sm text-ink-2 whitespace-pre-wrap">{{ $item->description }}</p>
                         </div>
                     @else
-                        <p class="text-sm text-gray-700 whitespace-pre-wrap">{{ $item->description }}</p>
+                        <p class="text-sm text-ink-2 whitespace-pre-wrap">{{ $item->description }}</p>
                     @endif
                 </div>
             @endforeach
@@ -278,28 +263,28 @@
             default => 'change request',
         };
     @endphp
-    <div class="bg-gray-100 rounded-lg px-6 py-4 mb-6 space-y-2">
-        <p class="text-sm text-gray-700">
+    <div class="space-y-1.5 rounded-2xl bg-sunk px-5 py-4">
+        <p class="text-sm text-ink-2">
             <strong>{{ $approver->displayName() }}</strong>, you have been asked to {{ $isContent ? 'sign off this' : 'review this' }} {{ $approvalSubject }}.
         </p>
         @if($approver->group)
             @php $groupMembers = $changeRequest->approvers->where('group', $approver->group)->where('id', '!=', $approver->id); @endphp
-            <p class="text-sm text-gray-600">
+            <p class="text-sm text-ink-2">
                 You are part of the <strong>{{ $approver->group }}</strong> group — only one member needs to approve.
                 @if($groupMembers->isNotEmpty())
                     We have also asked {{ $groupMembers->pluck('name')->join(', ', ' and ') }} from your group.
                 @endif
             </p>
         @elseif($otherApprovers->count() > 0 && $changeRequest->isContentRequest())
-            <p class="text-sm text-gray-600">
+            <p class="text-sm text-ink-2">
                 We have also asked {{ $otherApprovers->count() }} other {{ Str::plural('clinician', $otherApprovers->count()) }}. Only one of you needs to check it: the first to answer decides, and we'll let the others know.
             </p>
         @elseif($otherApprovers->count() > 0)
-            <p class="text-sm text-gray-600">
+            <p class="text-sm text-ink-2">
                 We have also asked {{ $otherApprovers->count() }} other {{ Str::plural('person', $otherApprovers->count()) }} for their approval. All approvers must approve before {{ $approvalOutcome }}.
             </p>
         @else
-            <p class="text-sm text-gray-600">
+            <p class="text-sm text-ink-2">
                 You are the only approver for this request. Your approval is required before {{ $approvalOutcome }}.
             </p>
         @endif
@@ -310,19 +295,19 @@
         @csrf
 
         {{-- Approve notes (optional) --}}
-        <div id="approveNotes" class="mb-6">
-            <label for="approveNotesField" class="block text-sm font-semibold text-gray-700 mb-2">Notes <span class="font-normal text-gray-500">(optional)</span></label>
+        <div id="approveNotes" class="mb-5">
+            <label for="approveNotesField" class="field-label">Notes <span class="font-normal text-ink-3">(optional)</span></label>
             <textarea
                 id="approveNotesField"
                 rows="3"
                 maxlength="1000"
-                class="field-input shadow-sm p-3"
+                class="field-input"
                 placeholder="{{ $isContent ? 'Anything the content designer should know' : 'Add any comments about your approval...' }}"
             >{{ old('notes', $previousNotes ?? '') }}</textarea>
         </div>
 
         @error('status')
-            <p class="mb-4 text-sm text-red-600">{{ $message }}</p>
+            <p class="mb-4 text-sm text-urgent">{{ $message }}</p>
         @enderror
 
         {{-- The text this page showed. An approval only counts if it still
@@ -335,8 +320,8 @@
              with the content, and they are asked about clinical safety, not
              style: the content designer owns the wording. --}}
         @if($isContent)
-        <div class="mb-6 p-4 bg-primary/5 border border-primary/20 rounded-lg text-sm text-gray-700">
-            <p class="font-semibold text-gray-900">What you are signing off</p>
+        <div class="mb-5 rounded-2xl bg-done-soft px-5 py-4 text-sm text-ink-2">
+            <p class="font-semibold text-ink">What you are signing off</p>
             <p class="mt-1">By signing off, you confirm this copy is clinically safe and accurate. Your name will be recorded against this exact wording as the clinician who signed it off, and kept with the content when it is published.</p>
         </div>
         @endif
@@ -344,50 +329,42 @@
         {{-- Step 1: decision buttons. On content, saying no sends the copy back to
              the designer rather than ending the request, so it is worded and
              coloured as a request for changes, not a rejection. --}}
-        <div id="decisionButtons" class="flex flex-col sm:flex-row gap-4">
-            <button
-                type="{{ $anyReadingAgeIncrease ? 'button' : 'submit' }}"
-                id="approveBtn"
-                @unless($anyReadingAgeIncrease) name="status" value="approved" onclick="document.getElementById('notesField').value = document.getElementById('approveNotesField').value;" @endunless
-                class="flex-1 bg-status-success hover:bg-green-700 text-white font-bold py-4 px-6 rounded-lg text-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
-            >
-                {{ $isContent ? 'Sign off' : 'Approve' }}
-            </button>
-            @if($isContent)
-            <button
-                type="button"
-                id="rejectBtn"
-                class="flex-1 bg-amber-500 hover:bg-amber-600 text-amber-950 font-bold py-4 px-6 rounded-lg text-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
-            >
-                Ask for changes
-            </button>
-            @else
-            <button
-                type="button"
-                id="rejectBtn"
-                class="flex-1 bg-status-error hover:bg-red-800 text-white font-bold py-4 px-6 rounded-lg text-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
-            >
-                Reject
-            </button>
-            @endif
+        {{-- A slim bar that stays in reach while the copy is read. --}}
+        <div id="decisionButtons" class="z-10 sm:sticky sm:bottom-4">
+            <div class="flex flex-col gap-3 rounded-2xl bg-white p-3 shadow-pop sm:flex-row sm:items-center sm:pl-5">
+                <p class="flex-1 text-sm text-ink-2">{{ $isContent ? 'Signing off as' : 'Responding as' }} <span class="font-semibold text-ink">{{ $approver->displayName() }}</span></p>
+                <div class="flex flex-col-reverse gap-2 sm:flex-row">
+                    @if($isContent)
+                    <button type="button" id="rejectBtn" class="btn btn-secondary btn-lg">Ask for changes</button>
+                    @else
+                    <button type="button" id="rejectBtn" class="btn btn-danger btn-lg">Reject</button>
+                    @endif
+                    <button
+                        type="{{ $anyReadingAgeIncrease ? 'button' : 'submit' }}"
+                        id="approveBtn"
+                        @unless($anyReadingAgeIncrease) name="status" value="approved" onclick="document.getElementById('notesField').value = document.getElementById('approveNotesField').value;" @endunless
+                        class="btn btn-primary btn-lg sm:min-w-36"
+                    >{{ $isContent ? 'Sign off' : 'Approve' }}</button>
+                </div>
+            </div>
         </div>
 
         {{-- Step 2: what needs to change / why it is rejected (hidden until asked) --}}
         <div id="rejectPanel" class="hidden">
             @if($isContent)
-            <div class="p-5 bg-amber-50 border border-amber-200 rounded-lg space-y-4">
+            <div class="card card-body space-y-4">
                 <div>
-                    <p class="text-sm font-semibold text-amber-900 mb-1">Your notes go to the content designer, who will revise the copy and ask you again.</p>
-                    <p class="text-xs text-amber-800">Please keep to what is clinically wrong, unsafe or missing — the wording itself is the content designer's job. Nothing is published until a clinician has signed it off.</p>
+                    <p class="text-sm font-semibold text-ink mb-1">Your notes go to the content designer, who will revise the copy and ask you again.</p>
+                    <p class="text-xs text-ink-3">Please keep to what is clinically wrong, unsafe or missing — the wording itself is the content designer's job. Nothing is published until a clinician has signed it off.</p>
                 </div>
 
                 <div>
-                    <label for="rejectReason" class="block text-sm font-semibold text-gray-700 mb-1">What needs to change? <span class="text-amber-700">*</span></label>
+                    <label for="rejectReason" class="field-label">What needs to change? <span class="text-you">*</span></label>
                     <textarea
                         id="rejectReason"
                         rows="4"
                         maxlength="1000"
-                        class="w-full rounded-lg border-gray-300 shadow-sm focus:border-amber-500 focus:ring-amber-500 text-sm p-3 border"
+                        class="field-input"
                         placeholder="For example, which sentence is not clinically accurate, and what it should say instead"
                     ></textarea>
                     <p id="rejectReasonError" class="field-error hidden">Please say what needs to change.</p>
@@ -399,32 +376,32 @@
                         name="status"
                         value="rejected"
                         id="confirmRejectBtn"
-                        class="flex-1 bg-amber-500 hover:bg-amber-600 text-amber-950 font-bold py-3 px-6 rounded-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-amber-500"
+                        class="btn btn-primary btn-lg flex-1"
                     >
                         Send to the content designer
                     </button>
             @else
-            <div class="p-5 bg-red-50 border border-red-200 rounded-lg space-y-4">
+            <div class="card card-body space-y-4">
                 <div>
-                    <p class="text-sm font-semibold text-red-800 mb-1">Rejecting this request will decline it.</p>
-                    <p class="text-xs text-red-700">Your comments below will be shared with the requester as the reason for the decision.</p>
+                    <p class="text-sm font-semibold text-urgent mb-1">Rejecting this request will decline it.</p>
+                    <p class="text-xs text-ink-3">Your comments below will be shared with the requester as the reason for the decision.</p>
                 </div>
 
                 <div>
-                    <label for="rejectReason" class="block text-sm font-semibold text-gray-700 mb-1">Reason for rejection <span class="text-red-500">*</span></label>
+                    <label for="rejectReason" class="field-label">Reason for rejection <span class="text-urgent">*</span></label>
                     <textarea
                         id="rejectReason"
                         rows="3"
                         maxlength="1000"
-                        class="w-full rounded-lg border-gray-300 shadow-sm focus:border-red-500 focus:ring-red-500 text-sm p-3 border"
+                        class="field-input"
                         placeholder="Please explain why you are rejecting this request..."
                     ></textarea>
                     <p id="rejectReasonError" class="field-error hidden">Please provide a reason for rejection.</p>
                 </div>
 
-                <label class="flex items-start space-x-2 cursor-pointer">
-                    <input type="checkbox" name="share_details" value="1" class="mt-0.5 h-4 w-4 text-primary border-gray-300 rounded">
-                    <span class="text-sm text-gray-700">Share my name with the requester, so they can contact me to discuss other options</span>
+                <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" name="share_details" value="1" class="mt-0.5 h-4 w-4 rounded">
+                    <span class="text-sm text-ink-2">Share my name with the requester, so they can contact me to discuss other options</span>
                 </label>
 
                 <div class="flex gap-3 pt-2">
@@ -433,7 +410,7 @@
                         name="status"
                         value="rejected"
                         id="confirmRejectBtn"
-                        class="flex-1 bg-status-error hover:bg-red-800 text-white font-bold py-3 px-6 rounded-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
+                        class="btn btn-lg flex-1 border border-urgent bg-urgent text-white hover:opacity-90"
                     >
                         Confirm rejection
                     </button>
@@ -441,7 +418,7 @@
                     <button
                         type="button"
                         id="cancelRejectBtn"
-                        class="px-6 py-3 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-gray-400"
+                        class="btn btn-ghost btn-lg"
                     >
                         Cancel
                     </button>
@@ -452,12 +429,12 @@
         {{-- Approve confirmation (only when a change raises the reading age) --}}
         @if($anyReadingAgeIncrease)
         <div id="approveConfirmPanel" class="hidden">
-            <div class="p-5 bg-amber-50 border-2 border-amber-400 rounded-lg space-y-4">
+            <div class="rounded-2xl bg-you-soft p-5 space-y-4">
                 <div class="flex items-center gap-2">
-                    <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <p class="text-sm font-bold text-amber-900 uppercase tracking-wide">Before you approve</p>
+                    <svg class="w-5 h-5 text-you shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <p class="text-sm font-semibold text-you">Before you approve</p>
                 </div>
-                <p class="text-sm text-amber-800">One or more of these changes raises the reading age, which can make the content harder for our audience to understand (the average reading age in the UK is 9&ndash;10). Please only approve if the change is genuinely needed &mdash; not just a preferred way of wording it.</p>
+                <p class="text-sm text-ink-2">One or more of these changes raises the reading age, which can make the content harder for our audience to understand (the average reading age in the UK is 9&ndash;10). Please only approve if the change is genuinely needed &mdash; not just a preferred way of wording it.</p>
                 <div class="flex gap-3 pt-2">
                     <button
                         type="submit"
@@ -465,14 +442,14 @@
                         value="approved"
                         id="confirmApproveBtn"
                         onclick="document.getElementById('notesField').value = document.getElementById('approveNotesField').value;"
-                        class="flex-1 bg-status-success hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
+                        class="btn btn-primary btn-lg flex-1"
                     >
                         Yes, approve anyway
                     </button>
                     <button
                         type="button"
                         id="cancelApproveBtn"
-                        class="px-6 py-3 bg-white border border-gray-300 text-gray-700 font-medium rounded-lg hover:bg-gray-50 transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-gray-400"
+                        class="btn btn-ghost btn-lg"
                     >
                         Cancel
                     </button>
@@ -521,19 +498,19 @@
         var reason = textarea.value.trim();
         if (!reason) {
             e.preventDefault();
-            textarea.classList.add('border-red-500');
+            textarea.classList.add('border-urgent');
             errorMsg.classList.remove('hidden');
             textarea.focus();
             return;
         }
-        textarea.classList.remove('border-red-500');
+        textarea.classList.remove('border-urgent');
         errorMsg.classList.add('hidden');
         document.getElementById('notesField').value = reason;
     });
 
     document.getElementById('rejectReason').addEventListener('input', function() {
         if (this.value.trim()) {
-            this.classList.remove('border-red-500');
+            this.classList.remove('border-urgent');
             document.getElementById('rejectReasonError').classList.add('hidden');
         }
     });

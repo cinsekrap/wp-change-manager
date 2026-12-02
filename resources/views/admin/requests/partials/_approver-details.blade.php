@@ -31,13 +31,13 @@
 {{-- Which copy the clinician put their name to. --}}
 @if($isContent && $approver->status === 'approved' && $approver->approved_content_hash)
     @php $thisVersion = $approver->approved_content_hash === $currentHash; @endphp
-    <p class="text-xs mt-1 {{ $thisVersion ? 'text-green-700' : 'text-amber-700' }}">
+    <p class="text-xs mt-1 {{ $thisVersion ? 'text-done' : 'text-you' }}">
         {{ $thisVersion ? 'Approved this version' : 'Approved an earlier version' }}
     </p>
     @if($approver->approved_content_snapshot !== null)
         <details class="mt-1">
             <summary class="text-xs text-primary cursor-pointer">View the text they approved</summary>
-            <div class="mt-1 p-2 bg-gray-50 border border-gray-200 rounded text-xs text-gray-700 whitespace-pre-wrap max-h-60 overflow-y-auto">{{ $approver->approved_content_snapshot }}</div>
+            <div class="mt-1 p-2 bg-gray-50 border border-line rounded text-xs text-gray-700 whitespace-pre-wrap max-h-60 overflow-y-auto">{{ $approver->approved_content_snapshot }}</div>
         </details>
     @endif
 @endif
@@ -48,7 +48,7 @@
 @endif
 
 @if($approver->isPending() && $canDecide)
-    <div class="mt-2 pt-2 border-t border-gray-100">
+    <div class="mt-2 pt-2 border-t border-line-soft">
         {{-- The everyday actions, as buttons. Recording an answer for them is
              rare, so it waits behind its own toggle. --}}
         <div class="flex flex-wrap gap-2">
