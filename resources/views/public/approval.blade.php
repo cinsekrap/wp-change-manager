@@ -69,9 +69,14 @@
             <p class="text-sm text-gray-600 mt-3">If you approve, they'll be asked to complete a short training video and confirm they're competent before access is set up.</p>
         </div>
         @elseif($changeRequest->isContentRequest())
+        {{-- Asked as a subject matter expert, not for a site: where it ends up
+             isn't what they are checking, and often changes. --}}
+        @php $expertise = \App\Models\ClinicalApprover::where('email', $approver->email)->first()?->expertise(); @endphp
         <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4">
-            <p class="text-sm text-gray-600">This is new content for:</p>
-            <p class="text-sm font-medium text-gray-800 mt-1">{{ $changeRequest->allSites()->pluck('name')->join(', ') }}</p>
+            <p class="text-sm text-gray-600">
+                You're being asked as a subject matter expert{{ $expertise ? ' in '.$expertise : '' }}.
+                Please check whether this copy is clinically safe and accurate. Which website it appears on isn't part of what you're checking.
+            </p>
         </div>
         @else
         <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4">

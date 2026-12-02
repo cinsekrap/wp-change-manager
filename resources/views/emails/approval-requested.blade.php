@@ -7,7 +7,7 @@
         @if($askedAgain)
             Please check the revised copy
         @else
-            {{ $isContentRequest ? 'Please check this copy is clinically safe' : 'Your approval is needed' }}
+            {{ $isContentRequest ? 'Your clinical expertise is needed' : 'Your approval is needed' }}
         @endif
     </h2>
 
@@ -18,6 +18,12 @@
     <p style="margin:0 0 16px;">
         {!! nl2br(e($customBody ?? $defaultBody)) !!}
     </p>
+
+    @if($isContentRequest && ($expertise ?? null))
+    <p style="margin:0 0 16px;">
+        We asked you because of your expertise in <strong>{{ $expertise }}</strong>.
+    </p>
+    @endif
 
     @if($askedAgain)
     <div style="margin:0 0 16px;padding:12px 16px;background-color:#F0FDFA;border:1px solid #99F6E4;border-radius:8px;">
@@ -47,10 +53,14 @@
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;width:140px;color:#44403c;">Reference</td>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $reference }}</td>
         </tr>
+        {{-- Clinicians are asked as subject matter experts: where the content
+             ends up isn't what they are checking, and often changes. --}}
+        @unless($isContentRequest)
         <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">{{ $siteNames && str_contains($siteNames, ',') ? 'Sites' : 'Site' }}</td>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#44403c;">{{ $siteNames ?: $siteName }}</td>
         </tr>
+        @endunless
         @if($isAccessRequest)
         <tr>
             <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;font-weight:600;color:#44403c;">Access to</td>
@@ -123,6 +133,6 @@
     </p>
 
     <p style="margin:16px 0 0;font-size:13px;color:#a8a29e;">
-        This link is unique to you and will remain active until you respond. Please do not forward this email.
+        This link is unique to you and works until {{ ($otherClinicians ?? 0) > 0 ? 'you or a colleague answer' : 'you respond' }}. Please do not forward this email.
     </p>
 @endsection
