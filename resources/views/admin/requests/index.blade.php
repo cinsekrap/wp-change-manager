@@ -87,7 +87,7 @@
     <nav class="flex flex-wrap items-center gap-2" aria-label="Quick filters">
         @foreach($chips as $chip)
         <a href="{{ $chip['url'] }}" @if($chip['active']) aria-current="true" @endif
-            class="inline-flex items-center px-3.5 py-1.5 text-sm font-medium rounded-full transition-colors {{ $chip['active'] ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200' }}">
+            class="inline-flex items-center px-3.5 py-1.5 text-sm font-[550] rounded-full transition-colors {{ $chip['active'] ? 'bg-ink text-white' : 'bg-white text-ink-2 shadow-card hover:text-ink' }}">
             {{ $chip['label'] }}
             @if($chip['active'] && $chip['label'] !== 'All')
                 <svg class="w-3 h-3 ml-1.5" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -98,8 +98,8 @@
     {{-- Picking statuses outright already decides whether closed ones show. --}}
     @if(empty($selectedStatuses))
     <a href="{{ $toggle('closed', 1) }}" role="switch" aria-checked="{{ $showingClosed ? 'true' : 'false' }}"
-        class="inline-flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900">
-        <span class="relative inline-flex h-5 w-9 flex-shrink-0 rounded-full transition-colors {{ $showingClosed ? 'bg-primary' : 'bg-gray-300' }}">
+        class="inline-flex items-center gap-2 text-sm text-ink-2 hover:text-ink">
+        <span class="relative inline-flex h-5 w-9 flex-shrink-0 rounded-full transition-colors {{ $showingClosed ? 'bg-primary' : 'bg-line' }}">
             <span class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all {{ $showingClosed ? 'left-4.5' : 'left-0.5' }}"></span>
         </span>
         Show closed
@@ -228,153 +228,117 @@
     @endif
 </form>
 
-{{-- Results --}}
+{{-- Results. Each row leads with what the request is, not its code. --}}
+@php
+    $typeIcons = [
+        'content' => '<path stroke-linecap="round" stroke-linejoin="round" d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8zM14 3v5h5M9 13h6M9 17h4"/>',
+        'access' => '<path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>',
+        'bug' => '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-2.2 0-4 1.8-4 4v3a4 4 0 008 0v-3c0-2.2-1.8-4-4-4zm0 0V6m-3-1.5L10.5 6m4.5-1.5L13.5 6M8 12H4m16 0h-4M8 16l-3 2m11-2l3 2M8 9.5L5 8m11 1.5L19 8"/>',
+        'idea' => '<path stroke-linecap="round" stroke-linejoin="round" d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/>',
+        'change' => '<path stroke-linecap="round" stroke-linejoin="round" d="M4 20h4L19 9l-4-4L4 16z"/>',
+    ];
+    $typeTitles = ['content' => 'New content request', 'access' => 'Access request', 'bug' => 'Bug report', 'idea' => 'Idea', 'change' => 'Change request'];
+@endphp
 <div class="card overflow-hidden">
     <div class="overflow-x-auto">
     <table class="table table-compact">
-        <thead class="bg-gray-50">
+        <thead>
             <tr>
                 <th class="w-8">
-                    <input type="checkbox" id="selectAll" class="h-3.5 w-3.5 text-primary border-gray-300 rounded">
+                    <input type="checkbox" id="selectAll" aria-label="Select all" class="h-3.5 w-3.5 rounded">
                 </th>
-                @foreach([
-                    'reference' => 'Reference',
-                    'site' => 'Site',
-                    'requester_name' => 'Requester',
-                ] as $col => $label)
                 <th>
-                    <a href="{{ route('admin.requests.index', $sortParams($col)) }}" class="group inline-flex items-center hover:text-gray-700 transition-colors">
-                        {{ $label }}
-                        @if($currentSort === $col)
-                            <svg class="w-3 h-3 ml-1 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $currentDir === 'asc' ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7' }}"/></svg>
-                        @else
-                            <svg class="w-3 h-3 ml-1 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11l5-5 5 5M7 13l5 5 5-5"/></svg>
-                        @endif
-                    </a>
+                    <span class="inline-flex flex-wrap items-center gap-x-1.5">Request <span class="font-normal" aria-hidden="true">·</span> <span class="sr-only">sort by</span>
+                        <a href="{{ route('admin.requests.index', $sortParams('reference')) }}" class="inline-flex items-center gap-0.5 hover:text-ink {{ $currentSort === 'reference' ? 'text-ink' : '' }}">Reference @if($currentSort === 'reference')<svg class="size-3 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $currentDir === 'asc' ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7' }}"/></svg>@endif</a> <span aria-hidden="true">·</span> <a href="{{ route('admin.requests.index', $sortParams('site')) }}" class="inline-flex items-center gap-0.5 hover:text-ink {{ $currentSort === 'site' ? 'text-ink' : '' }}">Site @if($currentSort === 'site')<svg class="size-3 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $currentDir === 'asc' ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7' }}"/></svg>@endif</a> <span aria-hidden="true">·</span> <a href="{{ route('admin.requests.index', $sortParams('requester_name')) }}" class="inline-flex items-center gap-0.5 hover:text-ink {{ $currentSort === 'requester_name' ? 'text-ink' : '' }}">Requester @if($currentSort === 'requester_name')<svg class="size-3 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $currentDir === 'asc' ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7' }}"/></svg>@endif</a>
+                    </span>
                 </th>
-                @endforeach
-                <th>Items</th>
-                <th>Assigned</th>
-                @foreach([
-                    'priority' => 'Priority / SLA',
-                    'status' => 'Status',
-                    'created_at' => 'Date',
-                ] as $col => $label)
-                <th>
-                    <a href="{{ route('admin.requests.index', $sortParams($col)) }}" class="group inline-flex items-center hover:text-gray-700 transition-colors">
-                        {{ $label }}
-                        @if($currentSort === $col)
-                            <svg class="w-3 h-3 ml-1 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ $currentDir === 'asc' ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7' }}"/></svg>
-                        @else
-                            <svg class="w-3 h-3 ml-1 text-gray-300 opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11l5-5 5 5M7 13l5 5 5-5"/></svg>
-                        @endif
-                    </a>
-                </th>
-                @endforeach
+                <th>Progress</th>
+                <th>Owner</th>
+                <th><a href="{{ route('admin.requests.index', $sortParams('priority')) }}" class="inline-flex items-center gap-0.5 hover:text-ink {{ $currentSort === 'priority' ? 'text-ink' : '' }}">Priority @if($currentSort === 'priority')<svg class="size-3 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $currentDir === 'asc' ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7' }}"/></svg>@endif</a></th>
+                <th><a href="{{ route('admin.requests.index', $sortParams('status')) }}" class="inline-flex items-center gap-0.5 hover:text-ink {{ $currentSort === 'status' ? 'text-ink' : '' }}">Status @if($currentSort === 'status')<svg class="size-3 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $currentDir === 'asc' ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7' }}"/></svg>@endif</a></th>
+                <th><a href="{{ route('admin.requests.index', $sortParams('created_at')) }}" class="inline-flex items-center gap-0.5 hover:text-ink {{ $currentSort === 'created_at' ? 'text-ink' : '' }}">Date @if($currentSort === 'created_at')<svg class="size-3 text-primary" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $currentDir === 'asc' ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7' }}"/></svg>@endif</a></th>
             </tr>
         </thead>
         <tbody>
             @forelse($requests as $req)
-            <tr class="hover:bg-gray-50">
+            @php
+                $subject = $req->isAccessRequest()
+                    ? 'Access: '.($req->cptType->name ?? $req->cpt_slug)
+                    : $req->subjectDescription();
+                $kind = $req->request_type ?: 'change';
+                $open = "window.location='".route('admin.requests.show', $req)."'";
+            @endphp
+            <tr>
                 <td onclick="event.stopPropagation()">
                     {{-- The statuses this row can take, so the bulk menu offers only those every selected row can. --}}
-                    <input type="checkbox" class="row-checkbox h-3.5 w-3.5 text-primary border-gray-300 rounded" value="{{ $req->id }}"
+                    <input type="checkbox" class="row-checkbox h-3.5 w-3.5 rounded" value="{{ $req->id }}"
                         data-status-options="{{ implode(' ', $req->statusOptions()) }}" data-request-type="{{ $req->request_type }}" aria-label="Select {{ $req->reference }}">
                 </td>
-                @php
-                    $subject = $req->isAccessRequest()
-                        ? 'Access: '.($req->cptType->name ?? $req->cpt_slug)
-                        : $req->subjectDescription();
-                @endphp
-                <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
-                    <span class="inline-flex items-center whitespace-nowrap">
-                        <a href="{{ route('admin.requests.show', $req) }}" class="text-primary hover:underline font-medium text-sm">{{ $req->reference }}</a>
-                        @if($req->isContentRequest())
-                            {{-- Same icon as the Content menu. After the reference, so references stay aligned. --}}
-                            <span class="ml-1.5 text-gray-500" title="New content request">
-                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                <span class="sr-only">New content request</span>
+                <td class="cursor-pointer" onclick="{{ $open }}">
+                    <div class="flex items-center gap-3">
+                        <span class="type-icon type-{{ $kind }}" title="{{ $typeTitles[$kind] ?? '' }}">
+                            <svg class="size-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">{!! $typeIcons[$kind] ?? $typeIcons['change'] !!}</svg>
+                            <span class="sr-only">{{ $typeTitles[$kind] ?? '' }}</span>
+                        </span>
+                        <span class="min-w-0">
+                            <a href="{{ route('admin.requests.show', $req) }}" class="block max-w-[360px] truncate font-[650] text-ink hover:text-primary" title="{{ $subject }}">{{ $subject }}</a>
+                            {{-- Free text is cut short with an ellipsis (full text on hover), so a long name can't push the table sideways. --}}
+                            <span class="block max-w-[360px] truncate text-xs text-ink-3" title="{{ $req->site->name ?? '' }}{{ $req->requester_name ? ' · '.$req->requester_name : '' }}">
+                                <span class="tnum">{{ $req->reference }}</span> · {{ $req->site->name ?? '—' }}{{ $req->requester_name ? ' · '.$req->requester_name : '' }}
                             </span>
-                        @elseif($req->isAccessRequest())
-                            <span class="ml-1.5 text-gray-500" title="Access request">
-                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
-                                <span class="sr-only">Access request</span>
-                            </span>
-                        @elseif($req->isBug())
-                            <span class="ml-1.5 text-gray-500" title="Bug report">
-                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-2.2 0-4 1.8-4 4v3a4 4 0 008 0v-3c0-2.2-1.8-4-4-4zm0 0V6m-3-1.5L10.5 6m4.5-1.5L13.5 6M8 12H4m16 0h-4M8 16l-3 2m11-2l3 2M8 9.5L5 8m11 1.5L19 8"/></svg>
-                                <span class="sr-only">Bug report</span>
-                            </span>
-                        @elseif($req->isIdea())
-                            <span class="ml-1.5 text-gray-500" title="Idea">
-                                <svg class="w-4 h-4" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
-                                <span class="sr-only">Idea</span>
-                            </span>
-                        @endif
-                    </span>
-                    {{-- What it is about, capped like the other free-text columns. --}}
-                    <span class="block max-w-[200px] truncate text-xs text-gray-500 mt-0.5" title="{{ $subject }}">{{ $subject }}</span>
-                </td>
-                {{-- Free-text columns are capped and cut short with an ellipsis (full text
-                     on hover), so one long name cannot push the table into a sideways scroll. --}}
-                <td class="text-gray-600 cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
-                    <span class="block max-w-[120px] truncate" title="{{ $req->site->name ?? '' }}">{{ $req->site->name ?? '—' }}</span>
-                </td>
-                <td class="text-gray-600 cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
-                    <span class="block max-w-[150px] truncate" title="{{ $req->requester_name }}">{{ $req->requester_name ?: '—' }}</span>
-                </td>
-                <td class="text-gray-600 cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
-                    <div class="flex items-center space-x-1.5">
-                        @if(!in_array($req->request_type, ['change', null], true))
-                        {{-- Content and access requests have no line items to tick off. --}}
-                        <span class="text-xs text-gray-300">—</span>
-                        @elseif($req->items_count > 0)
-                        <span class="text-xs {{ $req->items_done_count === $req->items_count ? 'text-emerald-600 font-medium' : 'text-gray-500' }}">{{ $req->items_done_count }}/{{ $req->items_count }}</span>
-                        <div class="w-10 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                            <div class="h-full rounded-full {{ $req->items_done_count === $req->items_count ? 'bg-emerald-500' : 'bg-primary' }}" style="width: {{ round(($req->items_done_count / $req->items_count) * 100) }}%"></div>
-                        </div>
-                        @else
-                        <span class="text-xs text-gray-300">0</span>
-                        @endif
+                        </span>
                     </div>
                 </td>
-                <td class="text-gray-600 cursor-pointer whitespace-nowrap" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
-                    @if($req->assignee)
-                        <span class="inline-flex items-center" title="{{ $req->assignee->name }}">
-                            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-primary/10 text-primary text-[10px] font-semibold mr-1.5 flex-shrink-0">{{ strtoupper(substr($req->assignee->name, 0, 1)) }}</span>
-                            <span class="text-sm max-w-[120px] truncate">{{ $req->assignee->name }}</span>
+                <td class="cursor-pointer" onclick="{{ $open }}">
+                    @if(!in_array($req->request_type, ['change', null], true))
+                        {{-- Content and access requests have no line items to tick off. --}}
+                        <span class="text-xs text-ink-3">—</span>
+                    @elseif($req->items_count > 0)
+                        <span class="flex items-center gap-2">
+                            <span class="tnum text-xs {{ $req->items_done_count === $req->items_count ? 'text-done font-medium' : 'text-ink-3' }}">{{ $req->items_done_count }}/{{ $req->items_count }}</span>
+                            <span class="block h-1.5 w-12 overflow-hidden rounded-full bg-line"><span class="block h-full rounded-full bg-done-bar" style="width: {{ round(($req->items_done_count / $req->items_count) * 100) }}%"></span></span>
                         </span>
                     @else
-                        <span class="text-gray-300">—</span>
+                        <span class="text-xs text-ink-3">0</span>
                     @endif
                 </td>
-                <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
-                    <div class="flex items-center space-x-1.5">
+                <td class="cursor-pointer whitespace-nowrap" onclick="{{ $open }}">
+                    @if($req->assignee)
+                        <span class="inline-flex items-center gap-2" title="{{ $req->assignee->name }}">
+                            <x-admin.avatar :name="$req->assignee->name" size="sm" />
+                            <span class="max-w-[120px] truncate text-sm">{{ $req->assignee->name }}</span>
+                        </span>
+                    @else
+                        <span class="text-sm text-ink-3">Unassigned</span>
+                    @endif
+                </td>
+                <td class="cursor-pointer" onclick="{{ $open }}">
+                    <div class="flex items-center gap-1.5">
                         @include('admin.partials.priority-badge', ['priority' => $req->priority ?? 'normal'])
                         @if(!$req->hasSla())
                             {{-- No SLA on content, bugs or ideas. --}}
                         @elseif($req->slaStopped())
                             {{-- Same words as the request page, so a pause reads the same everywhere. --}}
-                            <span class="inline-block w-2 h-2 rounded-full bg-purple-500 flex-shrink-0" title="{{ $req->slaPausedLabel() }}"></span>
+                            <span class="inline-block size-2 shrink-0 rounded-full bg-wait" title="{{ $req->slaPausedLabel() }}"></span>
                         @elseif($req->isActive())
                             @php $slaStatus = $req->slaStatus(); @endphp
                             @if($slaStatus === 'on_track')
-                                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" title="On track"></span>
+                                <span class="inline-block size-2 shrink-0 rounded-full bg-done-bar" title="On track"></span>
                             @elseif($slaStatus === 'at_risk')
-                                <span class="inline-block w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" title="At risk"></span>
+                                <span class="inline-block size-2 shrink-0 rounded-full bg-you" title="At risk"></span>
                             @else
-                                <span class="inline-block w-2 h-2 rounded-full bg-red-500 flex-shrink-0 animate-pulse" title="Overdue"></span>
+                                <span class="inline-block size-2 shrink-0 rounded-full bg-urgent" title="Overdue"></span>
                             @endif
                         @endif
                     </div>
                 </td>
-                <td class="cursor-pointer" onclick="window.location='{{ route('admin.requests.show', $req) }}'">
+                <td class="cursor-pointer" onclick="{{ $open }}">
                     @include('partials.status-badge', ['status' => $req->status, 'requestType' => $req->request_type])
                 </td>
-                <td class="text-gray-500 cursor-pointer whitespace-nowrap" onclick="window.location='{{ route('admin.requests.show', $req) }}'">{{ $req->created_at->format('d M Y') }}</td>
+                <td class="cursor-pointer whitespace-nowrap text-ink-3" onclick="{{ $open }}">{{ $req->created_at->format('j M Y') }}</td>
             </tr>
             @empty
-            <tr><td colspan="9" class="p-0">
+            <tr><td colspan="7" class="p-0">
                 <x-admin.empty-state message="No requests match these filters." />
             </td></tr>
             @endforelse
