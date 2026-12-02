@@ -112,14 +112,14 @@ class Site extends Model
         };
     }
 
-    /** Pill colours for the health badge, in the same shades as the other badges. */
+    /** Chip family for the health badge, from the same set as the status badges. */
     public function healthBadgeClasses(): string
     {
         return match ($this->health_status) {
-            self::HEALTH_OK => 'bg-emerald-100 text-emerald-800',
-            self::HEALTH_PROBLEM => 'bg-amber-100 text-amber-800',
-            self::HEALTH_FAILING => 'bg-red-100 text-red-800',
-            default => 'bg-gray-100 text-gray-700',
+            self::HEALTH_OK => 'chip-done',
+            self::HEALTH_PROBLEM => 'chip-you',
+            self::HEALTH_FAILING => 'chip-urgent',
+            default => 'chip-closed',
         };
     }
 
