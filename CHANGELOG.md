@@ -7,6 +7,17 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 2.6.0
+
+### ⚙️ After updating
+- Content now needs one clinician's sign-off. Where a clinician has already signed off the current copy of a request that is still out for sign-off, the other clinicians' links stop working. Those requests show who signed off; move them to Approved when you're ready.
+- If you've edited the "Clinical Approval Requested" email template, reset it in the template editor to pick up the new wording.
+
+### Improvements
+- Content needs one clinician's sign-off: the first to answer decides. If they sign off, the copy is approved; if they ask for changes, it goes back to the content designer. Everyone else who was asked is emailed to say they're no longer needed.
+- Clinicians are asked as subject matter experts. The email names their area of expertise and no longer lists the website, and the page says which website the content appears on isn't part of what they're checking.
+- The clinician's page is now "Clinical sign-off". It explains that signing off records their name against the exact wording, and that we're not asking about style, tone or wording.
+
 ## 2.5.1
 
 ### Bug Fixes
