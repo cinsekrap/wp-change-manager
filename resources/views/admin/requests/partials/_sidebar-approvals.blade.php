@@ -186,18 +186,8 @@
             // pending; the override is how an exception gets recorded.
             $canOverride = $pendingCount > 0 || ($isContent && !$isClosed && !$changeRequest->canMovePastReferred());
         @endphp
-        @if(auth()->user()->isSuperAdmin() && !$changeRequest->approval_overridden && $pendingCount > 0)
-        <div class="border-t border-gray-100 pt-3 mb-3">
-            <form method="POST" action="{{ route('admin.requests.override-approvals', $changeRequest) }}"
-                  data-confirm="This will override the approval gate{{ $toNotify ? ' and notify '.$toNotify.' pending '.str('approver')->plural($toNotify) : '' }}. Continue?">
-                @csrf
-                <button type="submit" class="override-btn w-full relative overflow-hidden text-white px-4 py-2 rounded-lg text-sm font-medium bg-amber-500 transition-all duration-300">
-                    <span class="relative">Override Approvals</span>
-                </button>
-                <style>.override-btn:hover{background:repeating-linear-gradient(-45deg,#f59e0b,#f59e0b 10px,#1a1a1a 10px,#1a1a1a 20px);text-shadow:0 1px 2px rgba(0,0,0,.5)}</style>
-            </form>
-        </div>
-        @endif
+        {{-- The override (super admins, rarely used) is a quiet link at the
+             bottom of the card, below the everyday way forward. --}}
 
         {{-- Add approver form. Not offered on a closed request: nobody should be
              asked to decide something that has already been decided. --}}
@@ -294,13 +284,18 @@
         </form>
         @endif
 
-        {{-- Content with nobody pending but no sign-off on this copy. Asking a
-             clinician is the way forward; this is the recorded exception. --}}
-        @if(auth()->user()->isSuperAdmin() && !$changeRequest->approval_overridden && $pendingCount === 0 && $canOverride)
+        {{-- The recorded exception: approving without the approvers (on content,
+             without a clinician signing off this copy). Asking them is the way
+             forward; this is for when that can't happen. --}}
+        @if(auth()->user()->isSuperAdmin() && !$changeRequest->approval_overridden && $canOverride)
         <form method="POST" action="{{ route('admin.requests.override-approvals', $changeRequest) }}" class="border-t border-gray-100 pt-3 mt-3"
-              data-confirm="This lets it be approved and go live without a clinician signing off this copy. Your name is recorded. Continue?">
+              data-confirm="{{ $isContent
+                  ? 'This lets it be approved and go live without a clinician signing off this copy.'.($toNotify ? ' '.$toNotify.' '.str('clinician')->plural($toNotify).' waiting to answer will be told.' : '').' Your name is recorded. Continue?'
+                  : 'This will override the approval gate'.($toNotify ? ' and notify '.$toNotify.' pending '.str('approver')->plural($toNotify) : '').'. Your name is recorded. Continue?' }}">
             @csrf
-            <button type="submit" class="text-xs text-amber-700 hover:text-amber-900 underline">Override: approve without a clinician</button>
+            <button type="submit" class="text-xs text-amber-700 hover:text-amber-900 underline">
+                {{ $isContent ? 'Override: approve without a clinician' : 'Override: approve without the approvers' }}
+            </button>
         </form>
         @endif
     </div>

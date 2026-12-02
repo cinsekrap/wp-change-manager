@@ -102,4 +102,40 @@ class RequestPageRefineTest extends TestCase
             ->assertSee('id="tab-work"', false)
             ->assertSee('rounded-b-xl rounded-tr-xl', false);
     }
+
+    public function test_the_override_is_a_quiet_link_at_the_bottom_of_the_approvals_card(): void
+    {
+        $request = $this->content(['status' => 'awaiting_approval']);
+        $request->approvers()->create(['name' => 'Sam Whitlock', 'email' => 's@example.nhs.uk', 'token' => ChangeRequestApprover::generateToken(), 'requested_at' => now()]);
+
+        $this->loginAsAdmin();
+        $html = $this->get(route('admin.requests.show', $request))->getContent();
+
+        $this->assertStringNotContainsString('Override Approvals', $html);
+        $this->assertStringNotContainsString('override-btn', $html);
+        // Below the way forward: after the clinician picker.
+        $this->assertSame(1, substr_count($html, 'Override: approve without a clinician'));
+        $this->assertGreaterThan(strpos($html, 'Ask a clinical approver'), strpos($html, 'Override: approve without a clinician'));
+    }
+
+    public function test_draft_boxes_grow_to_fit_and_group_remove_is_a_button(): void
+    {
+        \App\Models\CptType::updateOrCreate(['slug' => 'services'], [
+            'name' => 'Services', 'request_mode' => 'normal', 'content_kinds' => ['appointment_prep'],
+            'form_config' => ['content_areas' => [
+                ['name' => 'Summary', 'type' => 'textarea'],
+                ['name' => 'Questions', 'type' => 'group', 'repeatable' => true, 'sub_fields' => [
+                    ['name' => 'Question', 'type' => 'text'], ['name' => 'Answer', 'type' => 'textarea'],
+                ]],
+            ]],
+        ]);
+
+        $this->loginAsAdmin();
+        $html = $this->get(route('admin.requests.show', $this->content()))->getContent();
+
+        $this->assertMatchesRegularExpression('/name="fields\[Summary\]" rows="5" data-autogrow/', $html);
+        $this->assertMatchesRegularExpression('/data-sub="Answer" data-autogrow/', $html);
+        $this->assertMatchesRegularExpression('/data-repeat-remove class="btn btn-danger btn-sm">Remove</', $html);
+        $this->assertStringContainsString("matches('textarea[data-autogrow]')", $html);
+    }
 }

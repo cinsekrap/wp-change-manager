@@ -49,7 +49,7 @@
             @php $rows = collect($value)->filter()->values(); @endphp
             <div data-repeat-list="{{ $name }}" class="space-y-3">
                 @foreach($rows->isEmpty() ? [[]] : $rows as $i => $row)
-                    <div class="card card-body relative" data-repeat-row>
+                    <div class="card card-body" data-repeat-row>
                         @foreach($subs as $sub)
                             @php $sn = $sub['name']; @endphp
                             <div class="field {{ $loop->last ? 'mb-0' : '' }}">
@@ -58,15 +58,18 @@
                                     <input type="text" name="fields[{{ $name }}][{{ $i }}][{{ $sn }}]" data-sub="{{ $sn }}"
                                         value="{{ $row[$sn] ?? '' }}" class="field-input">
                                 @else
-                                    <textarea rows="2" name="fields[{{ $name }}][{{ $i }}][{{ $sn }}]" data-sub="{{ $sn }}"
+                                    <textarea rows="2" name="fields[{{ $name }}][{{ $i }}][{{ $sn }}]" data-sub="{{ $sn }}" data-autogrow
                                         @if($measured) data-reading-age-live @endif
                                         class="field-input">{{ $row[$sn] ?? '' }}</textarea>
                                     @if($measured) <div class="mt-1 text-xs text-right" data-reading-age-live-badge></div> @endif
                                 @endif
                             </div>
                         @endforeach
-                        <button type="button" data-repeat-remove
-                            class="absolute top-3 right-3 text-xs text-gray-500 hover:text-status-error">Remove</button>
+                        {{-- In the flow, under the entry it removes: a button pinned to
+                             the corner sat over the first field. --}}
+                        <div class="flex justify-end mt-3">
+                            <button type="button" data-repeat-remove class="btn btn-danger btn-sm">Remove</button>
+                        </div>
                     </div>
                 @endforeach
             </div>
@@ -87,7 +90,7 @@
                             <input type="text" name="fields[{{ $name }}][{{ $sn }}]" data-sub="{{ $sn }}"
                                 value="{{ is_array($value) ? ($value[$sn] ?? '') : '' }}" class="field-input">
                         @else
-                            <textarea rows="2" name="fields[{{ $name }}][{{ $sn }}]" data-sub="{{ $sn }}"
+                            <textarea rows="2" name="fields[{{ $name }}][{{ $sn }}]" data-sub="{{ $sn }}" data-autogrow
                                 @if($measured) data-reading-age-live @endif
                                 class="field-input">{{ is_array($value) ? ($value[$sn] ?? '') : '' }}</textarea>
                             @if($measured) <div class="mt-1 text-xs text-right" data-reading-age-live-badge></div> @endif
@@ -104,7 +107,7 @@
             @if($type === 'text') @include('admin.requests.partials._word-count') @endif
 
         @else
-            <textarea id="{{ $id }}" name="fields[{{ $name }}]" rows="5"
+            <textarea id="{{ $id }}" name="fields[{{ $name }}]" rows="5" data-autogrow
                 @if(! empty($field['placeholder'])) placeholder="{{ $field['placeholder'] }}" @endif
                 @if($measured) data-reading-age-live @endif
                 class="field-input">{{ is_array($value) ? '' : $value }}</textarea>

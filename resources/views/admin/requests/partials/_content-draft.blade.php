@@ -207,7 +207,7 @@
                 {{-- Written into the fields of the page type this becomes. --}}
                 @include('admin.requests.partials._draft-fields')
             @else
-                <textarea name="draft_content" id="draftContent" rows="10"
+                <textarea name="draft_content" id="draftContent" rows="10" data-autogrow
                     class="field-input">{{ old('draft_content', $changeRequest->draft_content) }}</textarea>
                 @error('draft_content') <p class="field-error">{{ $message }}</p> @enderror
                 @include('partials.reading-age', ['field' => 'draftContent'])
@@ -324,4 +324,28 @@
         @endif
     </form>
 </div>
+{{-- The draft's boxes grow to fit what is in them, so nothing is read
+     through a letterbox. Their rows are the least they show. A box on a tab
+     that is not showing has no height to measure, so it is sized when its tab
+     opens. --}}
+<script>
+(function () {
+    function grow(t) {
+        if (!t.offsetParent) return;
+        t.style.height = 'auto';
+        t.style.overflowY = 'hidden';
+        t.style.height = (t.scrollHeight + 2) + 'px';
+    }
+    function growAll() { document.querySelectorAll('textarea[data-autogrow]').forEach(grow); }
+    growAll();
+    window.addEventListener('load', growAll);
+    document.addEventListener('input', function (e) {
+        if (e.target.matches && e.target.matches('textarea[data-autogrow]')) grow(e.target);
+    });
+    document.addEventListener('click', function (e) {
+        if (e.target.closest && e.target.closest('[role="tab"], [data-repeat-add]')) setTimeout(growAll, 0);
+    });
+    window.addEventListener('hashchange', function () { setTimeout(growAll, 0); });
+})();
+</script>
 @endif

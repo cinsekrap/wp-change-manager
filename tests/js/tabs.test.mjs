@@ -22,7 +22,7 @@ async function build(hash = '') {
     const dom = new JSDOM(`<!doctype html><html><body>
         <div data-tabs>
           <nav>
-            <button data-tab="work" class="border-primary text-primary">The work</button>
+            <button data-tab="work" class="bg-gray-100 border-gray-200 text-gray-900">The work</button>
             <button data-tab="brief" class="border-transparent text-gray-500">Brief</button>
             <button data-tab="history" class="border-transparent text-gray-500">History</button>
           </nav>
@@ -40,7 +40,7 @@ async function build(hash = '') {
         open: () => Array.from(document.querySelectorAll('[data-tab-panel]'))
             .filter((p) => !p.hidden).map((p) => p.dataset.tabPanel),
         active: () => Array.from(document.querySelectorAll('[data-tab]'))
-            .filter((b) => b.classList.contains('text-primary')).map((b) => b.dataset.tab),
+            .filter((b) => b.classList.contains("text-gray-900")).map((b) => b.dataset.tab),
         click: (key) => document.querySelector(`[data-tab="${key}"]`).click(),
     };
 }
