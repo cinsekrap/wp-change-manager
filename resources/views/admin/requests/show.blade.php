@@ -3,7 +3,6 @@
 
 @section('content')
 @include('admin.requests.partials._header')
-@include('admin.requests.partials._content-stage')
 
 @include('admin.requests.partials._alerts')
 

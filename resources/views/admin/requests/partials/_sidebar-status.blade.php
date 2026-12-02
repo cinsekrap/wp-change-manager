@@ -71,8 +71,9 @@
            data-live="{{ $liveWatchers > 0 ? ($requesterName ? 'Emails '.$requesterName.' and ' : 'Emails ').$liveWatchers.' '.str('person')->plural($liveWatchers).' following it' : '' }}">
             {{ $requesterName ? 'Emails '.$requesterName : 'No email — no requester' }}
         </p>
+        {{-- Asking is done from the notes box; this goes straight to it. --}}
         @if($changeRequest->status !== 'awaiting_user' && $requesterName && $changeRequest->isActive())
-        <p class="mt-1 text-xs text-gray-500">Waiting on them for an answer? Use "Send as a question" under Notes and questions.</p>
+        <a href="#noteBody" class="mt-1 inline-block text-xs text-primary hover:underline">Ask {{ $requesterName }} a question</a>
         @endif
     </form>
     <script>
@@ -146,64 +147,6 @@
             @endif
         </div>
     </div>
-    @endif
-
-    {{-- Send for approval: only for approvers not yet asked about this version,
-         since adding someone with an email asks them straight away. Content
-         never reaches 'requested' — it starts at 'suggested' — so it has its
-         own window, which also covers asking again after a revision. --}}
-    @php
-        $unasked = $changeRequest->approvers->filter(fn ($a) => $a->awaitingEmail());
-        $unaskedNames = $unasked->pluck('name')->implode(', ');
-    @endphp
-    @if($isContent && in_array($changeRequest->status, ['in_progress', 'awaiting_approval']) && !$changeRequest->approval_overridden)
-        @if($changeRequest->approvers->isEmpty())
-            <div class="mt-3 pt-3 border-t border-gray-100">
-                <p class="text-xs text-gray-600 mb-2">Next: a clinician has to sign off the copy before it can be approved.</p>
-                <button type="button" class="btn btn-secondary w-full" onclick="openClinicalApproverPicker()">
-                    Choose a clinical approver
-                </button>
-                <script>
-                function openClinicalApproverPicker() {
-                    var card = document.getElementById('approvalsCard');
-                    var body = document.getElementById('approvalsBody');
-                    if (!card) return;
-                    if (body && body.classList.contains('hidden')) card.querySelector('button').click();
-                    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    var select = document.getElementById('clinicalApproverSelect');
-                    if (select) select.focus();
-                }
-                </script>
-            </div>
-        @elseif($unasked->isNotEmpty() && filled($changeRequest->draft_content))
-            <div class="mt-3 pt-3 border-t border-gray-100">
-                <form method="POST" action="{{ route('admin.requests.send-approval', $changeRequest) }}"
-                      data-confirm="Email {{ $unaskedNames }} asking them to approve the copy as it stands?">
-                    @csrf
-                    <button type="submit" class="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 text-sm font-medium transition-colors">
-                        Email the copy for approval ({{ $unasked->count() }})
-                    </button>
-                </form>
-            </div>
-        @endif
-    @elseif(!$isContent && !$changeRequest->isIssue() && in_array($changeRequest->status, ['requested', 'requires_referral']))
-        @php
-            $siteApprovers = collect($changeRequest->site?->default_approvers ?? []);
-            $addsSiteApprovers = $changeRequest->approvers->isEmpty() && $siteApprovers->isNotEmpty();
-        @endphp
-        @if($addsSiteApprovers || $unasked->isNotEmpty())
-            <div class="mt-3 pt-3 border-t border-gray-100">
-                <form method="POST" action="{{ route('admin.requests.send-approval', $changeRequest) }}"
-                      data-confirm="{{ $addsSiteApprovers
-                          ? 'This adds the site\'s approvers ('.$siteApprovers->pluck('name')->implode(', ').') and emails those with an address. Continue?'
-                          : 'Email '.$unaskedNames.' asking for approval?' }}">
-                    @csrf
-                    <button type="submit" class="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 text-sm font-medium transition-colors">
-                        {{ $addsSiteApprovers ? 'Add site approvers and email them' : 'Email approvers ('.$unasked->count().')' }}
-                    </button>
-                </form>
-            </div>
-        @endif
     @endif
 
     {{-- Priority --}}

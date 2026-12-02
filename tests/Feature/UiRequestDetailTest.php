@@ -185,7 +185,13 @@ class UiRequestDetailTest extends TestCase
             ->assertSuccessful()
             ->assertSee('First appointment explainer')
             ->assertSee($request->reference)
-            ->assertSee('Owner: Sam Okafor')
+            // Content shows its stage, and what to do next, in the header.
+            ->assertSee('aria-label="Content stage"', false)
+            // Who owns it and which site it is for are said once, below: the
+            // sidebar and the summary card, not again in the header.
+            ->assertDontSee('Owner: Sam Okafor')
+            ->assertDontSee('Raised ')
+            ->assertSee('Sam Okafor')
             ->assertSee('HCRG');
     }
 
