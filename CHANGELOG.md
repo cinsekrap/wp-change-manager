@@ -7,6 +7,22 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 2.5.0
+
+### ⚙️ After updating
+- Only the newest 10 update backups are now kept. The first overnight clean-up after updating deletes any older ones, so download any you want to keep from Settings › Updates first.
+- Check questions have a new "Bugs and ideas" category. Existing questions aren't asked on bug reports or ideas; add any you want under Configuration › Check questions.
+
+### Features
+- Report a bug or suggest an idea. The request form has a third choice, "Something's not working, or an idea", with its own questions for each, including where it happens and a screenshot. Neither needs approval or has a turnaround time. They have their own statuses (Investigating, Confirmed, Planned and In Development) and read Fixed or Released when done. A bug can be closed as Can't Reproduce, Working as Intended or Duplicate, and an idea as Not Planned; each needs a reason, which is emailed to the person who sent it.
+
+### Improvements
+- A request's history shows things in the order they happened, rather than grouping notes, status changes and emails made at the same moment.
+- The "Ask a clinical approver" list is sorted by area of expertise, with the area shown first.
+
+### Bug Fixes
+- Revised copy can be sent back to approvers on older content requests that had been let through by an override, or approved before any copy was written.
+
 ## 2.4.0
 
 ### ⚙️ After updating
