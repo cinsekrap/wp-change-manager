@@ -14,7 +14,7 @@
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
         </svg>
     </button>
-    <div class="hidden border-t border-gray-100 p-4">
+    <div class="hidden border-t border-line-soft p-4">
         <div class="space-y-3">
             @foreach($auditEntries as $entry)
             <div class="flex items-start justify-between gap-4 text-sm">
@@ -30,16 +30,16 @@
                 </div>
                 @php
                     $auditActionColors = [
-                        'status_changed' => 'bg-amber-100 text-amber-700',
-                        'assigned' => 'bg-cyan-100 text-cyan-700',
+                        'status_changed' => 'bg-you-soft text-you',
+                        'assigned' => 'bg-wait-soft text-wait',
                         'note_added' => 'bg-gray-100 text-gray-700',
-                        'approver_added' => 'bg-green-100 text-green-700',
-                        'approver_removed' => 'bg-red-100 text-red-700',
+                        'approver_added' => 'bg-done-soft text-done',
+                        'approver_removed' => 'bg-urgent-soft text-urgent',
                         'approval_decision' => 'bg-primary/10 text-primary',
-                        'sent_for_approval' => 'bg-purple-100 text-purple-700',
+                        'sent_for_approval' => 'bg-wait-soft text-wait',
                         'item_status_changed' => 'bg-primary/10 text-primary',
-                        'priority_changed' => 'bg-orange-100 text-orange-700',
-                        'approval_overridden' => 'bg-amber-100 text-amber-700',
+                        'priority_changed' => 'bg-you-soft text-you',
+                        'approval_overridden' => 'bg-you-soft text-you',
                     ];
                 @endphp
                 <span class="flex-shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium {{ $auditActionColors[$entry->action] ?? 'bg-gray-100 text-gray-600' }}">

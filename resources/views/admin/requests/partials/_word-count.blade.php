@@ -5,7 +5,7 @@
         $limit = (int) $field['word_limit'];
         $count = is_string($value) ? count(preg_split('/\s+/', trim($value), -1, PREG_SPLIT_NO_EMPTY)) : 0;
     @endphp
-    <p class="mt-1 text-xs text-right {{ $count > $limit ? 'text-amber-700 font-medium' : 'text-gray-500' }}"
+    <p class="mt-1 text-xs text-right {{ $count > $limit ? 'text-you font-medium' : 'text-gray-500' }}"
         data-word-count-for="{{ $id }}" data-limit="{{ $limit }}">
         <span data-word-count>{{ $count }}</span> / ~{{ $limit }} words
     </p>

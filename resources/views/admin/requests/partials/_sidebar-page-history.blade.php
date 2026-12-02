@@ -4,7 +4,7 @@
     <h2 class="card-title mb-3">Page history</h2>
     <div class="space-y-2">
         @foreach($pageHistory as $prev)
-        <a href="{{ route('admin.requests.show', $prev) }}" class="block px-3 py-2 bg-gray-50 rounded-lg hover:bg-gray-100">
+        <a href="{{ route('admin.requests.show', $prev) }}" class="block px-3 py-2 bg-gray-50 rounded-xl hover:bg-gray-100">
             <div class="flex items-center justify-between">
                 <span class="text-sm font-medium text-primary">{{ $prev->reference }}</span>
                 @include('partials.status-badge', ['status' => $prev->status])

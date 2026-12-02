@@ -10,23 +10,23 @@
         <div class="flex items-center space-x-2">
             <span class="text-sm font-semibold text-gray-700">Pre-submission Checks</span>
             @if($allPass)
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">All passed</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">All passed</span>
             @else
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">{{ $failCount }} failed</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">{{ $failCount }} failed</span>
             @endif
         </div>
         <svg class="chevron w-4 h-4 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
         </svg>
     </button>
-    <div class="hidden border-t border-gray-100 p-4">
+    <div class="hidden border-t border-line-soft p-4">
         <dl class="space-y-2 text-sm">
             @foreach($changeRequest->check_answers as $answer)
             @php $passed = !empty($answer['pass']); @endphp
             <div class="flex items-start justify-between gap-4">
                 <dt class="text-gray-500 flex items-center gap-1.5">
                     @if(isset($answer['pass']))
-                        <span class="flex-shrink-0 w-4 h-4 rounded-full {{ $passed ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600' }} flex items-center justify-center">
+                        <span class="flex-shrink-0 w-4 h-4 rounded-full {{ $passed ? 'bg-done-soft text-done' : 'bg-urgent-soft text-urgent' }} flex items-center justify-center">
                             @if($passed)
                                 <svg class="w-2.5 h-2.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
                             @else
@@ -36,7 +36,7 @@
                     @endif
                     {{ $answer['question_text'] ?? 'Question' }}
                 </dt>
-                <dd class="font-medium flex-shrink-0 {{ isset($answer['pass']) ? ($passed ? 'text-green-700' : 'text-red-700') : 'text-gray-900' }}">{{ $answer['answer'] ?? '—' }}</dd>
+                <dd class="font-medium flex-shrink-0 {{ isset($answer['pass']) ? ($passed ? 'text-done' : 'text-urgent') : 'text-gray-900' }}">{{ $answer['answer'] ?? '—' }}</dd>
             </div>
             @endforeach
         </dl>

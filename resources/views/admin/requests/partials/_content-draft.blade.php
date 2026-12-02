@@ -73,18 +73,18 @@
 <div class="card card-body mb-6">
     <h2 class="card-title mb-4">Draft copy</h2>
     @if($changeRequest->staleApprovals()->isNotEmpty())
-        <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-            <p class="text-sm text-amber-800 mb-2">This copy has changed since it was approved, so the sign-off no longer applies.</p>
-            <p class="text-sm text-amber-700">Nothing is sent automatically — use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar when the copy is ready to go back to the approvers.</p>
+        <div class="mb-4 p-4 bg-you-soft rounded-xl">
+            <p class="text-sm text-you mb-2">This copy has changed since it was approved, so the sign-off no longer applies.</p>
+            <p class="text-sm text-you">Nothing is sent automatically — use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar when the copy is ready to go back to the approvers.</p>
         </div>
     @endif
 
     @if($outForSignOff)
         {{-- Who has this copy in front of them, and who has already put their
              name to it, so an edit is not made blind. --}}
-        <div class="mb-4 p-4 bg-sky-50 border border-sky-200 rounded-lg" data-sign-off-strip>
-            <p class="text-sm font-semibold text-sky-900 mb-1">Out for clinical sign-off</p>
-            <ul class="text-sm text-sky-800 space-y-0.5">
+        <div class="mb-4 p-4 bg-wait-soft rounded-xl" data-sign-off-strip>
+            <p class="text-sm font-semibold text-wait mb-1">Out for clinical sign-off</p>
+            <ul class="text-sm text-wait space-y-0.5">
                 @foreach($out as $approver)
                     <li>With {{ $approver->displayName() }} since {{ $approver->requested_at->format('j M Y') }}</li>
                 @endforeach
@@ -92,17 +92,17 @@
                     <li>{{ $approver->displayName() }} approved this version{{ $on($approver) ? ' on '.$on($approver) : '' }}</li>
                 @endforeach
                 @foreach($notSent as $approver)
-                    <li class="text-sky-700">{{ $approver->displayName() }}: not sent yet</li>
+                    <li class="text-wait">{{ $approver->displayName() }}: not sent yet</li>
                 @endforeach
             </ul>
-            <p class="mt-2 text-sm text-sky-800">Their link always shows the copy as it stands, so if you save a change here they see the new version when they open it.</p>
+            <p class="mt-2 text-sm text-wait">Their link always shows the copy as it stands, so if you save a change here they see the new version when they open it.</p>
         </div>
     @endif
 
     @if(!$signedOff && $askedForChanges->isNotEmpty() && !$terminal)
-        <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-            <p class="text-sm font-semibold text-amber-800 mb-1">Changes asked for</p>
-            <p class="text-sm text-amber-700 mb-3">
+        <div class="mb-4 p-4 bg-you-soft rounded-xl">
+            <p class="text-sm font-semibold text-you mb-1">Changes asked for</p>
+            <p class="text-sm text-you mb-3">
                 {{ $names($askedForChanges) }} asked for changes to this version.
                 @if($approvedThis->isNotEmpty())
                     {{ $names($approvedThis) }} {{ $approvedThis->count() === 1 ? 'has' : 'have' }} approved it, and saving a change withdraws that approval.
@@ -112,9 +112,9 @@
                  collapsed panel or the history. --}}
             <ul class="space-y-2 mb-3">
                 @foreach($askedForChanges as $approver)
-                    <li class="p-3 bg-white border border-amber-200 rounded-lg">
-                        <p class="text-xs font-semibold text-amber-800">
-                            {{ $approver->displayName() }}@if($on($approver)) <span class="font-normal text-amber-700">&middot; {{ $on($approver) }}</span>@endif
+                    <li class="p-3 bg-white border border-line rounded-xl">
+                        <p class="text-xs font-semibold text-you">
+                            {{ $approver->displayName() }}@if($on($approver)) <span class="font-normal text-you">&middot; {{ $on($approver) }}</span>@endif
                         </p>
                         @if(filled($approver->notes))
                             <blockquote class="mt-1 text-sm text-gray-700 whitespace-pre-wrap">{{ $approver->notes }}</blockquote>
@@ -124,24 +124,24 @@
                     </li>
                 @endforeach
             </ul>
-            <p class="text-sm text-amber-700">Save your revision, then use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar — the new version goes to every approver, and the first to answer decides.</p>
+            <p class="text-sm text-you">Save your revision, then use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar — the new version goes to every approver, and the first to answer decides.</p>
         </div>
     @elseif($lastRound->isNotEmpty())
         {{-- Saving the revision resets their answers for the next round. What
              they asked for stays here until the new copy goes to them. --}}
-        <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg" data-last-round>
-            <p class="text-sm font-semibold text-amber-800 mb-3">Feedback from the last round</p>
+        <div class="mb-4 p-4 bg-you-soft rounded-xl" data-last-round>
+            <p class="text-sm font-semibold text-you mb-3">Feedback from the last round</p>
             <ul class="space-y-2 mb-3">
                 @foreach($lastRound as $said)
-                    <li class="p-3 bg-white border border-amber-200 rounded-lg">
-                        <p class="text-xs font-semibold text-amber-800">
-                            {{ $said['approver']->displayName() }}@if($said['date']) <span class="font-normal text-amber-700">&middot; {{ $said['date']->format('j M Y') }}</span>@endif
+                    <li class="p-3 bg-white border border-line rounded-xl">
+                        <p class="text-xs font-semibold text-you">
+                            {{ $said['approver']->displayName() }}@if($said['date']) <span class="font-normal text-you">&middot; {{ $said['date']->format('j M Y') }}</span>@endif
                         </p>
                         <blockquote class="mt-1 text-sm text-gray-700 whitespace-pre-wrap">{{ $said['approver']->notes }}</blockquote>
                     </li>
                 @endforeach
             </ul>
-            <p class="text-sm text-amber-700">When the revision is ready, use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar.</p>
+            <p class="text-sm text-you">When the revision is ready, use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar.</p>
         </div>
     @endif
 
@@ -154,21 +154,21 @@
 
     @if($locked)
         {{-- A sign-off is a clinician putting their name to this exact text. --}}
-        <div class="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
-            <p class="text-sm font-semibold text-green-800 mb-1">Approved and locked</p>
-            <p class="text-sm text-green-700">
+        <div class="mb-4 p-4 bg-done-soft rounded-xl">
+            <p class="text-sm font-semibold text-done mb-1">Approved and locked</p>
+            <p class="text-sm text-done">
                 Clinically approved by {{ $signatories }}.
                 Editing this copy withdraws {{ $approvedThis->count() === 1 ? 'that approval' : 'those approvals' }} and returns it to you to send for approval.
             </p>
             @if($postApproval)
-                <p class="mt-2 text-sm font-medium text-green-800" data-back-to-writing>{{ $backToWriting }}</p>
+                <p class="mt-2 text-sm font-medium text-done" data-back-to-writing>{{ $backToWriting }}</p>
             @endif
         </div>
 
-        <div class="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-gray-100 text-gray-700 whitespace-pre-wrap">{{ $changeRequest->draft_content }}</div>
+        <div class="w-full px-3 py-2 border border-line rounded-xl text-sm bg-gray-100 text-gray-700 whitespace-pre-wrap">{{ $changeRequest->draft_content }}</div>
         @php $wholeAge = \App\Support\ReadingAge::grade($changeRequest->draft_content); @endphp
         @if($wholeAge !== null)
-            <p class="mt-1 text-xs text-right {{ $wholeAge <= 11 ? 'text-green-600' : ($wholeAge <= 13 ? 'text-amber-600' : 'text-red-600') }} font-medium">Reading age: {{ $wholeAge }}</p>
+            <p class="mt-1 text-xs text-right {{ $wholeAge <= 11 ? 'text-done' : ($wholeAge <= 13 ? 'text-you' : 'text-urgent') }} font-medium">Reading age: {{ $wholeAge }}</p>
         @endif
 
         <a href="{{ route('admin.requests.show', $changeRequest) }}?unlock_draft=1#draft"
@@ -177,12 +177,12 @@
         </a>
     @else
         @if($signedOff)
-            <div class="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
-                <p class="text-sm font-semibold text-amber-800 mb-1">Unlocked — saving withdraws the approval</p>
+            <div class="mb-4 p-4 bg-you-soft rounded-xl">
+                <p class="text-sm font-semibold text-you mb-1">Unlocked — saving withdraws the approval</p>
                 @if($postApproval)
-                    <p class="text-sm font-medium text-amber-800 mb-1" data-back-to-writing>{{ $backToWriting }}</p>
+                    <p class="text-sm font-medium text-you mb-1" data-back-to-writing>{{ $backToWriting }}</p>
                 @endif
-                <p class="text-sm text-amber-700">Saving a change here withdraws the sign-off from {{ $signatories }} and returns it to you to send for approval. Leave without saving and nothing changes.</p>
+                <p class="text-sm text-you">Saving a change here withdraws the sign-off from {{ $signatories }} and returns it to you to send for approval. Leave without saving and nothing changes.</p>
             </div>
         @endif
 
@@ -259,7 +259,7 @@
             <div class="space-y-4">
                 @foreach($sites as $site)
                     @php $pivot = $changeRequest->publishedFor($site->id); @endphp
-                    <div class="p-4 border border-gray-200 rounded-lg">
+                    <div class="p-4 border border-line rounded-xl">
                         <p class="text-sm font-semibold text-gray-700 mb-2">
                             {{ $site->name }}
                             @if($site->id === $changeRequest->site_id)
@@ -286,7 +286,7 @@
         @else
             <ul class="space-y-2">
                 @foreach($sites as $site)
-                    <li class="flex items-center justify-between gap-3 p-3 border border-gray-200 rounded-lg">
+                    <li class="flex items-center justify-between gap-3 p-3 border border-line rounded-xl">
                         <span class="text-sm font-semibold text-gray-700">
                             {{ $site->name }}
                             @if($site->id === $changeRequest->site_id)
@@ -304,7 +304,7 @@
 
         @php $unlisted = \App\Models\Site::where('is_active', true)->whereNotIn('id', $sites->pluck('id'))->orderBy('name')->get(); @endphp
         @if($unlisted->isNotEmpty())
-            <div class="mt-4 p-4 bg-gray-100 rounded-lg">
+            <div class="mt-4 p-4 bg-gray-100 rounded-xl">
                 <label for="addSite" class="field-label">{{ $publishing ? 'Also went live somewhere else?' : 'Going on another site too?' }}</label>
                 <p class="field-help">Add any site this {{ $publishing ? 'actually landed on' : 'should also go on' }}.</p>
                 <div class="flex flex-wrap gap-2">

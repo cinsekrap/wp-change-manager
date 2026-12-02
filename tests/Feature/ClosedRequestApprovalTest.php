@@ -143,11 +143,13 @@ class ClosedRequestApprovalTest extends TestCase
 
         $this->loginAsAdmin();
 
-        $this->get(route('admin.requests.show', $request))
+        $html = $this->get(route('admin.requests.show', $request))
             ->assertSuccessful()
             // "Approved (approvals required)" read like a contradiction.
             ->assertDontSee('approvals required')
-            ->assertSee('Approved — waiting on 1 approver', false);
+            ->getContent();
+        // The reason sits beside the status it blocks.
+        $this->assertMatchesRegularExpression('/data-status="approved"[^>]*disabled>\s*<span[^>]*>Approved<\/span>\s*<span[^>]*>waiting on 1 approver<\/span>/', $html);
     }
 
     public function test_the_count_is_the_number_actually_outstanding(): void

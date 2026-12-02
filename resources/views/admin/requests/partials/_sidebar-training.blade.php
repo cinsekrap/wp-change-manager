@@ -5,7 +5,7 @@
     @php $trainingUrl = $changeRequest->cptType?->training_url; @endphp
 
     @if(!$trainingUrl)
-        <div class="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+        <div class="mb-3 p-3 bg-you-soft rounded-xl text-xs text-you">
             No training video URL is configured for this content type, so the training email cannot be sent.
             @if($changeRequest->cptType && auth()->user()->isSuperAdmin())
                 <a href="{{ route('admin.cpts.edit', $changeRequest->cptType) }}" class="font-semibold underline hover:no-underline">Configure it here.</a>
@@ -22,7 +22,7 @@
         <div class="flex items-center justify-between">
             <span class="text-gray-500">Training email</span>
             @if($changeRequest->training_sent_at)
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-sky-100 text-sky-800" title="{{ $changeRequest->training_sent_at->format('d M Y H:i') }}">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-wait-soft text-wait" title="{{ $changeRequest->training_sent_at->format('d M Y H:i') }}">
                     Sent {{ $changeRequest->training_sent_at->format('d M Y') }}
                 </span>
             @else

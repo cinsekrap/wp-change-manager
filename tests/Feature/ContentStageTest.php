@@ -59,52 +59,36 @@ class ContentStageTest extends TestCase
         $this->assertStringContainsString('Being Written', substr($stage, strpos($stage, 'aria-current="step"'), 400));
     }
 
-    public function test_a_suggestion_without_a_public_title_is_told_to_add_one(): void
+    public function test_the_stage_bar_carries_no_instructions(): void
     {
+        // The team know their jobs: the bar says where it is, not what to do.
         $stage = $this->stage($this->content());
 
-        $this->assertStringContainsString('so it shows on the suggestions list', $stage);
-        $this->assertStringContainsString('href="#publicTitle"', $stage);
-    }
-
-    public function test_with_a_public_title_the_next_step_is_sizing_it_up(): void
-    {
-        $stage = $this->stage($this->content(['public_title' => 'Your first appointment']));
-
+        $this->assertStringNotContainsString('Next:', $stage);
         $this->assertStringNotContainsString('href="#publicTitle"', $stage);
-        $this->assertStringContainsString('Sized Up', $stage);
-        $this->assertStringContainsString('Size it up', $stage);
     }
 
-    public function test_being_written_with_copy_and_no_approver_asks_for_a_clinician(): void
-    {
-        $stage = $this->stage($this->content(['status' => 'in_progress', 'draft_content' => 'Some copy.']));
-
-        $this->assertStringContainsString('Choose a clinical approver', $stage);
-    }
-
-    public function test_awaiting_approval_names_who_it_is_waiting_on(): void
+    public function test_awaiting_approval_names_who_it_is_with_in_the_facts(): void
     {
         $request = $this->content(['status' => 'awaiting_approval', 'draft_content' => 'Some copy.']);
         $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'x', 'requested_at' => now()]);
+        $this->loginAsAdmin();
 
-        $this->assertStringContainsString('Waiting on Dr Cara Byrne', $this->stage($request));
+        $this->get(route('admin.requests.show', $request))
+            ->assertSeeInOrder(['data-facts', 'Clinical sign-off', 'With Dr Cara Byrne'], false);
     }
 
-    public function test_approved_without_addresses_asks_for_them_then_live(): void
+    public function test_signed_off_copy_names_who_signed_it(): void
     {
-        $stage = $this->stage($this->content(['status' => 'approved']));
+        $request = $this->content(['status' => 'awaiting_approval', 'draft_content' => 'Some copy.']);
+        $request->approvers()->create([
+            'name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'status' => 'approved', 'responded_at' => now(),
+            'approved_content_hash' => $request->draftContentHash(), 'approved_content_snapshot' => 'Some copy.',
+        ]);
+        $this->loginAsAdmin();
 
-        $this->assertStringContainsString('Publish, record', $stage);
-        $this->assertStringContainsString('then mark it Live', $stage);
-    }
-
-    public function test_approved_with_every_address_recorded_just_needs_marking_live(): void
-    {
-        $stage = $this->stage($this->content(['status' => 'approved', 'published_url' => 'https://hcrg.test/page']));
-
-        $this->assertStringContainsString('Mark it Live', $stage);
-        $this->assertStringNotContainsString('Publish, record', $stage);
+        $this->get(route('admin.requests.show', $request))
+            ->assertSeeInOrder(['Clinical sign-off', 'Signed off', 'by Dr Cara Byrne'], false);
     }
 
     public function test_a_paused_request_shows_where_it_will_pick_up(): void
