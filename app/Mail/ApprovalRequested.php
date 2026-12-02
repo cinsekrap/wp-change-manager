@@ -102,6 +102,10 @@ class ApprovalRequested extends Mailable
                 'deadlineDate' => $this->changeRequest->deadline_date,
                 'approvalUrl' => route('approval.show', $this->approver->token),
                 'askedAgain' => $this->askedAgain,
+                // Content needs one clinician: whoever answers first decides.
+                'otherClinicians' => $this->changeRequest->isContentRequest() && $this->approver->exists
+                    ? $this->changeRequest->approvers()->where('id', '!=', $this->approver->id)->count()
+                    : 0,
                 'theirNotes' => $this->askedAgain === self::ASKED_FOR_CHANGES ? $this->approver->notes : null,
                 'siteNames' => $this->changeRequest->isContentRequest()
                     ? $this->changeRequest->allSites()->pluck('name')->join(', ')

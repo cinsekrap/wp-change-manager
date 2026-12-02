@@ -30,6 +30,11 @@ class ApprovalController extends Controller
             return view('public.approval-group-satisfied', compact('approver', 'changeRequest'));
         }
 
+        // Content: the first clinician to answer decides.
+        if ($decider = $this->decidedByColleague($changeRequest, $approver)) {
+            return view('public.approval-group-satisfied', compact('approver', 'changeRequest', 'decider'));
+        }
+
         $queue = $this->getApproverQueue($approver);
 
         return view('public.approval', compact('approver', 'changeRequest', 'queue'));
@@ -78,6 +83,11 @@ class ApprovalController extends Controller
             return view('public.approval-group-satisfied', compact('approver', 'changeRequest'));
         }
 
+        // A colleague answered first, between this page loading and the click.
+        if ($decider = $this->decidedByColleague($changeRequest, $approver)) {
+            return view('public.approval-group-satisfied', compact('approver', 'changeRequest', 'decider'));
+        }
+
         // The page posts a fingerprint of the copy it showed. If the draft has
         // been edited since, approving now would put the clinician's name to
         // text they never read — show them the new version instead. A form
@@ -122,10 +132,15 @@ class ApprovalController extends Controller
             ApprovalWorkflowService::handleGroupSatisfied($changeRequest, $approver);
         }
 
-        // Auto-advance to approved if all approvers have approved. Whoever
-        // suggested content hears when a clinician asks for changes, so they
-        // hear when the copy is approved too.
-        if ($changeRequest->approvalsAllApproved()) {
+        // On content one approval decides: the others no longer need to answer.
+        if ($request->status === 'approved' && $changeRequest->isContentRequest()) {
+            ApprovalWorkflowService::handleContentApproved($changeRequest, $approver);
+        }
+
+        // Auto-advance to approved: every approver on a change request, the
+        // first clinician on content. Whoever suggested content hears when a
+        // clinician asks for changes, so they hear when the copy is approved too.
+        if ($changeRequest->isContentRequest() ? $changeRequest->isCopySignedOff() : $changeRequest->approvalsAllApproved()) {
             ApprovalWorkflowService::advanceToApproved(
                 $changeRequest,
                 userId: null,
@@ -173,5 +188,20 @@ class ApprovalController extends Controller
             ])
             ->values()
             ->toArray();
+    }
+
+    /**
+     * On content the first clinician to answer decides. Whoever that was, if
+     * it wasn't this approver.
+     */
+    private function decidedByColleague($changeRequest, ChangeRequestApprover $approver): ?ChangeRequestApprover
+    {
+        if (! $changeRequest->isContentRequest()) {
+            return null;
+        }
+
+        $decider = $changeRequest->clinicalDecider();
+
+        return $decider && ! $decider->is($approver) ? $decider : null;
     }
 }

@@ -7,7 +7,10 @@
 @if($approver->isPending() && $canDecide)
     {{-- When they were asked, so whoever is holding things up is visible. --}}
     <p class="text-xs text-gray-500 mt-0.5">
-        @if($approver->requested_at && blank($approver->token))
+        @if($approver->requested_at && blank($approver->token) && $isContent && $changeRequest->isCopySignedOff())
+            {{-- Content needs one clinician; another answered first. --}}
+            Not needed — {{ $changeRequest->clinicalDecider()?->displayName() ?? 'a colleague' }} approved it
+        @elseif($approver->requested_at && blank($approver->token))
             {{-- Withdrawn when a colleague asked for changes (or the group was
                  satisfied); a revision of content gives them a new one. --}}
             Link withdrawn{{ $isContent ? ' — they get the revised copy when you send it' : '' }}

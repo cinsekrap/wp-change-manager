@@ -280,6 +280,10 @@
                     We have also asked {{ $groupMembers->pluck('name')->join(', ', ' and ') }} from your group.
                 @endif
             </p>
+        @elseif($otherApprovers->count() > 0 && $changeRequest->isContentRequest())
+            <p class="text-sm text-gray-600">
+                We have also asked {{ $otherApprovers->count() }} other {{ Str::plural('clinician', $otherApprovers->count()) }}. Only one of you needs to check it: the first to answer decides, and we'll let the others know.
+            </p>
         @elseif($otherApprovers->count() > 0)
             <p class="text-sm text-gray-600">
                 We have also asked {{ $otherApprovers->count() }} other {{ Str::plural('person', $otherApprovers->count()) }} for their approval. All approvers must approve before {{ $approvalOutcome }}.
