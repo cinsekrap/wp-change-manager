@@ -112,11 +112,10 @@ class UiNavigationTest extends TestCase
 
         $links = strpos($html, 'id="configDropdown"');
         $user = strpos($html, 'id="userDropdown"');
-        $justify = strpos($html, 'justify-between');
 
-        // It is pushed right by the justify-between row, so it has to come after
-        // the link group closes rather than inside it.
+        // It is pushed right by its own ml-auto, so it has to come after the
+        // link group closes rather than inside it.
         $this->assertLessThan($user, $links);
-        $this->assertLessThan($links, $justify);
+        $this->assertStringContainsString('class="relative ml-auto" id="userDropdown"', $html);
     }
 }
