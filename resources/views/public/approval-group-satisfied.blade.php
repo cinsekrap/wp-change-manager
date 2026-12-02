@@ -11,7 +11,11 @@
     </div>
 
     <h1 class="page-title mb-2">Approval no longer needed</h1>
+    @if(isset($decider))
+    <p class="text-gray-600 mb-6">Hi {{ $approver->displayName() }}, {{ $decider->displayName() }} has already {{ $decider->status === 'approved' ? 'approved' : 'asked for changes to' }} {{ $changeRequest->subjectDescription() }} ({{ $changeRequest->reference }}). Only one clinician needs to check it, so we don't need you to.</p>
+    @else
     <p class="text-gray-600 mb-6">Hi {{ $approver->displayName() }}, another member of the <strong>{{ $approver->group }}</strong> group has already responded to {{ $changeRequest->subjectDescription() }} ({{ $changeRequest->reference }}). Your approval is no longer needed.</p>
+    @endif
 
     <p class="text-sm text-gray-500">You can close this page.</p>
 

@@ -12,9 +12,8 @@
         ? 'This content is live. Changing the copy takes it back to Being Written, and it needs clinical sign-off again before you mark it Live.'
         : 'Changing the copy takes it back to Being Written, and it needs clinical sign-off again.';
 
-    // Locked only when every approver has signed off this exact text. A
-    // partial sign-off still binds to the copy, so editing withdraws it —
-    // but the designer must be able to act on a "no" without unlocking.
+    // Locked once a clinician has signed off this exact text — one is enough,
+    // the first to answer decides. A "no" leaves it unlocked to revise.
     $signedOff = $changeRequest->isCopySignedOff();
     $locked = $signedOff && !request()->boolean('unlock_draft');
     $currentHash = $changeRequest->draftContentHash();
@@ -125,7 +124,7 @@
                     </li>
                 @endforeach
             </ul>
-            <p class="text-sm text-amber-700">Save your revision, then use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar — the new version goes to every approver.</p>
+            <p class="text-sm text-amber-700">Save your revision, then use <strong class="font-semibold">Email the copy for approval</strong> in the sidebar — the new version goes to every approver, and the first to answer decides.</p>
         </div>
     @elseif($lastRound->isNotEmpty())
         {{-- Saving the revision resets their answers for the next round. What

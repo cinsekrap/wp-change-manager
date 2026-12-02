@@ -18,7 +18,9 @@
             @if($changeRequest->approval_overridden)
                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">Overridden</span>
             @elseif($changeRequest->approvers->isNotEmpty())
-                @if($changeRequest->approvalsAllApproved())
+                @if($isContent && $changeRequest->isCopySignedOff())
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">Approved</span>
+                @elseif(!$isContent && $changeRequest->approvalsAllApproved())
                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">All approved</span>
                 @elseif($isContent && $hasRejection)
                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700">Changes asked for</span>

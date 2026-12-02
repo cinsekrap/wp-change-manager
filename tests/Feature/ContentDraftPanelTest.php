@@ -86,20 +86,18 @@ class ContentDraftPanelTest extends TestCase
 
     // --- Out for sign-off ------------------------------------------------------
 
-    public function test_while_out_with_clinicians_the_strip_says_who_has_it_and_who_signed(): void
+    public function test_one_clinicians_approval_signs_off_the_copy(): void
     {
+        // The first answer decides: a colleague still holding a link (only on
+        // requests from before that rule) doesn't leave it out for sign-off.
         $request = $this->content();
         $this->approve($request, 'Dr Helen Johal', '2026-11-04 09:00:00');
         $pending = $request->approvers()->create(['name' => 'Dr Cara Byrne', 'email' => 'c@example.nhs.uk', 'token' => 'abc']);
         $pending->forceFill(['created_at' => '2026-11-01 12:00:00', 'requested_at' => '2026-11-02 12:00:00'])->save();
 
         $this->page($request)
-            ->assertSee('Out for clinical sign-off')
-            ->assertSee('With Dr Cara Byrne since 2 Nov 2026')
-            ->assertSee('Dr Helen Johal approved this version on 4 Nov 2026')
-            ->assertSee('Their link always shows the copy as it stands', false)
-            // Saving asks first, because the clinician approves whatever it says.
-            ->assertSee('data-confirm="This withdraws the clinical approval already given to this copy. Dr Cara Byrne will see the new version when they open their link. Continue?"', false);
+            ->assertDontSee('Out for clinical sign-off')
+            ->assertSee('Approved and locked');
     }
 
     public function test_saving_asks_first_while_a_clinician_has_the_copy(): void

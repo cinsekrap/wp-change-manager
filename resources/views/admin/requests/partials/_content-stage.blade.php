@@ -56,7 +56,7 @@
             ! $hasCopy => $approvers->isEmpty()
                 ? 'Write the <a href="#draft" class="underline font-medium">copy</a>, then choose a clinical approver and send it.'
                 : 'Write the <a href="#draft" class="underline font-medium">copy</a>, then email it to '.$names($approvers).' with <strong class="font-semibold">Email the copy for approval</strong>.',
-            $changeRequest->isCopySignedOff() => 'Every clinician has signed off this copy. Move it to Approved.',
+            $changeRequest->isCopySignedOff() => e($changeRequest->clinicalDecider()?->displayName() ?? 'A clinician').' has signed off this copy. Move it to Approved.',
             $approvers->isEmpty() => 'Choose a clinical approver in the sidebar and send the copy.',
             $out->isNotEmpty() => 'Waiting on '.$names($out).'.'.($unasked->isNotEmpty() ? ' '.$emailThem($unasked) : ' Nothing to do until they reply.'),
             $unasked->isNotEmpty() => $emailThem($unasked),

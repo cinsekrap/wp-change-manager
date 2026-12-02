@@ -230,6 +230,10 @@ class EmailTemplateController extends Controller
                 'name' => 'Dr Cara Byrne — Lead Nurse',
                 'email' => 'c.byrne@nhs.net',
             ])),
+            'content-approved-by-colleague' => new \App\Mail\ContentApprovedByColleague($sample, $sampleApprover, new ChangeRequestApprover([
+                'name' => 'Dr Cara Byrne — Lead Nurse',
+                'email' => 'c.byrne@nhs.net',
+            ])),
             'content-published' => new \App\Mail\ContentPublished($sample),
             'watch-confirmation' => new \App\Mail\WatchConfirmation($sample, $sampleWatcher),
             // These two are in config but had no preview; generating the list surfaced them.

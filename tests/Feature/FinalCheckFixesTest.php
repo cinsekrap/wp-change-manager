@@ -120,20 +120,19 @@ class FinalCheckFixesTest extends TestCase
         $this->post(route('approval.respond', $helen->token), ['status' => 'rejected', 'notes' => 'Add a caveat.']);
         $this->assertSame('in_progress', $request->fresh()->status);
 
-        // The revision goes back to both of them, and both approve it.
+        // The revision goes back to both of them; the first to approve decides.
         $this->loginAsAdmin();
         $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Version two, with a caveat.']);
         $this->post(route('admin.requests.send-approval', $request))->assertSessionHas('success');
-        foreach ([$helen, $cara] as $approver) {
-            $this->post(route('approval.respond', $approver->fresh()->token), ['status' => 'approved'])->assertSuccessful();
-        }
+        $this->post(route('approval.respond', $helen->fresh()->token), ['status' => 'approved'])->assertSuccessful();
         $this->assertSame('approved', $request->fresh()->status);
+        $this->assertNull($cara->fresh()->token, 'Cara is no longer needed');
 
         $history = $this->history($request);
         $this->assertSame(1, substr_count($history, 'Dr Helen Johal asked for changes'));
         $this->assertSame(1, substr_count($history, 'Add a caveat.'));
         $this->assertStringContainsString('Dr Helen Johal approved this version', $history);
-        $this->assertStringContainsString('Dr Cara Byrne approved this version', $history);
+        $this->assertStringNotContainsString('Dr Cara Byrne approved', $history);
         $this->assertStringNotContainsString('Consultant Podiatrist', $history);
         $this->assertStringNotContainsString('Asked for changes:', $history);
 
@@ -145,8 +144,8 @@ class FinalCheckFixesTest extends TestCase
         $history = $this->history($request->fresh());
         $this->assertStringContainsString('Dr Helen Johal asked for changes', $history);
         $this->assertStringContainsString('Dr Helen Johal approved an earlier version', $history);
-        $this->assertStringContainsString('Dr Cara Byrne approved an earlier version', $history);
-        $this->assertSame(3, $request->fresh()->approvalDecisions()->count());
+        $this->assertStringContainsString('No longer needed: Your first podiatry appointment', $history);
+        $this->assertSame(2, $request->fresh()->approvalDecisions()->count());
     }
 
     public function test_answers_given_before_logging_began_still_show(): void
@@ -251,16 +250,19 @@ class FinalCheckFixesTest extends TestCase
         $helen = $this->out($request, 'Dr Helen Johal — Consultant Podiatrist', 'helen@example.nhs.uk');
         $cara = $this->out($request, 'Dr Cara Byrne — Lead Nurse', 'cara@example.nhs.uk');
 
-        $this->post(route('approval.respond', $cara->token), ['status' => 'approved']);
+        // Round one: Helen asks for changes. Round two: Cara approves the revision.
         $this->post(route('approval.respond', $helen->token), ['status' => 'rejected', 'notes' => 'No.']);
-
         $this->loginAsAdmin();
+        $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Version two.']);
+        $this->post(route('admin.requests.send-approval', $request));
+        $this->post(route('approval.respond', $cara->fresh()->token), ['status' => 'approved']);
+
         $before = $this->get(route('admin.dashboard'))->viewData('approvals');
         $this->assertSame(2, $before['responded']);
         $this->assertSame(1, $before['rejected']);
         $this->assertNotNull($before['avg_response_days']);
 
-        $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Version two.', 'void_approval' => '1']);
+        $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Version three.', 'void_approval' => '1']);
 
         $after = $this->get(route('admin.dashboard'))->viewData('approvals');
         $this->assertSame(2, $after['responded']);
@@ -306,7 +308,9 @@ class FinalCheckFixesTest extends TestCase
         $request = $this->content();
         $helen = $this->out($request, 'Dr Helen Johal — Consultant Podiatrist', 'helen@example.nhs.uk');
         $this->out($request, 'Dr Cara Byrne — Lead Nurse', 'cara@example.nhs.uk');
-        $this->post(route('approval.respond', $helen->token), ['status' => 'approved']);
+        // Approved but still waiting on Cara: only older requests are in this
+        // state, from before the first answer decided.
+        $helen->update(['status' => 'approved', 'responded_at' => now(), 'token' => null, 'approved_content_hash' => $request->draftContentHash()]);
 
         $this->loginAsAdmin();
         $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Version two.', 'void_approval' => '1']);

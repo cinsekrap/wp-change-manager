@@ -152,10 +152,15 @@ class ApproverController extends Controller
             ApprovalWorkflowService::handleGroupSatisfied($changeRequest, $approver);
         }
 
-        // Auto-advance once everyone has approved. advanceToApproved decides
-        // which statuses can move, including content waiting on a clinician.
+        // On content the first answer decides, so the others are let go.
+        if ($request->status === 'approved' && $changeRequest->isContentRequest()) {
+            ApprovalWorkflowService::handleContentApproved($changeRequest, $approver);
+        }
+
+        // Auto-advance once everyone has approved — on content, once one
+        // clinician has. advanceToApproved decides which statuses can move.
         $changeRequest->refresh();
-        if ($changeRequest->approvalsAllApproved()) {
+        if ($changeRequest->isContentRequest() ? $changeRequest->isCopySignedOff() : $changeRequest->approvalsAllApproved()) {
             $before = $changeRequest->status;
             ApprovalWorkflowService::advanceToApproved($changeRequest, auth()->id());
 

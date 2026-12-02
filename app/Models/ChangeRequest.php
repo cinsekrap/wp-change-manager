@@ -224,14 +224,27 @@ class ChangeRequest extends Model
     }
 
     /**
-     * Has every approver signed off exactly this copy? Only then is the draft
-     * locked. Partial approval is not approval: if one clinician has said no,
-     * the designer has to be able to act on it without the page reading as
-     * "approved and locked" because the others said yes.
+     * Has a clinician signed off exactly this copy? Only then is the draft
+     * locked. One is enough: the first clinician to answer decides, and the
+     * others are told they are no longer needed. A "no" from whoever answered
+     * first sends it back to the designer instead.
      */
     public function isCopySignedOff(): bool
     {
-        return $this->hasBoundApproval() && $this->approvalsAllApproved();
+        return $this->hasBoundApproval()
+            && ! $this->approvers()->where('status', 'rejected')->exists();
+    }
+
+    /**
+     * The clinician whose answer decided this copy — whoever approved it, or
+     * asked for changes to it — or null while nobody has.
+     */
+    public function clinicalDecider(): ?ChangeRequestApprover
+    {
+        $hash = $this->draftContentHash();
+
+        return $this->approvers->first(fn ($a) => $a->status === 'rejected')
+            ?? $this->approvers->first(fn ($a) => $a->status === 'approved' && $hash !== null && $a->approved_content_hash === $hash);
     }
 
     /**

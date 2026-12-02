@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\ApprovalRequested;
+use App\Mail\ContentApprovedByColleague;
 use App\Models\ChangeRequest;
 use App\Models\ChangeRequestApprover;
 use App\Models\Site;
@@ -67,61 +68,162 @@ class ContentMixedApprovalTest extends TestCase
         ]))->assertOk();
     }
 
+    /**
+     * A mixed verdict left by older versions, when every clinician had to
+     * approve: two said yes, one asked for changes. The first answer decides
+     * now, so this can no longer happen — but requests in this state exist.
+     */
     private function twoYesOneNo(): ChangeRequest
     {
         $request = $this->sentForApproval();
-        $this->respond($request, 'Dr Ama Owusu', 'approved');
-        $this->respond($request, 'Dr Ben Hale', 'approved');
-        $this->respond($request, 'Dr Cara Byrne', 'rejected', 'The dosage line needs a caveat.');
+        $hash = $request->draftContentHash();
+
+        foreach (['Dr Ama Owusu', 'Dr Ben Hale'] as $name) {
+            $request->approvers()->where('name', $name)->update([
+                'status' => 'approved', 'responded_at' => now(), 'token' => null,
+                'approved_content_hash' => $hash, 'approved_content_snapshot' => 'Version one.',
+            ]);
+        }
+        $request->approvers()->where('name', 'Dr Cara Byrne')->update([
+            'status' => 'rejected', 'responded_at' => now(), 'token' => null, 'notes' => 'The dosage line needs a caveat.',
+        ]);
+        $request->update(['status' => 'in_progress']);
+
+        // Older answers were backfilled into the decision record on upgrade.
+        foreach ($request->approvers()->get() as $approver) {
+            \App\Services\ApprovalWorkflowService::recordDecision($request, $approver, 'pending');
+        }
 
         return $request->fresh();
     }
 
-    public function test_one_rejection_among_approvals_returns_the_copy_to_the_designer(): void
-    {
-        $request = $this->twoYesOneNo();
-
-        $this->assertSame('in_progress', $request->status);
-        // Two clinicians signed this text, but it is not approved.
-        $this->assertTrue($request->hasBoundApproval());
-        $this->assertFalse($request->isCopySignedOff());
-    }
-
-    public function test_partially_approved_copy_is_not_shown_as_locked(): void
-    {
-        $request = $this->twoYesOneNo();
-
-        $this->loginAsAdmin();
-        $this->get(route('admin.requests.show', $request))
-            ->assertOk()
-            ->assertDontSee('Approved and locked')
-            ->assertDontSee('Unlock for editing')
-            ->assertSee('Changes asked for')
-            ->assertSee('Dr Cara Byrne asked for changes to this version.')
-            ->assertSee('Dr Ama Owusu and Dr Ben Hale have approved it')
-            ->assertSee('name="draft_content"', false);
-    }
-
-    public function test_fully_approved_copy_is_still_locked(): void
+    /** Emailed to every approver, as Send for approval does. */
+    private function emailedToAll(): ChangeRequest
     {
         $request = $this->sentForApproval();
-        foreach (array_keys(self::APPROVERS) as $name) {
-            $this->respond($request, $name, 'approved');
-        }
+        $this->loginAsAdmin();
+        $this->post(route('admin.requests.send-approval', $request));
+
+        return $request->fresh();
+    }
+
+    // --- The first answer decides ---------------------------------------------
+
+    public function test_the_first_approval_decides_and_lets_the_others_go(): void
+    {
+        $request = $this->emailedToAll();
+        $ben = $request->approvers()->where('name', 'Dr Ben Hale')->first();
+        $benToken = $ben->token;
+
+        $this->respond($request, 'Dr Ama Owusu', 'approved');
         $request->refresh();
 
         $this->assertSame('approved', $request->status);
         $this->assertTrue($request->isCopySignedOff());
+        $this->assertSame('Dr Ama Owusu', $request->clinicalDecider()->name);
+
+        // The others are told, and their links stop working.
+        foreach (['b.hale@example.nhs.uk', 'c.byrne@example.nhs.uk'] as $email) {
+            Mail::assertSent(ContentApprovedByColleague::class, fn ($mail) => $mail->hasTo($email)
+                && str_contains($mail->render(), 'Dr Ama Owusu has checked and approved'));
+        }
+        $this->assertNull($ben->fresh()->token);
+        $this->assertSame('pending', $ben->fresh()->status);
+    }
+
+    public function test_a_link_answered_by_a_colleague_says_so(): void
+    {
+        // A page loaded before the colleague answered, then submitted.
+        $request = $this->sentForApproval();
+        $ben = $request->approvers()->where('name', 'Dr Ben Hale')->first();
+        $request->approvers()->where('name', 'Dr Ama Owusu')->update([
+            'status' => 'approved', 'responded_at' => now(), 'token' => null,
+            'approved_content_hash' => $request->draftContentHash(),
+        ]);
+
+        $this->get(route('approval.show', $ben->token))
+            ->assertOk()
+            ->assertSee('Dr Ama Owusu has already approved');
+        $this->post(route('approval.respond', $ben->token), ['status' => 'rejected', 'notes' => 'Late.'])
+            ->assertOk()
+            ->assertSee('Only one clinician needs to check it');
+
+        $this->assertSame('pending', $ben->fresh()->status, 'A late answer changes nothing');
+    }
+
+    public function test_the_first_request_for_changes_decides(): void
+    {
+        $request = $this->sentForApproval();
+        $this->respond($request, 'Dr Cara Byrne', 'rejected', 'Needs a caveat.');
+        $request->refresh();
+
+        $this->assertSame('in_progress', $request->status);
+        $this->assertFalse($request->isCopySignedOff());
+        $this->assertNull($request->approvers()->where('name', 'Dr Ama Owusu')->value('token'));
+    }
+
+    public function test_an_approval_recorded_by_an_admin_decides_too(): void
+    {
+        $request = $this->sentForApproval();
+        $ama = $request->approvers()->where('name', 'Dr Ama Owusu')->first();
+
+        $this->loginAsAdmin();
+        $this->patch(route('admin.requests.approvers.update', [$request, $ama]), [
+            'status' => 'approved',
+            'responded_at' => now()->format('Y-m-d H:i'),
+        ])->assertSessionHas('success');
+
+        $this->assertSame('approved', $request->fresh()->status);
+        $this->assertNull($request->approvers()->where('name', 'Dr Ben Hale')->value('token'));
+    }
+
+    public function test_the_approval_page_says_the_first_answer_decides(): void
+    {
+        $request = $this->sentForApproval();
+        $ama = $request->approvers()->where('name', 'Dr Ama Owusu')->first();
+
+        $this->get(route('approval.show', $ama->token))
+            ->assertSee('the first to answer decides')
+            ->assertDontSee('All approvers must approve');
+
+        $this->loginAsAdmin();
+        $this->post(route('admin.requests.send-approval', $request->fresh()));
+        Mail::assertSent(ApprovalRequested::class, fn ($mail) => $mail->hasTo('a.owusu@example.nhs.uk')
+            && str_contains($mail->render(), "We've also asked 2 colleagues; only one of you needs to check it"));
+    }
+
+    public function test_approved_copy_is_locked(): void
+    {
+        $request = $this->emailedToAll();
+        $this->respond($request, 'Dr Ama Owusu', 'approved');
 
         $this->loginAsAdmin();
         $this->get(route('admin.requests.show', $request))
             ->assertSee('Approved and locked')
-            ->assertDontSee('Changes asked for');
+            ->assertSee('Not needed — Dr Ama Owusu approved it');
 
         // And the server still refuses an edit that does not acknowledge it.
         $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Sneaky change.'])
             ->assertSessionHasErrors('draft_content');
         $this->assertSame('Version one.', $request->fresh()->draft_content);
+    }
+
+    // --- Requests left mixed by older versions ----------------------------------
+
+    public function test_an_old_mixed_verdict_is_not_shown_as_locked(): void
+    {
+        $request = $this->twoYesOneNo();
+
+        // Two clinicians signed this text, but one asked for changes.
+        $this->assertTrue($request->hasBoundApproval());
+        $this->assertFalse($request->isCopySignedOff());
+
+        $this->loginAsAdmin();
+        $this->get(route('admin.requests.show', $request))
+            ->assertOk()
+            ->assertDontSee('Approved and locked')
+            ->assertSee('Changes asked for')
+            ->assertSee('name="draft_content"', false);
     }
 
     public function test_revising_the_copy_reopens_every_approver(): void
@@ -161,17 +263,13 @@ class ContentMixedApprovalTest extends TestCase
         }
         $this->assertSame('awaiting_approval', $request->fresh()->status);
 
-        foreach (array_keys(self::APPROVERS) as $name) {
-            $this->respond($request, $name, 'approved');
-        }
+        // Whoever answers first decides — here, the clinician who asked for it.
+        $this->respond($request, 'Dr Cara Byrne', 'approved');
 
         $request->refresh();
         $this->assertSame('approved', $request->status);
         $this->assertTrue($request->isCopySignedOff());
-        $this->assertSame(
-            ['Version two, with the caveat.'],
-            $request->approvers->pluck('approved_content_snapshot')->unique()->values()->all(),
-        );
+        $this->assertSame('Version two, with the caveat.', $request->clinicalDecider()->approved_content_snapshot);
     }
 
     public function test_a_rejection_before_the_others_respond_does_not_strand_them(): void
@@ -190,9 +288,7 @@ class ContentMixedApprovalTest extends TestCase
             Mail::assertSent(ApprovalRequested::class, fn ($mail) => $mail->hasTo($email));
         }
 
-        foreach (array_keys(self::APPROVERS) as $name) {
-            $this->respond($request, $name, 'approved');
-        }
+        $this->respond($request, 'Dr Ama Owusu', 'approved');
 
         $this->assertSame('approved', $request->fresh()->status);
     }
@@ -346,5 +442,23 @@ class ContentMixedApprovalTest extends TestCase
         $this->assertSame('in_progress', $request->status);
         $this->assertSame(['pending'], $request->approvers->pluck('status')->unique()->values()->all());
         $this->assertStringContainsString('Email the copy for approval (3)', $html);
+    }
+
+    public function test_upgrading_lets_the_others_go_where_one_has_already_approved(): void
+    {
+        // Out for approval under the old rule: Ama has approved, the others
+        // still hold links.
+        $signedOff = $this->emailedToAll();
+        $signedOff->approvers()->where('name', 'Dr Ama Owusu')->update([
+            'status' => 'approved', 'token' => null, 'approved_content_hash' => $signedOff->draftContentHash(),
+        ]);
+        // Nobody has answered this one yet.
+        $waiting = $this->emailedToAll();
+
+        $migration = require database_path('migrations/2026_12_05_000001_let_other_clinicians_go_once_one_has_approved.php');
+        $migration->up();
+
+        $this->assertSame(0, $signedOff->approvers()->whereNotNull('token')->count());
+        $this->assertSame(3, $waiting->approvers()->whereNotNull('token')->count());
     }
 }

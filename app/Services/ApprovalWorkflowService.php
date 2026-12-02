@@ -348,6 +348,34 @@ class ApprovalWorkflowService
     }
 
     /**
+     * A clinician approved the copy. The first answer decides, so everyone
+     * else asked about this version is told they are no longer needed and
+     * their link stops working. Anyone chosen but never emailed has nothing
+     * to be told.
+     */
+    public static function handleContentApproved(
+        ChangeRequest $changeRequest,
+        ChangeRequestApprover $approver,
+    ): void {
+        $others = $changeRequest->approvers()
+            ->where('status', 'pending')
+            ->where('id', '!=', $approver->id)
+            ->get();
+
+        foreach ($others as $other) {
+            if ($other->isOutForDecision() && $other->email) {
+                EmailLog::dispatch(
+                    $other->email,
+                    new \App\Mail\ContentApprovedByColleague($changeRequest, $other, $approver),
+                    $changeRequest,
+                );
+            }
+
+            $other->update(['token' => null]);
+        }
+    }
+
+    /**
      * Handle a group approval being satisfied.
      *
      * Notifies remaining pending group members that their approval is no
