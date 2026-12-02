@@ -49,12 +49,20 @@
 
 @if($approver->isPending() && $canDecide)
     <div class="mt-2 pt-2 border-t border-gray-100">
-        @if($approver->requested_at && $approver->canBeEmailed() && !in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES))
-            <form method="POST" action="{{ route('admin.requests.approvers.resend', [$changeRequest, $approver]) }}" class="mb-2">
-                @csrf
-                <button type="submit" class="text-xs text-primary hover:underline">Resend email</button>
+        {{-- The everyday actions, as buttons. Recording an answer for them is
+             rare, so it waits behind its own toggle. --}}
+        <div class="flex flex-wrap gap-2">
+            @if($approver->requested_at && $approver->canBeEmailed() && !in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES))
+                <form method="POST" action="{{ route('admin.requests.approvers.resend', [$changeRequest, $approver]) }}">
+                    @csrf
+                    <button type="submit" class="btn btn-secondary btn-sm">Resend email</button>
+                </form>
+            @endif
+            <form method="POST" action="{{ route('admin.requests.approvers.remove', [$changeRequest, $approver]) }}" data-confirm="Remove this approver?">
+                @csrf @method('DELETE')
+                <button type="submit" class="btn btn-danger btn-sm">Remove</button>
             </form>
-        @endif
+        </div>
 
         @php
             // What recording a "no" actually does, so the button can say it.
@@ -75,7 +83,9 @@
                 $rejectConfirm = $rejectionMoves ? 'Decline '.$changeRequest->reference.($requester ? ' and email '.$requester : '').'?' : '';
             }
         @endphp
-        <form method="POST" action="{{ route('admin.requests.approvers.update', [$changeRequest, $approver]) }}" class="space-y-2"
+        <details class="mt-2" @if($errors->has('responded_at')) open @endif>
+        <summary class="text-xs text-primary cursor-pointer hover:underline">Record their answer</summary>
+        <form method="POST" action="{{ route('admin.requests.approvers.update', [$changeRequest, $approver]) }}" class="space-y-2 mt-2"
               data-decision-form
               data-reject-label="{{ $rejectLabel }}"
               data-reject-help="{{ $rejectHelp }}"
@@ -102,10 +112,7 @@
             <p class="text-xs text-gray-600 hidden" data-decision-help></p>
             <button type="submit" class="btn btn-primary btn-sm w-full" data-decision-button>Record decision</button>
         </form>
-        <form method="POST" action="{{ route('admin.requests.approvers.remove', [$changeRequest, $approver]) }}" class="mt-1" data-confirm="Remove this approver?">
-            @csrf @method('DELETE')
-            <button type="submit" class="text-red-500 hover:text-red-700 text-xs">Remove</button>
-        </form>
+        </details>
     </div>
 @elseif(!$approver->isPending() && $approver->recordedByUser)
     <p class="text-xs text-gray-400 mt-1">Recorded by {{ $approver->recordedByUser->name }}</p>

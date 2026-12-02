@@ -69,7 +69,7 @@
 @endphp
 
 @if($current !== false)
-<nav aria-label="Content stage" class="card card-body mb-6 py-4">
+<nav aria-label="Content stage" class="mt-3">
     <ol class="flex flex-wrap items-center gap-x-1 gap-y-2 text-xs">
         @foreach($stages as $key => $label)
             @php $i = $loop->index; @endphp
@@ -92,11 +92,11 @@
     </ol>
 
     @if($paused)
-        <p class="mt-3 text-sm text-amber-700">
+        <p class="mt-2 text-sm text-amber-700">
             {{ $changeRequest->status === 'on_hold' ? 'On hold' : 'Waiting on the requester' }} — it picks up from {{ $stages[$stage] }}.
         </p>
     @elseif($next)
-        <p class="mt-3 text-sm text-gray-700"><span class="font-semibold">Next:</span> {!! $next !!}</p>
+        <p class="mt-2 text-sm text-gray-700"><span class="font-semibold">Next:</span> {!! $next !!}</p>
     @endif
 </nav>
 @endif

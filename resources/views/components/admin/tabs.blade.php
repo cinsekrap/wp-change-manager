@@ -3,23 +3,27 @@
 {{-- The request page carries eleven cards. They all apply, but not at once: what
      you are working on, what you are working from, and what has happened are
      three different questions. --}}
-<div class="border-b border-gray-200 mb-6" data-tabs>
-    <nav class="flex gap-1 -mb-px" role="tablist" aria-label="Request sections">
+{{-- Folder tabs on a tray: the selected tab is the same surface as the tray
+     its cards sit on, so it reads as what you are looking at, not a row of
+     links above it. --}}
+<div data-tabs>
+    <nav class="relative z-10 flex gap-1 -mb-px" role="tablist" aria-label="Request sections">
         @foreach($tabs as $key => $label)
             <button type="button" data-tab="{{ $key }}" role="tab" id="tab-{{ $key }}"
                 aria-controls="panel-{{ $key }}" aria-selected="{{ $loop->first ? 'true' : 'false' }}"
                 tabindex="{{ $loop->first ? '0' : '-1' }}"
-                class="px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors
+                class="px-4 py-2.5 text-sm font-semibold rounded-t-lg border border-b-0 transition-colors
                        {{ $loop->first
-                            ? 'border-primary text-primary'
-                            : 'border-transparent text-gray-500 hover:text-gray-700' }}">
+                            ? 'bg-gray-100 border-gray-200 text-gray-900'
+                            : 'border-transparent text-gray-500 hover:text-gray-800 hover:bg-gray-100/60' }}">
                 {{ $label }}
             </button>
         @endforeach
     </nav>
+    <div class="bg-gray-100 border border-gray-200 rounded-b-xl rounded-tr-xl p-3 sm:p-4">
+        {{ $slot }}
+    </div>
 </div>
-
-{{ $slot }}
 
 <script>
 (function () {
@@ -41,10 +45,8 @@
     function show(key) {
         buttons.forEach(function (b) {
             var on = b.dataset.tab === key;
-            b.classList.toggle('border-primary', on);
-            b.classList.toggle('text-primary', on);
-            b.classList.toggle('border-transparent', !on);
-            b.classList.toggle('text-gray-500', !on);
+            ['bg-gray-100', 'border-gray-200', 'text-gray-900'].forEach(function (c) { b.classList.toggle(c, on); });
+            ['border-transparent', 'text-gray-500', 'hover:text-gray-800', 'hover:bg-gray-100/60'].forEach(function (c) { b.classList.toggle(c, !on); });
             b.setAttribute('aria-selected', on ? 'true' : 'false');
             b.tabIndex = on ? 0 : -1;
         });

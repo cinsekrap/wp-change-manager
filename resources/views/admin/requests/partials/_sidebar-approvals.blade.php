@@ -5,7 +5,16 @@
     $isClosed = in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES);
     $hasRejection = $changeRequest->approvers->contains(fn ($a) => $a->status === 'rejected');
     $needsClinician = $isContent && !$isClosed && $changeRequest->approvers->isEmpty() && !$changeRequest->approval_overridden;
-    $approvalsOpen = $changeRequest->approvers->contains(fn ($a) => $a->status !== 'approved')
+    // Emailing the approvers lives with them, not with the status.
+    $unasked = $changeRequest->approvers->filter(fn ($a) => $a->awaitingEmail());
+    $siteApprovers = collect($changeRequest->site?->default_approvers ?? []);
+    $addsSiteApprovers = !$isContent && $changeRequest->approvers->isEmpty() && $siteApprovers->isNotEmpty();
+    $sendable = $isContent
+        ? in_array($changeRequest->status, ['in_progress', 'awaiting_approval']) && !$changeRequest->approval_overridden
+            && $unasked->isNotEmpty() && filled($changeRequest->draft_content)
+        : in_array($changeRequest->status, ['requested', 'requires_referral']) && ($addsSiteApprovers || $unasked->isNotEmpty());
+    $approvalsOpen = $sendable
+        || $changeRequest->approvers->contains(fn ($a) => $a->status !== 'approved')
         || ($needsClinician && in_array($changeRequest->status, ['in_progress', 'awaiting_approval']))
         || $errors->has('responded_at');
 @endphp
@@ -44,6 +53,27 @@
         @error('responded_at')
             <p class="field-error mb-3">{{ $message }}</p>
         @enderror
+
+        @if($sendable)
+            @php $unaskedNames = $unasked->map(fn ($a) => $a->displayName())->join(', ', ' and '); @endphp
+            <form method="POST" action="{{ route('admin.requests.send-approval', $changeRequest) }}" class="mb-4"
+                  data-confirm="{{ $isContent
+                      ? 'Email '.$unaskedNames.' asking them to sign off the copy as it stands?'
+                      : ($addsSiteApprovers
+                          ? 'This adds the site\'s approvers ('.$siteApprovers->pluck('name')->implode(', ').') and emails those with an address. Continue?'
+                          : 'Email '.$unaskedNames.' asking for approval?') }}">
+                @csrf
+                <button type="submit" class="w-full bg-amber-500 text-white px-4 py-2 rounded-lg hover:bg-amber-600 text-sm font-medium transition-colors">
+                    @if($isContent)
+                        Email the copy for approval ({{ $unasked->count() }})
+                    @elseif($addsSiteApprovers)
+                        Add site approvers and email them
+                    @else
+                        Email approvers ({{ $unasked->count() }})
+                    @endif
+                </button>
+            </form>
+        @endif
 
         @if($changeRequest->approval_overridden)
         <div class="mb-3 p-2.5 bg-amber-50 border border-amber-200 rounded-lg" data-override-note>
