@@ -206,4 +206,17 @@ class DashboardAttentionTest extends TestCase
 
         $this->assertSame(0.0, (float) $this->get(route('admin.dashboard'))->viewData('approvals')['avg_response_days']);
     }
+
+    public function test_a_bug_needing_attention_is_named_by_its_summary_with_its_site(): void
+    {
+        $this->loginAsAdmin();
+        $this->request([
+            'request_type' => 'bug', 'page_url' => 'whole-site', 'cpt_slug' => 'issue',
+            'issue_details' => ['summary' => 'The referral form goes blank'],
+        ]);
+
+        $this->get(route('admin.dashboard'))
+            ->assertSee('The referral form goes blank')
+            ->assertSee('· HCRG', false);
+    }
 }
