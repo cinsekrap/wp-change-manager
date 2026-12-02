@@ -61,7 +61,7 @@ return [
         'name' => 'Clinical Approval Requested',
         'description' => 'Sent to a clinician when new content is ready for them to check before it is published.',
         'subject' => 'Please review: {subject}',
-        'body' => 'We have written new content for our website and need a clinician to check it before it is published. Please read the copy and tell us whether it is clinically safe and accurate as written.',
+        'body' => 'We have written some new content and would like you to check it as a subject matter expert. You have been asked for your clinical expertise, not because of which website it will appear on. Please read the copy and tell us whether it is clinically safe and accurate as written.',
         'placeholders' => ['subject', 'reference', 'site_name', 'page_title', 'approver_name', 'requester_name', 'deadline_date'],
     ],
 

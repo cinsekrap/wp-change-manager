@@ -103,6 +103,10 @@ class ApprovalRequested extends Mailable
                 'approvalUrl' => route('approval.show', $this->approver->token),
                 'askedAgain' => $this->askedAgain,
                 // Content needs one clinician: whoever answers first decides.
+                // Clinicians are asked as subject matter experts, so say what in.
+                'expertise' => $this->changeRequest->isContentRequest() && filled($this->approver->email)
+                    ? \App\Models\ClinicalApprover::where('email', $this->approver->email)->first()?->expertise() ?: null
+                    : null,
                 'otherClinicians' => $this->changeRequest->isContentRequest() && $this->approver->exists
                     ? $this->changeRequest->approvers()->where('id', '!=', $this->approver->id)->count()
                     : 0,

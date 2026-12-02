@@ -219,4 +219,32 @@ class ClinicalApproverTest extends TestCase
         // Sign-offs already given name this person; the record must not lose them.
         $this->assertDatabaseHas('clinical_approvers', ['id' => $clinician->id, 'is_active' => false]);
     }
+
+    public function test_clinicians_are_asked_as_experts_not_about_a_site(): void
+    {
+        $site = $this->siteWithApprovers();
+        $request = $this->contentRequest($site);
+        $request->update(['draft_content' => 'The copy.']);
+        $clinician = $this->clinician();
+
+        $this->loginAsAdmin();
+        $this->post(route('admin.requests.approvers.add', $request), ['clinical_approver_id' => $clinician->id]);
+
+        Mail::assertSent(ApprovalRequested::class, function ($mail) use ($site) {
+            $html = $mail->render();
+
+            return str_contains($html, 'Your clinical expertise is needed')
+                && str_contains($html, 'as a subject matter expert')
+                && str_contains($html, 'your expertise in <strong>Continence, wound care, long-term conditions in older adults</strong>')
+                && ! str_contains($html, '>Site<')
+                && ! str_contains($html, $site->name);
+        });
+
+        $token = $request->approvers()->first()->token;
+        $this->get(route('approval.show', $token))
+            ->assertOk()
+            ->assertSee('subject matter expert in Continence, wound care')
+            ->assertDontSee('This is new content for')
+            ->assertDontSee($site->name);
+    }
 }
