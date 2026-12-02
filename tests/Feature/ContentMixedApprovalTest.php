@@ -304,4 +304,47 @@ class ContentMixedApprovalTest extends TestCase
             ->assertSee('Please check the revised copy')
             ->assertSee('you asked for changes to the last version');
     }
+
+    // --- Requests left in older states --------------------------------------
+
+    private function reviseAndOpen(ChangeRequest $request): string
+    {
+        $this->loginAsAdmin();
+        $this->patch(route('admin.requests.draft', $request), [
+            'draft_content' => 'Version two, with the caveat.',
+            'void_approval' => '1',
+        ])->assertSessionHas('success');
+
+        return $this->get(route('admin.requests.show', $request))->getContent();
+    }
+
+    public function test_revising_overridden_copy_clears_the_override_so_it_can_be_sent(): void
+    {
+        // A request stuck by the old mixed-verdict bug, let through by a super admin.
+        $request = $this->twoYesOneNo();
+        $request->update(['approval_overridden' => true, 'approval_overridden_at' => now()]);
+
+        $html = $this->reviseAndOpen($request);
+
+        $request->refresh();
+        $this->assertFalse($request->approval_overridden, 'The override was for the old copy');
+        $this->assertStringContainsString('Email the copy for approval (3)', $html);
+        $this->assertTrue($request->notes()->where('note', 'like', 'Approval override cleared%')->exists());
+    }
+
+    public function test_an_approval_given_before_there_was_copy_is_reopened_by_a_revision(): void
+    {
+        // Older versions let a clinician approve before any copy existed, so the
+        // approval names no copy, and the request could sit at Approved.
+        $request = $this->twoYesOneNo();
+        $request->approvers()->where('status', 'approved')->update(['approved_content_hash' => null, 'approved_content_snapshot' => null]);
+        $request->update(['status' => 'approved']);
+
+        $html = $this->reviseAndOpen($request);
+
+        $request->refresh();
+        $this->assertSame('in_progress', $request->status);
+        $this->assertSame(['pending'], $request->approvers->pluck('status')->unique()->values()->all());
+        $this->assertStringContainsString('Email the copy for approval (3)', $html);
+    }
 }

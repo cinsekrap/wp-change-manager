@@ -235,7 +235,9 @@ class ChangeRequest extends Model
     }
 
     /**
-     * Approvals that were given against a different version of the copy.
+     * Approvals that were given against a different version of the copy. One
+     * that names no copy at all — given before there was any, by older
+     * versions — doesn't cover this copy either.
      */
     public function staleApprovals()
     {
@@ -243,9 +245,8 @@ class ChangeRequest extends Model
 
         return $this->approvers()
             ->where('status', 'approved')
-            ->whereNotNull('approved_content_hash')
             ->get()
-            ->filter(fn ($a) => $a->approved_content_hash !== $hash);
+            ->filter(fn ($a) => $a->approved_content_hash === null || $a->approved_content_hash !== $hash);
     }
 
     protected static function booted(): void
@@ -278,7 +279,8 @@ class ChangeRequest extends Model
                 ]);
             }
 
-            foreach ($changeRequest->approvers()->where('status', 'rejected')->get() as $approver) {
+            $rejected = $changeRequest->approvers()->where('status', 'rejected')->get();
+            foreach ($rejected as $approver) {
                 $approver->update([
                     'status' => 'pending',
                     'responded_at' => null,
@@ -291,11 +293,31 @@ class ChangeRequest extends Model
                 $approver->update(['token' => ChangeRequestApprover::generateToken(), 'requested_at' => null]);
             }
 
+            // A super admin's override let the old copy through without a
+            // clinician. It says nothing about this copy, and while it stands
+            // the page offers no way to send it — so it goes, as it does when
+            // an approver is added.
+            $overrideCleared = false;
+            if ($changeRequest->approval_overridden) {
+                $changeRequest->updateQuietly([
+                    'approval_overridden' => false,
+                    'approval_overridden_by' => null,
+                    'approval_overridden_at' => null,
+                ]);
+                $changeRequest->notes()->create([
+                    'user_id' => auth()->id(),
+                    'note' => 'Approval override cleared — the copy changed, so it needs clinical sign-off again.',
+                ]);
+                $overrideCleared = true;
+            }
+
+            $reopened = $stale->isNotEmpty() || $rejected->isNotEmpty() || $overrideCleared;
+
             // Back to the designer, not to Awaiting Clinical Approval: nothing is
             // sent until they use Send for approval, so nobody is being waited on.
             // Logged like any other move, so "In this stage" and the history
             // say what happened rather than the status changing silently.
-            if ($stale->isNotEmpty() && in_array($changeRequest->status, self::POST_REFERRED_STATUSES)) {
+            if ($reopened && in_array($changeRequest->status, self::POST_REFERRED_STATUSES)) {
                 $oldStatus = $changeRequest->status;
                 $changeRequest->update(['status' => 'in_progress']);
 
