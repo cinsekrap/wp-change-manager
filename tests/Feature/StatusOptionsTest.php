@@ -120,7 +120,8 @@ class StatusOptionsTest extends TestCase
         $this->loginAsAdmin();
         $this->get(route('admin.requests.show', $stranded))
             ->assertSuccessful()
-            ->assertSee('value="referred" selected', false);
+            ->assertSee('id="statusSelect" value="referred"', false)
+            ->assertSee('Now: <span class="font-[550] text-ink-2">Referred</span>', false);
     }
 
     public function test_every_status_is_offered_to_at_least_one_lane(): void

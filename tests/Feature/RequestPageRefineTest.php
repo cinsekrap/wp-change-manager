@@ -49,7 +49,7 @@ class RequestPageRefineTest extends TestCase
         $this->loginAsAdmin();
         $html = $this->get(route('admin.requests.show', $request))->getContent();
 
-        $status = $this->between($html, 'id="statusForm"', 'id="approvalsCard"');
+        $status = $this->between($html, 'id="statusForm"', '</form>');
         $approvals = $this->between($html, 'id="approvalsCard"', 'Ask a clinical approver');
 
         $this->assertStringNotContainsString('Email the copy for approval', $status);
@@ -84,23 +84,25 @@ class RequestPageRefineTest extends TestCase
     {
         $this->loginAsAdmin();
         $html = $this->get(route('admin.requests.show', $this->content(['deadline_date' => now()->addMonth()])))->getContent();
-        $header = $this->between($html, 'Back to requests', 'data-tabs');
+        $header = $this->between($html, 'Back to requests', 'data-facts');
 
         $this->assertStringContainsString('aria-label="Content stage"', $header);
-        $this->assertStringContainsString('Next:', $header);
+        // Facts, not instructions: the team know their jobs.
+        $this->assertStringNotContainsString('Next:', $html);
         $this->assertStringNotContainsString('Needed by', $header);
         $this->assertStringNotContainsString('North', $header);
-        // Said once, in the summary card.
-        $this->assertStringContainsString('Needed by:', $html);
+        // Said once, in the facts strip.
+        $this->assertSame(1, substr_count($html, '<span class="fact-label">Needed by</span>'));
     }
 
-    public function test_the_tabs_sit_on_the_tray_their_cards_are_on(): void
+    public function test_the_tabs_are_a_segmented_control(): void
     {
         $this->loginAsAdmin();
 
         $this->get(route('admin.requests.show', $this->content()))
             ->assertSee('id="tab-work"', false)
-            ->assertSee('rounded-b-xl rounded-tr-xl', false);
+            ->assertSee('class="seg" role="tablist"', false)
+            ->assertSee('class="seg-item is-on"', false);
     }
 
     public function test_the_override_is_a_quiet_link_at_the_bottom_of_the_approvals_card(): void

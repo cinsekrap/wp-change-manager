@@ -89,7 +89,7 @@ class RecentNotesTest extends TestCase
         $this->note($request, null, 'Automated chase reminder sent', 1);
 
         $this->get(route('admin.requests.show', $request))
-            ->assertSee('History (2)')
+            ->assertSee('History <span class="seg-count">2</span>', false)
             ->assertSee('See all in History');
     }
 

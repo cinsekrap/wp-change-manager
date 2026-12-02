@@ -222,19 +222,19 @@ class ContentApprovalSeamsTest extends TestCase
         $this->page($request)->assertDontSee('Out for clinical sign-off');
     }
 
-    public function test_next_asks_for_the_email_when_an_approver_is_chosen_but_not_sent(): void
+    public function test_the_facts_say_a_chosen_approver_has_not_been_sent_the_copy(): void
     {
         $request = $this->content(['status' => 'in_progress']);
         $this->chosen($request, 'Dr Cara Byrne — Lead Nurse', 'cara@example.nhs.uk');
         $this->loginAsAdmin();
 
         $this->page($request)
-            ->assertSee('Email the copy to Dr Cara Byrne with <strong class="font-semibold">Email the copy for approval</strong>', false)
-            ->assertDontSee('Waiting on Dr Cara Byrne')
-            ->assertDontSee('Choose a clinical approver in the sidebar');
+            ->assertSee('<span class="fact-value ">Not sent yet</span>', false)
+            ->assertSee('Dr Cara Byrne chosen')
+            ->assertDontSee('With Dr Cara Byrne');
     }
 
-    public function test_next_waits_on_who_has_it_and_asks_to_email_the_rest(): void
+    public function test_the_facts_name_who_has_the_copy_before_who_is_still_to_be_sent_it(): void
     {
         $request = $this->content();
         $this->out($request, 'Dr Helen Johal — Consultant Podiatrist', 'helen@example.nhs.uk');
@@ -242,8 +242,8 @@ class ContentApprovalSeamsTest extends TestCase
         $this->loginAsAdmin();
 
         $this->page($request)
-            ->assertSee('Waiting on Dr Helen Johal.', false)
-            ->assertSee('Email the copy to Dr Cara Byrne', false);
+            ->assertSee('With Dr Helen Johal')
+            ->assertDontSee('Not sent yet');
     }
 
     public function test_with_approvers_and_with_clinicians_count_only_who_was_emailed(): void
@@ -380,7 +380,8 @@ class ContentApprovalSeamsTest extends TestCase
         $this->assertSame($admin->id, $request->approval_overridden_by);
 
         $this->page($request)
-            ->assertSee('Approved without a clinician by Nic Parkes on '.now()->format('j M Y').'. Publish, record', false)
+            ->assertSee('Approved without a clinician')
+            ->assertSee('by Nic Parkes, '.now()->format('j M'))
             ->assertSee('data-override-note', false)
             ->assertDontSee('a clinician has to sign off the copy')
             ->assertDontSee("This can't be approved or go live until a clinician signs off the copy", false);

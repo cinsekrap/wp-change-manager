@@ -184,8 +184,8 @@ class RequestPageSlaTest extends TestCase
         $html = $this->page($request, '2026-12-06 12:00');
 
         $this->assertStringContainsString('In this stage for 4 days', $html);
-        $this->assertStringContainsString('Needed by:', $html);
-        $this->assertStringContainsString('18 Dec 2026', $html);
+        $this->assertStringContainsString('<span class="fact-label">Needed by</span>', $html);
+        $this->assertStringContainsString('Fri 18 Dec', $html);
     }
 
     public function test_content_summary_names_the_job_and_sites_not_a_type(): void
@@ -214,7 +214,7 @@ class RequestPageSlaTest extends TestCase
 
         $html = $this->page($this->raised('content', ['status' => 'done']), '2026-12-01 10:00');
 
-        $this->assertMatchesRegularExpression('/rounded-full[^>]*>\s*Live\s*<\/span>/', $html);
-        $this->assertDoesNotMatchRegularExpression('/rounded-full[^>]*>\s*Done\s*<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/chip-dot[^>]*>\s*Live\s*<\/span>/', $html);
+        $this->assertDoesNotMatchRegularExpression('/chip-dot[^>]*>\s*Done\s*<\/span>/', $html);
     }
 }

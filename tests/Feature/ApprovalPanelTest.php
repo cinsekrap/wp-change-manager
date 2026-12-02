@@ -140,17 +140,17 @@ class ApprovalPanelTest extends TestCase
         $this->loginAsAdmin();
 
         $this->get(route('admin.requests.show', $request))
-            ->assertDontSee('value="awaiting_user"', false)
+            ->assertDontSee('data-status="awaiting_user"', false)
             ->assertSee('Send as a question');
 
         $this->patch(route('admin.requests.status', $request), ['status' => 'awaiting_user'])
             ->assertSessionHasErrors('status');
         $this->assertSame('requested', $request->fresh()->status);
 
-        // Already waiting: it stays selectable so Update doesn't move it by accident.
+        // Already waiting: the menu says so, and nothing moves it by accident.
         $waiting = $this->request('change', 'awaiting_user');
         $this->get(route('admin.requests.show', $waiting))
-            ->assertSee('value="awaiting_user" selected', false);
+            ->assertSee('id="statusSelect" value="awaiting_user"', false);
     }
 
     public function test_going_live_without_an_address_warns(): void

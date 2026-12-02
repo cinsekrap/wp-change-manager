@@ -6,7 +6,7 @@
     <p class="text-sm text-gray-500 mb-4">{{ $filesHelp ?? 'What the requester sent with the suggestion.' }}</p>
     <ul class="space-y-2">
         @foreach($changeRequest->files as $file)
-            <li class="flex items-center justify-between p-3 border border-gray-200 rounded-lg">
+            <li class="flex items-center justify-between p-3 border border-line rounded-xl">
                 <div>
                     <p class="text-sm font-medium text-gray-700">{{ $file->original_filename }}</p>
                     <p class="text-xs text-gray-500">{{ number_format($file->file_size / 1024, 0) }} KB</p>
