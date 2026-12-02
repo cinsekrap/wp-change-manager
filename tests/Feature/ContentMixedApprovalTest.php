@@ -125,7 +125,7 @@ class ContentMixedApprovalTest extends TestCase
         // The others are told, and their links stop working.
         foreach (['b.hale@example.nhs.uk', 'c.byrne@example.nhs.uk'] as $email) {
             Mail::assertSent(ContentApprovedByColleague::class, fn ($mail) => $mail->hasTo($email)
-                && str_contains($mail->render(), 'Dr Ama Owusu has checked and approved'));
+                && str_contains($mail->render(), 'Dr Ama Owusu has checked and signed off'));
         }
         $this->assertNull($ben->fresh()->token);
         $this->assertSame('pending', $ben->fresh()->status);
@@ -143,7 +143,7 @@ class ContentMixedApprovalTest extends TestCase
 
         $this->get(route('approval.show', $ben->token))
             ->assertOk()
-            ->assertSee('Dr Ama Owusu has already approved');
+            ->assertSee('Dr Ama Owusu has already signed off');
         $this->post(route('approval.respond', $ben->token), ['status' => 'rejected', 'notes' => 'Late.'])
             ->assertOk()
             ->assertSee('Only one clinician needs to check it');
@@ -460,5 +460,37 @@ class ContentMixedApprovalTest extends TestCase
 
         $this->assertSame(0, $signedOff->approvers()->whereNotNull('token')->count());
         $this->assertSame(3, $waiting->approvers()->whereNotNull('token')->count());
+    }
+
+    public function test_the_page_says_what_signing_off_means_and_what_it_is_not(): void
+    {
+        $request = $this->sentForApproval();
+        $ama = $request->approvers()->where('name', 'Dr Ama Owusu')->first();
+
+        $this->get(route('approval.show', $ama->token))
+            ->assertSee('Clinical sign-off')
+            ->assertSee('Your name will be recorded against this exact wording as the clinician who signed it off')
+            ->assertSeeInOrder(["We're not asking about style, tone, structure or wording.", 'The copy you are signing off', 'What you are signing off'])
+            ->assertSeeInOrder(['>', 'Sign off', '<'], false)
+            ->assertDontSee('>Approve<', false);
+
+        $this->post(route('approval.respond', $ama->token), ['status' => 'approved'])
+            ->assertSee('Signed off')
+            ->assertSee('Your name is recorded against this copy as the clinician who signed it off');
+    }
+
+    public function test_change_requests_still_ask_for_approval(): void
+    {
+        $site = Site::firstOrCreate(['domain' => 'hcrgcaregroup.com'], ['name' => 'HCRG Care Group', 'is_active' => true]);
+        $request = ChangeRequest::create([
+            'reference' => 'CR-'.strtoupper(bin2hex(random_bytes(3))), 'request_type' => 'change', 'site_id' => $site->id,
+            'page_url' => '/a-page', 'page_title' => 'A page', 'cpt_slug' => 'pages', 'status' => 'referred',
+            'requester_name' => 'Jane Doe', 'requester_email' => 'jane@example.com',
+        ]);
+        $approver = $request->approvers()->create(['name' => 'Ann', 'email' => 'ann@example.com', 'token' => ChangeRequestApprover::generateToken()]);
+
+        $this->get(route('approval.show', $approver->token))
+            ->assertSee('Approve')
+            ->assertDontSee('What you are signing off');
     }
 }

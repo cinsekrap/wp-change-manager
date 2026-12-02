@@ -5,12 +5,12 @@
         ? 'Access: '.($changeRequest->cptType->name ?? $changeRequest->cpt_slug)
         : $changeRequest->subjectDescription();
 @endphp
-@section('title', $isContent ? 'Clinical review' : 'Approval request')
+@section('title', $isContent ? 'Clinical sign-off' : 'Approval request')
 @section('minimal-header', true)
 
 @section('content')
 <div class="card p-5 sm:p-8">
-    <p class="group-label mb-1">{{ $isContent ? 'Clinical review' : ($changeRequest->isAccessRequest() ? 'Access request approval' : 'Approval request') }}</p>
+    <p class="group-label mb-1">{{ $isContent ? 'Clinical sign-off' : ($changeRequest->isAccessRequest() ? 'Access request approval' : 'Approval request') }}</p>
     <h1 class="text-2xl font-bold text-gray-900 mb-6">{{ $requestSubject }}</h1>
 
     {{-- The copy moved on between this page loading and the approval arriving.
@@ -77,6 +77,11 @@
                 You're being asked as a subject matter expert{{ $expertise ? ' in '.$expertise : '' }}.
                 Please check whether this copy is clinically safe and accurate. Which website it appears on isn't part of what you're checking.
             </p>
+            {{-- Before they read, so they read for the right thing. --}}
+            <p class="text-sm text-gray-600 mt-2">
+                <strong class="font-semibold text-gray-800">We're not asking about style, tone, structure or wording.</strong>
+                Our content designer writes for the people reading it and keeps the reading age low. Please only ask for changes where something is clinically wrong, unsafe or missing.
+            </p>
         </div>
         @else
         <div class="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4">
@@ -135,7 +140,7 @@
              text, so it has to be what the approver actually reads. --}}
         @if($changeRequest->isContentRequest())
         <div class="mb-6">
-            <h2 class="text-sm font-semibold text-gray-700 mb-2">The copy you are approving</h2>
+            <h2 class="text-sm font-semibold text-gray-700 mb-2">The copy you are signing off</h2>
             @if($changeRequest->draft_content)
                 @if($changeRequest->draft_fields && $changeRequest->hasStructuredDraft())
                     {{-- The same copy the hash covers, shown in the sections it
@@ -187,10 +192,10 @@
                         </div>
                     @endif
                 @endif
-                <p class="mt-2 text-xs text-gray-500">Your approval is recorded against this exact wording. If it changes afterwards, the approval is withdrawn and you will be asked again.</p>
+                <p class="mt-2 text-xs text-gray-500">Your sign-off is recorded against this exact wording. If it changes afterwards, your sign-off is withdrawn and you will be asked again.</p>
             @else
                 <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
-                    No copy has been written yet. Please do not approve until there is something to review — contact the content designer.
+                    No copy has been written yet. Please do not sign off until there is something to check — contact the content designer.
                 </div>
             @endif
         </div>
@@ -269,13 +274,13 @@
         };
         $approvalSubject = match (true) {
             $changeRequest->isAccessRequest() => 'access request',
-            $changeRequest->isContentRequest() => 'content for clinical approval',
+            $changeRequest->isContentRequest() => 'content as clinically safe and accurate',
             default => 'change request',
         };
     @endphp
     <div class="bg-gray-100 rounded-lg px-6 py-4 mb-6 space-y-2">
         <p class="text-sm text-gray-700">
-            <strong>{{ $approver->displayName() }}</strong>, you have been asked to review this {{ $approvalSubject }}.
+            <strong>{{ $approver->displayName() }}</strong>, you have been asked to {{ $isContent ? 'sign off this' : 'review this' }} {{ $approvalSubject }}.
         </p>
         @if($approver->group)
             @php $groupMembers = $changeRequest->approvers->where('group', $approver->group)->where('id', '!=', $approver->id); @endphp
@@ -312,7 +317,7 @@
                 rows="3"
                 maxlength="1000"
                 class="field-input shadow-sm p-3"
-                placeholder="Add any comments about your approval..."
+                placeholder="{{ $isContent ? 'Anything the content designer should know' : 'Add any comments about your approval...' }}"
             >{{ old('notes', $previousNotes ?? '') }}</textarea>
         </div>
 
@@ -326,6 +331,16 @@
             <input type="hidden" name="content_hash" value="{{ $changeRequest->draftContentHash() }}">
         @endif
 
+        {{-- What signing off means, right where they click. Their name stays
+             with the content, and they are asked about clinical safety, not
+             style: the content designer owns the wording. --}}
+        @if($isContent)
+        <div class="mb-6 p-4 bg-primary/5 border border-primary/20 rounded-lg text-sm text-gray-700">
+            <p class="font-semibold text-gray-900">What you are signing off</p>
+            <p class="mt-1">By signing off, you confirm this copy is clinically safe and accurate. Your name will be recorded against this exact wording as the clinician who signed it off, and kept with the content when it is published.</p>
+        </div>
+        @endif
+
         {{-- Step 1: decision buttons. On content, saying no sends the copy back to
              the designer rather than ending the request, so it is worded and
              coloured as a request for changes, not a rejection. --}}
@@ -336,7 +351,7 @@
                 @unless($anyReadingAgeIncrease) name="status" value="approved" onclick="document.getElementById('notesField').value = document.getElementById('approveNotesField').value;" @endunless
                 class="flex-1 bg-status-success hover:bg-green-700 text-white font-bold py-4 px-6 rounded-lg text-lg transition-colors focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
             >
-                Approve
+                {{ $isContent ? 'Sign off' : 'Approve' }}
             </button>
             @if($isContent)
             <button
@@ -363,7 +378,7 @@
             <div class="p-5 bg-amber-50 border border-amber-200 rounded-lg space-y-4">
                 <div>
                     <p class="text-sm font-semibold text-amber-900 mb-1">Your notes go to the content designer, who will revise the copy and ask you again.</p>
-                    <p class="text-xs text-amber-800">Nothing is published until the copy has been approved.</p>
+                    <p class="text-xs text-amber-800">Please keep to what is clinically wrong, unsafe or missing — the wording itself is the content designer's job. Nothing is published until a clinician has signed it off.</p>
                 </div>
 
                 <div>
