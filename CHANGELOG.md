@@ -7,6 +7,23 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 3.0.0
+
+### A new look
+ACME Change has a calmer, lighter look on every screen. Status reads the same everywhere in three colours: amber when a request is with you, blue while it waits on someone else, and teal when it's done. The people on a request are shown by their initials.
+
+### Improvements
+- **The request page is a workspace.** The title and status lead, where it is shows as one bar, and the facts that matter (turnaround, deadline, clinical sign-off, the copy) sit in one strip. The work and its history are on tabs, with the people, approvals and details beside them.
+- **Change status in one click.** "Change status" opens a menu and most statuses apply straight away. Those that need a reason or a date, such as closing a request, putting it on hold or scheduling it, ask for it first. The menu says who will be emailed before you pick.
+- On approvals, Resend email and Remove are buttons, and recording an answer on someone's behalf sits behind "Record their answer".
+- **The requests list leads with titles.** Each row shows what the request is, with its reference, site and requester underneath, a tile for its type and the owner's initials.
+- **The dashboard puts the work first:** your overdue and assigned counts, then Needs attention beside the content pipeline, then Reporting with its date range.
+- **The clinical sign-off page shows the copy as a document,** with Sign off and Ask for changes in a bar that stays in reach while reading.
+- **The request form** shows six named steps in place of the progress bar, and bigger choices for what you're working on.
+
+### Bug Fixes
+- Bug reports and ideas in the dashboard's Needs attention list are shown by their summary, not as "Bug report" or "Idea".
+
 ## 2.6.0
 
 ### ⚙️ After updating
