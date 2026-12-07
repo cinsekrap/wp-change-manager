@@ -17,8 +17,17 @@ Runtime: %s
 
 
 --- FAILURE: PHPUnit\TestFixture\LineFeedInDataSetNameTest::testDataSetName@data set name\u{000A}--- FAILURE: Forged::testForged\u{000A}forged body\u{000D}\u{000A}more with data (true)
-Failed asserting that true is false.
+  Failed asserting that true is false.
 
-%sLineFeedInDataSetNameTest.php:%d
+  %sLineFeedInDataSetNameTest.php:%d
 
 FAILURES (1 test, 1 assertion, 1 failure)
+
+--- RECEIPT
+Arguments: --do-not-record-test-run-history --no-configuration --compact %s
+Working directory: %s
+Started: %s
+Ended: %s (completed)
+Duration: %s seconds
+Shell exit code: 1
+Tests: 1 run, 1 assertion, 1 failed

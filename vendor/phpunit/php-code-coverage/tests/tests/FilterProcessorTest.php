@@ -43,6 +43,46 @@ final class FilterProcessorTest extends TestCase
         $this->processor = new FilterProcessor;
     }
 
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testRemovesDataForKnownFileOfWhichNoLineWasExecuted(): void
+    {
+        $data = RawCodeCoverageData::fromLineCoverage(['known.php' => [8 => -1, 13 => -1]]);
+
+        $this->processor->removeDataForKnownFilesThatWereNotExecuted($data, $this->dataFor('known.php'));
+
+        $this->assertSame([], $data->lineCoverage());
+    }
+
+    public function testDoesNotRemoveDataForKnownFileOfWhichALineWasExecuted(): void
+    {
+        $data = RawCodeCoverageData::fromLineCoverage(['known.php' => [8 => 1, 13 => -1]]);
+
+        $this->processor->removeDataForKnownFilesThatWereNotExecuted($data, $this->dataFor('known.php'));
+
+        $this->assertSame(['known.php' => [8 => 1, 13 => -1]], $data->lineCoverage());
+    }
+
+    public function testDoesNotRemoveDataForFileThatIsNotKnown(): void
+    {
+        $data = RawCodeCoverageData::fromLineCoverage(['unknown.php' => [8 => -1, 13 => -1]]);
+
+        $this->processor->removeDataForKnownFilesThatWereNotExecuted($data, $this->dataFor('known.php'));
+
+        $this->assertSame(['unknown.php' => [8 => -1, 13 => -1]], $data->lineCoverage());
+    }
+
+    public function testDoesNotRemoveDataForKnownFileWithBranchAndPathCoverageData(): void
+    {
+        $data = RawCodeCoverageData::fromLineAndBranchCoverage(
+            ['known.php' => [8 => -1, 13 => -1]],
+            ['known.php' => ['foo' => ['branches' => [], 'paths' => []]]],
+        );
+
+        $this->processor->removeDataForKnownFilesThatWereNotExecuted($data, $this->dataFor('known.php'));
+
+        $this->assertSame(['known.php' => [8 => -1, 13 => -1]], $data->lineCoverage());
+    }
+
     public function testApplyFilterRemovesExcludedFiles(): void
     {
         $data = RawCodeCoverageData::fromLineCoverage([
@@ -214,6 +254,630 @@ final class FilterProcessorTest extends TestCase
         ksort($linesForFile);
 
         $this->assertSame([9 => 1, 10 => 1, 12 => -1], $linesForFile);
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkLineOfRightOperandOfBooleanAndThatWasNotExecutedAsExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_boolean_and_on_multiple_lines.php');
+
+        // Line coverage as reported by Xdebug 3.6 after every function was
+        // called such that the left operand of the first && is false, and
+        // condition() such that the left operand of || is true.
+        //
+        // Only the line of the last operand of the assignment (line 7) is
+        // reported as not executed. The lines of the other right operands
+        // (6, 16, 26, 36, 45, and 54) also hold an opcode that is executed
+        // when the operand is not evaluated.
+        $this->assertSame(
+            [
+                5  => 1,
+                6  => 1,
+                7  => -1,
+                9  => 1,
+                14 => 1,
+                15 => 1,
+                16 => 1,
+                17 => -1,
+                19 => 1,
+                24 => 1,
+                25 => 1,
+                26 => 1,
+                27 => -1,
+                30 => 1,
+                35 => 1,
+                36 => 1,
+                38 => 1,
+                43 => 1,
+                44 => 1,
+                45 => 1,
+                46 => 1,
+                48 => 1,
+                53 => 1,
+                54 => 1,
+                55 => 1,
+                58 => -1,
+            ],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [
+                    5  => 1,
+                    6  => 1,
+                    7  => -1,
+                    9  => 1,
+                    10 => -1,
+                    14 => 1,
+                    15 => 1,
+                    16 => 1,
+                    17 => -1,
+                    19 => 1,
+                    20 => -1,
+                    24 => 1,
+                    25 => 1,
+                    26 => 1,
+                    27 => -1,
+                    30 => 1,
+                    31 => -1,
+                    35 => 1,
+                    36 => 1,
+                    38 => 1,
+                    39 => -1,
+                    43 => 1,
+                    44 => 1,
+                    45 => 1,
+                    48 => 1,
+                    49 => -1,
+                    53 => 1,
+                    54 => 1,
+                    55 => 1,
+                    58 => -1,
+                    59 => -1,
+                    60 => 1,
+                ],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkLineOfRightOperandOfBooleanAndThatWasNotExecutedAsExecutedWhenOptimizerIsEnabled(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_boolean_and_on_multiple_lines.php');
+
+        // Line coverage as reported by PCOV 1.0.12 for the same calls while
+        // the optimizer of OPcache is enabled: the lines of the right
+        // operands in the assignment (6 and 7), in the argument of the
+        // function call (45), and in the condition (54) are reported as not
+        // executed
+        $this->assertSame(
+            [
+                5  => 1,
+                6  => -1,
+                7  => -1,
+                9  => 1,
+                14 => 1,
+                15 => 1,
+                16 => 1,
+                17 => -1,
+                19 => 1,
+                24 => 1,
+                25 => 1,
+                26 => 1,
+                27 => -1,
+                30 => 1,
+                35 => 1,
+                36 => 1,
+                38 => 1,
+                43 => 1,
+                44 => 1,
+                45 => -1,
+                46 => 1,
+                48 => 1,
+                53 => 1,
+                54 => -1,
+                55 => 1,
+                58 => -1,
+            ],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [
+                    5  => 1,
+                    6  => -1,
+                    7  => -1,
+                    9  => 1,
+                    14 => 1,
+                    15 => 1,
+                    16 => 1,
+                    17 => -1,
+                    19 => 1,
+                    24 => 1,
+                    25 => 1,
+                    26 => 1,
+                    27 => -1,
+                    30 => 1,
+                    35 => 1,
+                    36 => 1,
+                    38 => 1,
+                    43 => 1,
+                    44 => 1,
+                    45 => -1,
+                    48 => 1,
+                    53 => 1,
+                    54 => -1,
+                    55 => 1,
+                    58 => -1,
+                    60 => 1,
+                ],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkLineOfRightOperandOfBooleanOrThatWasNotExecutedAsExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_boolean_or_on_multiple_lines.php');
+
+        // Line coverage as reported by Xdebug 3.6 after every function was
+        // called such that the left operand of the first || is true, and
+        // such that the first arm of each match expression is evaluated.
+        //
+        // The lines of the right operands in the assignment (6 and 7) are
+        // reported as not executed. The lines of the other right operands
+        // (16, 26, 34, and 43) also hold an opcode that is executed when the
+        // operand is not evaluated.
+        //
+        // Line 33 is reported as not executed although it was executed:
+        // Xdebug does not report the jump of ||, which is the only opcode
+        // of a line that only holds a variable. It keeps the status of the
+        // line of the right operand.
+        $this->assertSame(
+            [
+                5  => 1,
+                6  => -1,
+                7  => -1,
+                9  => 1,
+                14 => 1,
+                15 => 1,
+                16 => 1,
+                17 => 1,
+                19 => 1,
+                24 => 1,
+                25 => 1,
+                26 => 1,
+                27 => 1,
+                33 => 1,
+                34 => 1,
+                35 => 1,
+                42 => 1,
+                43 => 1,
+                44 => 1,
+            ],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [
+                    5  => 1,
+                    6  => -1,
+                    7  => -1,
+                    9  => 1,
+                    10 => -1,
+                    14 => 1,
+                    15 => 1,
+                    16 => 1,
+                    19 => 1,
+                    20 => -1,
+                    25 => 1,
+                    26 => 1,
+                    28 => -1,
+                    32 => 1,
+                    33 => -1,
+                    34 => 1,
+                    35 => 1,
+                    37 => -1,
+                    41 => 1,
+                    42 => 1,
+                    43 => 1,
+                    44 => 1,
+                    46 => -1,
+                    47 => 1,
+                ],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkLineOfRightOperandOfBooleanOrThatWasNotExecutedAsExecutedWhenOptimizerIsEnabled(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_boolean_or_on_multiple_lines.php');
+
+        // Line coverage as reported by PCOV 1.0.12 for the same calls while
+        // the optimizer of OPcache is enabled: the line of the right operand
+        // in the argument of the function call (16) is reported as not
+        // executed as well
+        $this->assertSame(
+            [
+                5  => 1,
+                6  => -1,
+                7  => -1,
+                9  => 1,
+                14 => 1,
+                15 => 1,
+                16 => -1,
+                17 => 1,
+                19 => 1,
+                24 => 1,
+                25 => 1,
+                26 => 1,
+                27 => 1,
+                33 => 1,
+                34 => 1,
+                35 => 1,
+                42 => 1,
+                43 => 1,
+                44 => 1,
+            ],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [
+                    5  => 1,
+                    6  => -1,
+                    7  => -1,
+                    9  => 1,
+                    14 => 1,
+                    15 => 1,
+                    16 => -1,
+                    19 => 1,
+                    25 => 1,
+                    26 => 1,
+                    32 => 1,
+                    33 => 1,
+                    34 => 1,
+                    35 => 1,
+                    41 => 1,
+                    42 => 1,
+                    43 => 1,
+                    44 => 1,
+                    47 => 1,
+                ],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkLinesAfterNullsafeOperatorThatWereNotExecutedAsExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_nullsafe_on_multiple_lines.php');
+
+        // Line coverage as reported by Xdebug 3.6 after every function was
+        // called with null.
+        //
+        // The lines of the method call and of the property fetches after a
+        // nullsafe operator (6, 13, 14, 22, 23) are reported as not executed.
+        // Line 7 also holds the opcode that returns the value.
+        //
+        // Lines 32 and 41 are reported as not executed although they were
+        // executed: Xdebug does not report the jump of the nullsafe operator,
+        // which is the only opcode that is executed on them. They keep the
+        // status of the line that follows them.
+        $this->assertSame(
+            [
+                5  => 1,
+                6  => -1,
+                7  => 1,
+                12 => 1,
+                13 => -1,
+                14 => -1,
+                16 => 1,
+                21 => 1,
+                22 => -1,
+                23 => -1,
+                24 => -1,
+                26 => 1,
+                32 => 1,
+                33 => 1,
+                34 => 1,
+                41 => 1,
+                42 => 1,
+                43 => 1,
+                49 => 1,
+                50 => 1,
+                51 => 1,
+                52 => 1,
+                57 => 1,
+                58 => 1,
+                60 => 1,
+            ],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [
+                    5  => 1,
+                    6  => -1,
+                    7  => 1,
+                    8  => -1,
+                    12 => 1,
+                    13 => -1,
+                    14 => -1,
+                    16 => 1,
+                    17 => -1,
+                    21 => 1,
+                    22 => -1,
+                    23 => -1,
+                    26 => 1,
+                    27 => -1,
+                    31 => 1,
+                    32 => -1,
+                    33 => 1,
+                    34 => 1,
+                    36 => -1,
+                    40 => 1,
+                    41 => -1,
+                    42 => 1,
+                    43 => 1,
+                    45 => -1,
+                    50 => 1,
+                    51 => 1,
+                    53 => -1,
+                    57 => 1,
+                    58 => 1,
+                    60 => 1,
+                    61 => -1,
+                    62 => 1,
+                ],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkLinesAfterNullsafeOperatorThatWereExecutedAsNotExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_nullsafe_on_multiple_lines.php');
+
+        // Line coverage as reported by Xdebug 3.6 after every function was
+        // called with objects whose methods return, and whose properties
+        // hold, values that are not null. Line 32 is reported as not executed
+        // although it was executed, see above.
+        $this->assertSame(
+            [
+                5  => 1,
+                6  => 1,
+                7  => 1,
+                12 => 1,
+                13 => 1,
+                14 => 1,
+                16 => 1,
+                21 => 1,
+                22 => 1,
+                23 => 1,
+                24 => 1,
+                26 => 1,
+                32 => 1,
+                33 => 1,
+                34 => 1,
+                41 => 1,
+                42 => 1,
+                43 => 1,
+                49 => 1,
+                50 => 1,
+                51 => 1,
+                52 => 1,
+                57 => 1,
+                58 => 1,
+                60 => 1,
+            ],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [
+                    5  => 1,
+                    6  => 1,
+                    7  => 1,
+                    8  => -1,
+                    12 => 1,
+                    13 => 1,
+                    14 => 1,
+                    16 => 1,
+                    17 => -1,
+                    21 => 1,
+                    22 => 1,
+                    23 => 1,
+                    26 => 1,
+                    27 => -1,
+                    31 => 1,
+                    32 => -1,
+                    33 => 1,
+                    34 => 1,
+                    36 => -1,
+                    40 => 1,
+                    41 => 1,
+                    42 => 1,
+                    43 => 1,
+                    45 => -1,
+                    50 => 1,
+                    51 => 1,
+                    53 => -1,
+                    57 => 1,
+                    58 => 1,
+                    60 => 1,
+                    61 => -1,
+                    62 => 1,
+                ],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkOperandOfBooleanAndThatIsEvaluatedByCompilerAsNotExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_boolean_and_with_operand_without_variable.php');
+
+        // Line coverage as reported by Xdebug 3.6 after calling supportsSsl()
+        // with an array and with null, and canFork(), while ext-curl is
+        // loaded: line 5 is missing because the compiler evaluates
+        // \defined('CURL_VERSION_SSL')
+        $this->assertSame(
+            [5 => 1, 6 => 1, 7 => 1, 12 => 1, 13 => 1, 14 => 1],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [6 => 1, 7 => 1, 8 => -1, 12 => 1, 13 => 1, 14 => 1, 15 => -1, 16 => 1],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkOperandOfBooleanAndThatIsEvaluatedByOptimizerAsNotExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_boolean_and_with_operand_without_variable.php');
+
+        // Line coverage as reported by PCOV 1.0.12 for the same calls while
+        // ext-pcntl and ext-posix are loaded and the optimizer of OPcache is
+        // enabled: lines 12 and 13 are missing as well because the optimizer
+        // evaluates \function_exists()
+        $this->assertSame(
+            [5 => 1, 6 => 1, 7 => 1, 12 => 1, 13 => 1, 14 => 1],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [6 => 1, 7 => 1, 14 => 1, 16 => 1],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkOperandOfBooleanAndInExpressionThatIsEvaluatedBeforeItIsCompiledAsNotExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_boolean_and_in_expression_evaluated_before_compilation.php');
+
+        // Line coverage as reported by Xdebug 3.6 after every operand of
+        // every && was evaluated, except for those in the closure, which was
+        // not called: lines 7, 17, 26, 28, and 35 are missing because the
+        // opcodes of the right operands of && are attributed to other lines
+        $this->assertSame(
+            [
+                7  => 1,
+                8  => 1,
+                9  => 1,
+                10 => 1,
+                16 => 1,
+                17 => 1,
+                18 => 1,
+                19 => 1,
+                24 => 1,
+                25 => 1,
+                26 => 1,
+                27 => 1,
+                28 => 1,
+                29 => 1,
+                34 => 1,
+                35 => 1,
+                37 => 1,
+                42 => 1,
+                43 => 1,
+                44 => 1,
+                45 => -1,
+                46 => -1,
+                47 => 1,
+                48 => 1,
+            ],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [
+                    5  => 1,
+                    8  => 1,
+                    10 => 1,
+                    12 => -1,
+                    16 => 1,
+                    18 => 1,
+                    19 => 1,
+                    20 => -1,
+                    25 => 1,
+                    27 => 1,
+                    30 => -1,
+                    34 => 1,
+                    37 => 1,
+                    38 => -1,
+                    43 => 1,
+                    45 => -1,
+                    46 => -1,
+                    47 => 1,
+                    49 => -1,
+                    50 => 1,
+                ],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkUnexecutedTernaryArmInOperandOfBooleanAndInArrayLiteralAsExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_ternary_in_operand_of_boolean_and_in_array_literal.php');
+
+        // Line coverage as reported by Xdebug 3.6 after calling
+        // row(true, false, 1): the first arm of the ternary operator (line 6)
+        // was not executed
+        $this->assertSame(
+            [5 => 1, 6 => -1, 7 => 1],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [5 => 1, 6 => -1, 7 => 1, 8 => -1, 9 => 1],
+            ),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterDoesNotMarkLinesGroupedWithRightOperandOfBooleanAndAsNotExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_boolean_and_with_right_operand_on_first_line_of_grouped_lines.php');
+
+        // Line coverage as reported by Xdebug 3.6 after every operand of
+        // every && was evaluated: the closing line of the body of the arrow
+        // function (line 7) is reported as not executed, and the second line
+        // of the first arm of the ternary operator (line 16) is missing
+        $this->assertSame(
+            [
+                5  => 1,
+                6  => 1,
+                7  => 1,
+                9  => 1,
+                14 => 1,
+                15 => 1,
+                16 => 1,
+                17 => 1,
+                23 => 1,
+                24 => 1,
+                25 => 1,
+                26 => 1,
+            ],
+            $this->lineCoverageAfterExecutableLinesFilter(
+                $file,
+                [
+                    5  => 1,
+                    6  => 1,
+                    7  => -1,
+                    9  => 1,
+                    10 => -1,
+                    14 => 1,
+                    15 => 1,
+                    17 => 1,
+                    18 => -1,
+                    23 => 1,
+                    24 => 1,
+                    26 => 1,
+                    28 => -1,
+                    29 => 1,
+                ],
+            ),
+        );
+    }
+
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testApplyExecutableLinesFilterDoesNotMarkLinesOfMethodThatWasNotReportedAsNotExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_with_method_with_function_call_that_is_not_reported.php');
+
+        // Line coverage as reported by Xdebug 3.6 after calling one() when
+        // the class was compiled before the collection of code coverage data
+        // was started: no line of two() is reported. Marking the line with
+        // the function call (line 13) as not executed would keep the other
+        // line of two() from being seeded from static analysis
+        $this->assertSame(
+            [8 => 1],
+            $this->lineCoverageAfterExecutableLinesFilter($file, [8 => 1, 9 => -1]),
+        );
+    }
+
+    public function testApplyExecutableLinesFilterMarksLinesOfMethodThatWasReportedAsNotExecuted(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_with_method_with_function_call_that_is_not_reported.php');
+
+        $this->assertSame(
+            [8 => 1, 13 => -1, 15 => -1],
+            $this->lineCoverageAfterExecutableLinesFilter($file, [8 => 1, 9 => -1, 15 => -1]),
+        );
     }
 
     public function testApplyExecutableLinesFilterKeepsRawDataForFileThatCannotBeParsed(): void
@@ -572,6 +1236,149 @@ final class FilterProcessorTest extends TestCase
         $result = $this->processor->uncoveredFilesFromFilter($filter, $data, $analyser);
 
         $this->assertCount(2, $result);
+    }
+
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testUnreportedCodeUnitsReturnsDataSeededFromStaticAnalysisForFunctionsAndMethodsForWhichNoLineIsKnown(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_with_two_methods.php');
+
+        $this->assertSame(
+            [$file => [[13 => -1]]],
+            $this->unreportedCodeUnits($file, [8 => -1]),
+        );
+    }
+
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testUnreportedCodeUnitsReturnsAllLinesOfMethodForWhichNoLineIsKnown(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_with_method_with_function_call_that_is_not_reported.php');
+
+        $this->assertSame(
+            [$file => [[13 => -1, 15 => -1]]],
+            $this->unreportedCodeUnits($file, [8 => 1]),
+        );
+    }
+
+    public function testUnreportedCodeUnitsReturnsNothingWhenLinesOfAllFunctionsAndMethodsAreKnown(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_with_two_methods.php');
+
+        $this->assertSame([], $this->unreportedCodeUnits($file, [8 => -1, 13 => -1]));
+    }
+
+    public function testUnreportedCodeUnitsMarksDeadCodeAsNotExecutable(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/BankAccount.php');
+
+        $this->assertSame(
+            [$file => [[29 => -1, 31 => -1, 32 => -2]]],
+            $this->unreportedCodeUnits($file, [8 => -1, 13 => -1, 14 => -1, 16 => -1, 22 => -1, 24 => -1]),
+        );
+    }
+
+    public function testUnreportedCodeUnitsDoesNotReturnIgnoredLines(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_with_ignore.php');
+
+        $this->assertSame([], $this->unreportedCodeUnits($file, [2 => -1], true));
+    }
+
+    public function testUnreportedCodeUnitsReturnsIgnoredLinesWhenAnnotationsForIgnoringCodeAreNotUsed(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_with_ignore.php');
+
+        $this->assertSame(
+            [$file => [[15 => -1], [25 => -1], [30 => -1]]],
+            $this->unreportedCodeUnits($file, [2 => -1]),
+        );
+    }
+
+    public function testUnreportedCodeUnitsReturnsDataSeededFromStaticAnalysisForMethodsOfTraits(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/Target/two_traits.php');
+
+        $this->assertSame(
+            [$file => [[17 => -1]]],
+            $this->unreportedCodeUnits($file, [8 => -1]),
+        );
+    }
+
+    public function testUnreportedCodeUnitsSkipsFileThatCannotBeParsed(): void
+    {
+        $file = self::realpath(__DIR__ . '/../_files/source_that_cannot_be_parsed.php');
+
+        $this->assertSame([], $this->unreportedCodeUnits($file, [5 => -1]));
+    }
+
+    public function testUnreportedCodeUnitsSkipsFileThatDoesNotExist(): void
+    {
+        $this->assertSame([], $this->unreportedCodeUnits('/does/not/exist.php', [8 => -1]));
+    }
+
+    /**
+     * @param non-empty-string         $file
+     * @param array<positive-int, int> $lines the lines as reported by a driver
+     *
+     * @return array<int, int>
+     */
+    private function lineCoverageAfterExecutableLinesFilter(string $file, array $lines): array
+    {
+        $data = RawCodeCoverageData::fromLineCoverage([$file => $lines]);
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $this->processor->applyExecutableLinesFilter(
+            $data,
+            $filter,
+            new FileAnalyser(new ParsingSourceAnalyser, true, true),
+        );
+
+        $lineCoverage = $data->lineCoverage()[$file] ?? [];
+
+        ksort($lineCoverage);
+
+        return $lineCoverage;
+    }
+
+    /**
+     * @param non-empty-string $file
+     */
+    private function dataFor(string $file): ProcessedCodeCoverageData
+    {
+        $data = new ProcessedCodeCoverageData;
+
+        $data->initializeUnseenData(
+            RawCodeCoverageData::fromLineCoverage([$file => [8 => -1]]),
+        );
+
+        return $data;
+    }
+
+    /**
+     * @param non-empty-string         $file
+     * @param array<positive-int, int> $knownLines
+     *
+     * @return array<non-empty-string, list<array<positive-int, int>>>
+     */
+    private function unreportedCodeUnits(string $file, array $knownLines, bool $useAnnotationsForIgnoringCode = false): array
+    {
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $data = new ProcessedCodeCoverageData;
+
+        $data->initializeUnseenData(
+            RawCodeCoverageData::fromLineCoverage([$file => $knownLines]),
+        );
+
+        return $this->processor->unreportedCodeUnits(
+            $filter,
+            $data,
+            new FileAnalyser(new ParsingSourceAnalyser, $useAnnotationsForIgnoringCode, false),
+            $useAnnotationsForIgnoringCode,
+        );
     }
 
     /**

@@ -70,6 +70,7 @@ final class LoaderTest extends TestCase
             'processIsolation'                   => ['processIsolation', 'true', true],
             'reverseDefectList'                  => ['reverseDefectList', 'true', true],
             'diffContext'                        => ['diffContext', '5', 5],
+            'triggeringTestsLimit'               => ['triggeringTestsLimit', '5', 5],
         ];
     }
 
@@ -84,7 +85,7 @@ final class LoaderTest extends TestCase
     public function testExceptionIsThrownForConfigurationFileThatDoesNotValidateAgainstAnySupportedSchema(): void
     {
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('does not validate against any supported PHPUnit schema');
+        $this->expectExceptionMessageIsOrContains("does not validate against any supported PHPUnit schema:\n");
 
         /* @noinspection UnusedFunctionResultInspection */
         $this->configuration('configuration_invalid_root_element.xml');
@@ -343,6 +344,7 @@ final class LoaderTest extends TestCase
 
         $this->assertTrue($codeCoverage->hasJsonl());
         $this->assertSame(TEST_FILES_PATH . 'coverage-jsonl', $codeCoverage->jsonl()->target()->path());
+        $this->assertTrue($codeCoverage->jsonl()->gapsOnly());
 
         $defaultColors     = Colors::default();
         $defaultThresholds = Thresholds::default();
@@ -400,7 +402,7 @@ final class LoaderTest extends TestCase
         $this->assertFalse($codeCoverage->hasDriver());
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Code Coverage driver has not been configured');
+        $this->expectExceptionMessageIs('Code Coverage driver has not been configured');
 
         $codeCoverage->driver();
     }
@@ -548,6 +550,9 @@ final class LoaderTest extends TestCase
     {
         $logging = $this->configuration('configuration_logging.xml')->logging();
 
+        $this->assertTrue($logging->hasJson());
+        $this->assertSame(TEST_FILES_PATH . 'result.json', $logging->json()->target()->path());
+
         $this->assertTrue($logging->hasJunit());
         $this->assertSame(TEST_FILES_PATH . 'junit.xml', $logging->junit()->target()->path());
 
@@ -633,6 +638,7 @@ final class LoaderTest extends TestCase
         $this->assertFalse($phpunit->beStrictAboutOutputDuringTests());
         $this->assertSame(123, $phpunit->defaultTimeLimit());
         $this->assertSame(7, $phpunit->diffContext());
+        $this->assertSame(3, $phpunit->triggeringTestsLimit());
         $this->assertFalse($phpunit->enforceTimeLimit());
         $this->assertSame('/tmp', $phpunit->extensionsDirectory());
         $this->assertSame('My Test Suite', $phpunit->defaultTestSuite());

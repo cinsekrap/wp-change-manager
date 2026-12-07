@@ -14,10 +14,12 @@ use function count;
 use function fclose;
 use function fgets;
 use function fopen;
+use function realpath;
 use function trim;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\CoversMethod;
 use PHPUnit\Framework\Attributes\Medium;
+use PHPUnit\Framework\Attributes\Ticket;
 use ReflectionMethod;
 use SebastianBergmann\CodeCoverage\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
@@ -114,6 +116,44 @@ final class SerializerTest extends TestCase
         }
     }
 
+    #[Ticket('https://github.com/sebastianbergmann/php-code-coverage/issues/1408')]
+    public function testBasePathDoesNotDependOnWhichFilesWereCovered(): void
+    {
+        $coverage = $this->getLineCoverageForBankAccount();
+        $target   = TEST_FILES_PATH . 'tmp/serialized.php';
+
+        $coverage->filter()->includeFile(TEST_FILES_PATH . 'filter' . DIRECTORY_SEPARATOR . 'a.php');
+        $coverage->excludeUncoveredFiles();
+
+        (new Serializer)->serialize($target, $coverage);
+
+        $data = require $target;
+
+        $this->assertIsArray($data);
+        $this->assertArrayHasKey('basePath', $data);
+        $this->assertArrayHasKey('codeCoverage', $data);
+        $this->assertInstanceOf(ProcessedCodeCoverageData::class, $data['codeCoverage']);
+
+        $this->assertSame(realpath(TEST_FILES_PATH), $data['basePath']);
+        $this->assertSame(['BankAccount.php'], $data['codeCoverage']->coveredFiles());
+    }
+
+    public function testWritesDataThatAlreadyIsInTheStructureThatIsSerialized(): void
+    {
+        $first  = TEST_FILES_PATH . 'tmp/first.php';
+        $second = TEST_FILES_PATH . 'tmp/second.php';
+        $target = TEST_FILES_PATH . 'tmp/merged.php';
+
+        (new Serializer)->serialize($first, $this->getLineCoverageForBankAccount());
+        (new Serializer)->serialize($second, $this->getLineCoverageForBankAccount());
+
+        $merged = (new Merger)->merge([$first, $second]);
+
+        (new Serializer)->write($target, $merged);
+
+        $this->assertEquals($merged, (new Unserializer)->unserialize($target));
+    }
+
     public function testSerializedDataPreservesTestResults(): void
     {
         $coverage = $this->getLineCoverageForBankAccount();
@@ -154,6 +194,25 @@ final class SerializerTest extends TestCase
         $this->assertArrayHasKey('driverInformation', $phpCodeCoverage);
         $this->assertSame(Serializer::SERIALIZATION_FORMAT, $phpCodeCoverage['serializationFormat']);
         $this->assertEquals($coverage->driverInformation(), $phpCodeCoverage['driverInformation']);
+    }
+
+    public function testSerializedDataHasGranularityTheDriverWasConfiguredWith(): void
+    {
+        $target = TEST_FILES_PATH . 'tmp/serialized.php';
+
+        (new Serializer)->serialize($target, $this->getLineCoverageForBankAccount());
+
+        $data = (new Unserializer)->unserialize($target);
+
+        $this->assertArrayHasKey('granularity', $data['buildInformation']['phpCodeCoverage']['driverInformation']);
+        $this->assertSame('Line', $data['buildInformation']['phpCodeCoverage']['driverInformation']['granularity']);
+
+        (new Serializer)->serialize($target, $this->getPathCoverageForBankAccount());
+
+        $data = (new Unserializer)->unserialize($target);
+
+        $this->assertArrayHasKey('granularity', $data['buildInformation']['phpCodeCoverage']['driverInformation']);
+        $this->assertSame('LineBranchAndPath', $data['buildInformation']['phpCodeCoverage']['driverInformation']['granularity']);
     }
 
     public function testSerializationWorksWhenDataContainsSingleQuotes(): void

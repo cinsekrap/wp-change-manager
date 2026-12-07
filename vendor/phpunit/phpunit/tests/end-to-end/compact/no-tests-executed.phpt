@@ -18,3 +18,12 @@ PHPUnit %s by Sebastian Bergmann and contributors.
 Runtime: %s
 
 No tests executed!
+
+--- RECEIPT
+Arguments: --do-not-record-test-run-history --no-configuration --compact --filter doesNotMatch %s
+Working directory: %s
+Started: %s
+Ended: %s (completed)
+Duration: %s seconds
+Shell exit code: 1
+Tests: 0 run, 0 assertions

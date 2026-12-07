@@ -9,9 +9,11 @@
  */
 namespace PHPUnit\TextUI\Output\Compact;
 
+use const PHP_EOL;
 use function hrtime;
 use Exception;
 use PHPUnit\Event\Code\ClassMethod;
+use PHPUnit\Event\Code\IssueTrigger\Code;
 use PHPUnit\Event\Code\IssueTrigger\IssueTrigger;
 use PHPUnit\Event\Code\Phpt;
 use PHPUnit\Event\Code\TestDoxBuilder;
@@ -55,6 +57,7 @@ use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\IncompleteTestError;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Metadata\MetadataCollection;
+use PHPUnit\Runner\Receipt\Status;
 use PHPUnit\TestRunner\TestResult\Issues\Issue;
 use PHPUnit\TestRunner\TestResult\TestResult;
 use PHPUnit\TextUI\Output\Printer;
@@ -321,6 +324,22 @@ final class ResultPrinterTest extends TestCase
                 false,
             ],
 
+            'deprecations displayed (limit the number of triggering tests)' => [
+                'deprecations_displayed_with_triggering_tests_limit.txt',
+                self::createTestResult(
+                    deprecations: self::deprecationsTriggeredByManyTests(),
+                ),
+                false,
+                false,
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                2,
+            ],
+
             'deprecation not displayed' => [
                 'deprecation_not_displayed.txt',
                 self::createTestResult(
@@ -475,7 +494,9 @@ final class ResultPrinterTest extends TestCase
                                     "LogicException: inner\n",
                                     '',
                                     null,
+                                    false,
                                 ),
+                                false,
                             ),
                         ),
                     ],
@@ -1064,8 +1085,29 @@ final class ResultPrinterTest extends TestCase
         ];
     }
 
+    /**
+     * @return non-empty-array<non-empty-string, array{0: non-empty-string, 1: Status}>
+     */
+    public static function statusProvider(): array
+    {
+        return [
+            'completed'           => ['OK (1 test, 1 assertion)' . PHP_EOL, Status::Completed],
+            'stopped'             => ['STOPPED (1 test, 1 assertion)' . PHP_EOL, Status::Stopped],
+            'time limit exceeded' => ['TIME LIMIT EXCEEDED (1 test, 1 assertion)' . PHP_EOL, Status::TimeLimitExceeded],
+            'not started'         => ['NOT STARTED (1 test, 1 assertion)' . PHP_EOL, Status::NotStarted],
+            'ended prematurely'   => ['ENDED PREMATURELY (1 test, 1 assertion)' . PHP_EOL, Status::EndedPrematurely],
+            'interrupted'         => [
+                'INTERRUPTED (1 test, 1 assertion)' . PHP_EOL .
+                PHP_EOL .
+                '--- INTERRUPTED' . PHP_EOL .
+                '  Test execution was interrupted by a signal.' . PHP_EOL,
+                Status::Interrupted,
+            ],
+        ];
+    }
+
     #[DataProvider('provider')]
-    public function testPrintsExpectedOutputForTestResultObject(string $expectationFile, TestResult $result, bool $displayDetailsOnIncompleteTests, bool $displayDetailsOnSkippedTests, bool $displayDetailsOnTestsThatTriggerDeprecations, bool $displayDetailsOnTestsThatTriggerErrors, bool $displayDetailsOnTestsThatTriggerNotices, bool $displayDetailsOnTestsThatTriggerWarnings, bool $displayDetailsOnPhpunitDeprecations, bool $displayDetailsOnPhpunitNotices): void
+    public function testPrintsExpectedOutputForTestResultObject(string $expectationFile, TestResult $result, bool $displayDetailsOnIncompleteTests, bool $displayDetailsOnSkippedTests, bool $displayDetailsOnTestsThatTriggerDeprecations, bool $displayDetailsOnTestsThatTriggerErrors, bool $displayDetailsOnTestsThatTriggerNotices, bool $displayDetailsOnTestsThatTriggerWarnings, bool $displayDetailsOnPhpunitDeprecations, bool $displayDetailsOnPhpunitNotices, int $triggeringTestsLimit = 0): void
     {
         $printer = $this->printer();
 
@@ -1079,13 +1121,100 @@ final class ResultPrinterTest extends TestCase
             $displayDetailsOnTestsThatTriggerWarnings,
             $displayDetailsOnPhpunitDeprecations,
             $displayDetailsOnPhpunitNotices,
+            $triggeringTestsLimit,
+            null,
+            '',
         );
 
-        $resultPrinter->print($result);
+        $resultPrinter->print($result, Status::Completed);
 
         /* @noinspection PhpPossiblePolymorphicInvocationInspection */
         $this->assertStringMatchesFormatFile(
             __DIR__ . '/expectations/result/' . $expectationFile,
+            $printer->buffer(),
+        );
+    }
+
+    #[DataProvider('statusProvider')]
+    public function testSummaryLineOnlyBeginsWithOkWhenTestRunWasNotCutShort(string $expected, Status $status): void
+    {
+        $printer = $this->printer();
+
+        new ResultPrinter($printer, false, false, false, false, false, false, false, false, 0, null, '')->print(
+            self::createTestResult(),
+            $status,
+        );
+
+        /* @noinspection PhpPossiblePolymorphicInvocationInspection */
+        $this->assertSame($expected, $printer->buffer());
+    }
+
+    #[DataProvider('statusProvider')]
+    public function testSummaryLineOfTestRunWithFailureDoesNotDependOnHowTestRunEnded(string $expected, Status $status): void
+    {
+        $printer = $this->printer();
+
+        new ResultPrinter($printer, false, false, false, false, false, false, false, false, 0, null, '')->print(
+            self::createTestResult(testFailedEvents: [self::failedTest()]),
+            $status,
+        );
+
+        /* @noinspection PhpPossiblePolymorphicInvocationInspection */
+        $this->assertStringStartsWith('FAILURES (1 test, 1 assertion, 1 failure)' . PHP_EOL, $printer->buffer());
+    }
+
+    public function testPrintsNoTestsExecutedForTestRunThatWasCutShortBeforeItsFirstTest(): void
+    {
+        $printer = $this->printer();
+
+        new ResultPrinter($printer, false, false, false, false, false, false, false, false, 0, null, '')->print(
+            self::createTestResult(numberOfTestsRun: 0),
+            Status::Stopped,
+        );
+
+        /* @noinspection PhpPossiblePolymorphicInvocationInspection */
+        $this->assertSame('No tests executed!' . PHP_EOL, $printer->buffer());
+    }
+
+    public function testPrintsLocationsInsideWorkingDirectoryRelativeToIt(): void
+    {
+        $printer = $this->printer();
+
+        $test = new TestMethod(
+            'FooTest',
+            'testBar',
+            '/path/to/project/tests/FooTest.php',
+            1,
+            TestDoxBuilder::fromClassNameAndMethodName('Foo', 'bar'),
+            MetadataCollection::fromArray([]),
+            TestDataCollection::fromArray([]),
+        );
+
+        $result = self::createTestResult(
+            testRunnerTriggeredIssuePhpWarningEvents: [
+                new TestRunnerIssuePhpWarningTriggered(
+                    self::telemetryInfo(),
+                    'message',
+                    '/path/to/project/tests/bootstrap.php',
+                    2,
+                    false,
+                    false,
+                ),
+            ],
+            notices: [
+                Issue::from('/path/to/project/src/Foo.php', 3, 'message', $test),
+                Issue::from('/path/to/project-two/src/Bar.php', 4, 'message', $test),
+            ],
+        );
+
+        new ResultPrinter($printer, false, false, false, false, true, true, false, false, 0, null, '/path/to/project')->print(
+            $result,
+            Status::Completed,
+        );
+
+        /* @noinspection PhpPossiblePolymorphicInvocationInspection */
+        $this->assertStringMatchesFormatFile(
+            __DIR__ . '/expectations/result/locations_inside_working_directory.txt',
             $printer->buffer(),
         );
     }
@@ -1269,6 +1398,46 @@ final class ResultPrinterTest extends TestCase
             CpuTime::fromSecondsAndNanoseconds(0, 0),
             CpuTime::fromSecondsAndNanoseconds(0, 0),
             CpuTime::fromSecondsAndNanoseconds(0, 0),
+        );
+    }
+
+    /**
+     * @return list<Issue>
+     */
+    private static function deprecationsTriggeredByManyTests(): array
+    {
+        $direct   = IssueTrigger::from(Code::ThirdParty, Code::FirstParty);
+        $indirect = IssueTrigger::from(Code::ThirdParty, Code::ThirdParty);
+
+        $first = Issue::from('Foo.php', 1, 'message', self::testMethodNamed('testBar'), null, $direct);
+
+        $second = Issue::from('Foo.php', 2, 'another message', self::testMethodNamed('testBar', 'one'), null, $indirect);
+        $second->triggeredBy(self::testMethodNamed('testBar', 'two'), $indirect);
+        $second->triggeredBy(self::testMethodNamed('testBaz'), $indirect);
+        $second->triggeredBy(self::testMethodNamed('testQux'), $indirect);
+
+        return [$first, $second];
+    }
+
+    /**
+     * @param non-empty-string $methodName
+     */
+    private static function testMethodNamed(string $methodName, ?string $dataSetName = null): TestMethod
+    {
+        $testData = [];
+
+        if ($dataSetName !== null) {
+            $testData[] = DataFromDataProvider::from($dataSetName, '', '');
+        }
+
+        return new TestMethod(
+            'FooTest',
+            $methodName,
+            'FooTest.php',
+            1,
+            TestDoxBuilder::fromClassNameAndMethodName('Foo', $methodName),
+            MetadataCollection::fromArray([]),
+            TestDataCollection::fromArray($testData),
         );
     }
 }

@@ -16,3 +16,13 @@ PHPUnit %s by Sebastian Bergmann and contributors.
 Runtime: %s
 
 OK (3 tests, 3 assertions, 1 PHPUnit deprecation, 1 PHPUnit notice)
+
+--- RECEIPT
+Arguments: --do-not-record-test-run-history --no-configuration --compact %s
+Working directory: %s
+Started: %s
+Ended: %s (completed)
+Duration: %s seconds
+Shell exit code: 0
+Tests: 3 run, 3 assertions
+Issues triggered by tests: 1 PHPUnit deprecation, 1 PHPUnit notice

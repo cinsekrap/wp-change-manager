@@ -9,8 +9,10 @@
  */
 namespace PHPUnit\TextUI\CliArguments;
 
+use function sprintf;
 use PHPUnit\Event\Emitter;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\IgnorePhpunitDeprecations;
 use PHPUnit\Framework\Attributes\Small;
@@ -27,6 +29,37 @@ use PHPUnit\Runner\TestSuiteSorter;
 #[Group('textui/configuration/cli')]
 final class BuilderTest extends TestCase
 {
+    /**
+     * @return non-empty-array<non-empty-string, array{non-empty-string}>
+     */
+    public static function optionsThatConflictWithJsonOutput(): array
+    {
+        return [
+            '--no-output'       => ['--no-output'],
+            '--no-progress'     => ['--no-progress'],
+            '--no-results'      => ['--no-results'],
+            '--stderr'          => ['--stderr'],
+            '--compact'         => ['--compact'],
+            '--teamcity'        => ['--teamcity'],
+            '--testdox'         => ['--testdox'],
+            '--testdox-summary' => ['--testdox-summary'],
+            '--debug'           => ['--debug'],
+        ];
+    }
+
+    /**
+     * @return non-empty-array<non-empty-string, array{string}>
+     */
+    public static function valuesThatAreNotPositiveIntegers(): array
+    {
+        return [
+            'zero'             => ['0'],
+            'negative integer' => ['-1'],
+            'not an integer'   => ['1.5'],
+            'not a number'     => ['many'],
+        ];
+    }
+
     #[TestDox('argument')]
     public function testArguments(): void
     {
@@ -391,6 +424,26 @@ final class BuilderTest extends TestCase
         $this->expectException(Exception::class);
 
         $configuration->coverageJsonl();
+    }
+
+    #[TestDox('--gaps-only')]
+    public function testGapsOnly(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--gaps-only']);
+
+        $this->assertTrue($configuration->hasGapsOnly());
+        $this->assertTrue($configuration->gapsOnly());
+    }
+
+    public function testGapsOnlyMayNotBeConfigured(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $this->assertFalse($configuration->hasGapsOnly());
+
+        $this->expectException(Exception::class);
+
+        $configuration->gapsOnly();
     }
 
     #[TestDox('--coverage-crap4j file')]
@@ -1166,6 +1219,26 @@ final class BuilderTest extends TestCase
         $this->expectException(Exception::class);
 
         $configuration->logEventsVerboseText();
+    }
+
+    #[TestDox('--log-json file')]
+    public function testLogJson(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--log-json', 'file']);
+
+        $this->assertTrue($configuration->hasJsonLogfile());
+        $this->assertSame('file', $configuration->jsonLogfile());
+    }
+
+    public function testLogJsonMayNotBeConfigured(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $this->assertFalse($configuration->hasJsonLogfile());
+
+        $this->expectException(Exception::class);
+
+        $configuration->jsonLogfile();
     }
 
     #[TestDox('--log-junit file')]
@@ -2387,6 +2460,43 @@ final class BuilderTest extends TestCase
         $configuration->compactPrinter();
     }
 
+    #[TestDox('--json')]
+    public function testJson(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--json']);
+
+        $this->assertTrue($configuration->hasJsonPrinter());
+        $this->assertTrue($configuration->jsonPrinter());
+    }
+
+    public function testJsonMayNotBeConfigured(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $this->assertFalse($configuration->hasJsonPrinter());
+
+        $this->expectException(Exception::class);
+
+        $configuration->jsonPrinter();
+    }
+
+    /**
+     * @param non-empty-string $option
+     */
+    #[DataProvider('optionsThatConflictWithJsonOutput')]
+    #[TestDox('--json cannot be used together with $option')]
+    public function testJsonCannotBeUsedTogetherWithOptionForOtherOutput(string $option): void
+    {
+        $emitter = $this->createMock(Emitter::class);
+
+        $emitter
+            ->expects($this->once())
+            ->method('testRunnerTriggeredPhpunitWarning')
+            ->with('Options --json and ' . $option . ' cannot be used together');
+
+        new Builder($emitter)->fromParameters(['--json', $option]);
+    }
+
     #[TestDox('--teamcity')]
     public function testTeamcity(): void
     {
@@ -3023,6 +3133,35 @@ final class BuilderTest extends TestCase
         $configuration->diffContext();
     }
 
+    #[TestDox('--triggering-tests-limit <n>')]
+    public function testTriggeringTestsLimit(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--triggering-tests-limit', '5']);
+
+        $this->assertTrue($configuration->hasTriggeringTestsLimit());
+        $this->assertSame(5, $configuration->triggeringTestsLimit());
+    }
+
+    #[TestDox('--triggering-tests-limit 0')]
+    public function testTriggeringTestsLimitCanBeDisabled(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--triggering-tests-limit', '0']);
+
+        $this->assertTrue($configuration->hasTriggeringTestsLimit());
+        $this->assertSame(0, $configuration->triggeringTestsLimit());
+    }
+
+    public function testTriggeringTestsLimitMayNotBeConfigured(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $this->assertFalse($configuration->hasTriggeringTestsLimit());
+
+        $this->expectException(Exception::class);
+
+        $configuration->triggeringTestsLimit();
+    }
+
     #[TestDox('--enforce-time-limit')]
     public function testEnforceTimeLimit(): void
     {
@@ -3136,13 +3275,70 @@ final class BuilderTest extends TestCase
         $this->assertSame(TestSuiteSorter::ORDER_REVERSED, $configuration->executionOrder());
     }
 
-    #[TestDox('--random-order-seed')]
+    #[TestDox('--random-seed')]
+    public function testRandomSeed(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--random-order', '--random-seed', '1234']);
+
+        $this->assertTrue($configuration->hasRandomSeed());
+        $this->assertSame(1234, $configuration->randomSeed());
+    }
+
+    public function testRandomSeedMayNotBeConfigured(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $this->assertFalse($configuration->hasRandomSeed());
+
+        $this->expectException(Exception::class);
+
+        $configuration->randomSeed();
+    }
+
+    #[TestDox('--random-seed with a value that is not a positive integer is ignored')]
+    public function testRandomSeedIsIgnoredWhenValueIsNotAPositiveInteger(): void
+    {
+        $emitter = $this->createMock(Emitter::class);
+
+        $emitter
+            ->expects($this->once())
+            ->method('testRunnerTriggeredPhpunitWarning')
+            ->with('Option "--random-seed 0" ignored because "0" is not a positive integer');
+
+        $configuration = new Builder($emitter)->fromParameters(['--random-order', '--random-seed', '0']);
+
+        $this->assertFalse($configuration->hasRandomSeed());
+    }
+
+    #[TestDox('--random-seed without random execution order does not trigger warning')]
+    public function testRandomSeedWithoutRandomExecutionOrderDoesNotTriggerWarning(): void
+    {
+        $emitter = $this->createMock(Emitter::class);
+
+        $emitter
+            ->expects($this->never())
+            ->method('testRunnerTriggeredPhpunitWarning');
+
+        $configuration = new Builder($emitter)->fromParameters(['--random-seed', '1234']);
+
+        $this->assertSame(1234, $configuration->randomSeed());
+    }
+
+    #[TestDox('--random-order-seed (deprecated)')]
     public function testRandomOrderSeed(): void
     {
-        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--random-order', '--random-order-seed', '1234']);
+        $emitter = $this->createMock(Emitter::class);
+
+        $emitter
+            ->expects($this->once())
+            ->method('testRunnerTriggeredPhpunitDeprecation')
+            ->with('The "--random-order-seed" CLI option is deprecated and will be removed in PHPUnit 14. Use "--random-seed" instead.');
+
+        $configuration = new Builder($emitter)->fromParameters(['--random-order', '--random-order-seed', '1234']);
 
         $this->assertTrue($configuration->hasRandomOrderSeed());
         $this->assertSame(1234, $configuration->randomOrderSeed());
+        $this->assertFalse($configuration->hasRandomSeed());
     }
 
     public function testRandomOrderSeedMayNotBeConfigured(): void
@@ -3154,6 +3350,30 @@ final class BuilderTest extends TestCase
         $this->expectException(Exception::class);
 
         $configuration->randomOrderSeed();
+    }
+
+    #[TestDox('--random-order-seed without random execution order triggers warning')]
+    public function testRandomOrderSeedWithoutRandomExecutionOrderTriggersWarning(): void
+    {
+        $emitter = $this->createMock(Emitter::class);
+
+        $emitter
+            ->expects($this->once())
+            ->method('testRunnerTriggeredPhpunitWarning')
+            ->with('--random-order-seed is only used when execution order is "random" (use --order-by random or --random-order)');
+
+        $configuration = new Builder($emitter)->fromParameters(['--random-order-seed', '1234']);
+
+        $this->assertSame(1234, $configuration->randomOrderSeed());
+    }
+
+    #[TestDox('--random-seed and --random-order-seed can be used together')]
+    public function testRandomSeedAndRandomOrderSeedCanBeUsedTogether(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--random-order', '--random-seed', '1234', '--random-order-seed', '5678']);
+
+        $this->assertSame(1234, $configuration->randomSeed());
+        $this->assertSame(5678, $configuration->randomOrderSeed());
     }
 
     #[TestDox('--debug')]
@@ -3267,6 +3487,42 @@ final class BuilderTest extends TestCase
         $this->assertFalse($configuration->hasTimeout());
     }
 
+    #[TestDox('--details-limit <n>')]
+    public function testDetailsLimit(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--details-limit', '2000']);
+
+        $this->assertTrue($configuration->hasDetailsLimit());
+        $this->assertSame(2000, $configuration->detailsLimit());
+    }
+
+    public function testDetailsLimitMayNotBeConfigured(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $this->assertFalse($configuration->hasDetailsLimit());
+
+        $this->expectException(Exception::class);
+
+        $configuration->detailsLimit();
+    }
+
+    #[TestDox('--details-limit with a value that is not a positive integer is ignored')]
+    #[DataProvider('valuesThatAreNotPositiveIntegers')]
+    public function testDetailsLimitIsIgnoredWhenValueIsNotAPositiveInteger(string $value): void
+    {
+        $emitter = $this->createMock(Emitter::class);
+
+        $emitter
+            ->expects($this->once())
+            ->method('testRunnerTriggeredPhpunitWarning')
+            ->with(sprintf('Option "--details-limit %s" ignored because "%s" is not a positive integer', $value, $value));
+
+        $configuration = new Builder($emitter)->fromParameters(['--details-limit', $value]);
+
+        $this->assertFalse($configuration->hasDetailsLimit());
+    }
+
     public function testInvalidOption(): void
     {
         $this->expectException(Exception::class);
@@ -3288,6 +3544,21 @@ final class BuilderTest extends TestCase
         $configuration = new Builder($this->createStub(Emitter::class))->fromParameters([]);
 
         $this->assertFalse($configuration->validateConfiguration());
+    }
+
+    #[TestDox('--show-effective-configuration')]
+    public function testShowEffectiveConfiguration(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters(['--show-effective-configuration']);
+
+        $this->assertTrue($configuration->showEffectiveConfiguration());
+    }
+
+    public function testShowEffectiveConfigurationDefaultsToFalse(): void
+    {
+        $configuration = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $this->assertFalse($configuration->showEffectiveConfiguration());
     }
 
     #[TestDox('--check-php-configuration')]
@@ -3394,5 +3665,23 @@ final class BuilderTest extends TestCase
         $this->expectExceptionMessageIs('Option --diff-context requires a positive integer value');
 
         new Builder($this->createStub(Emitter::class))->fromParameters(['--diff-context', '0']);
+    }
+
+    #[TestDox('--triggering-tests-limit requires a numeric value')]
+    public function testOptionThatRequiresNonNegativeIntegerValueRejectsValueThatIsNotNumeric(): void
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessageIs('Option --triggering-tests-limit requires a non-negative integer value');
+
+        new Builder($this->createStub(Emitter::class))->fromParameters(['--triggering-tests-limit', 'not-a-number']);
+    }
+
+    #[TestDox('--triggering-tests-limit requires a non-negative value')]
+    public function testOptionThatRequiresNonNegativeIntegerValueRejectsNegativeValue(): void
+    {
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessageIs('Option --triggering-tests-limit requires a non-negative integer value');
+
+        new Builder($this->createStub(Emitter::class))->fromParameters(['--triggering-tests-limit', '-1']);
     }
 }

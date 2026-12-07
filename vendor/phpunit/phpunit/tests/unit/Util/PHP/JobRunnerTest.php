@@ -13,11 +13,12 @@ use Generator;
 use PHPUnit\Event\Emitter;
 use PHPUnit\Event\Facade;
 use PHPUnit\Event\TestRunner\ChildProcessReason;
+use PHPUnit\Framework\Attributes\BackupGlobals;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Small;
-use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\Attributes\UsesClass;
+use PHPUnit\Framework\Attributes\WithEnvironmentVariable;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\TestRunner\ChildProcessResultProcessor;
 use PHPUnit\Runner\CodeCoverage;
@@ -33,7 +34,7 @@ final class JobRunnerTest extends TestCase
     public static function provider(): Generator
     {
         yield 'output to stdout' => [
-            new Result('test', ''),
+            new Result('test', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -45,7 +46,7 @@ EOT,
         ];
 
         yield 'output to stderr' => [
-            new Result('', 'test'),
+            new Result('', 'test', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -57,7 +58,7 @@ EOT,
         ];
 
         yield 'output to stdout and stderr' => [
-            new Result('test-stdout', 'test-stderr'),
+            new Result('test-stdout', 'test-stderr', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -70,7 +71,7 @@ EOT,
         ];
 
         yield 'stderr redirected to stdout' => [
-            new Result('test', ''),
+            new Result('test', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -78,12 +79,16 @@ fwrite(STDERR, 'test');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                redirectErrors: true,
+                [],
+                [],
+                [],
+                null,
+                true,
             ),
         ];
 
         yield 'configured environment variables' => [
-            new Result('test', ''),
+            new Result('test', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -91,12 +96,13 @@ print getenv('test');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                environmentVariables: ['test' => 'test'],
+                [],
+                ['test' => 'test'],
             ),
         ];
 
         yield 'arguments' => [
-            new Result('test', ''),
+            new Result('test', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -104,12 +110,14 @@ print $argv[1];
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                arguments: ['test'],
+                [],
+                [],
+                ['test'],
             ),
         ];
 
         yield 'input from stdin' => [
-            new Result('test', ''),
+            new Result('test', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -117,12 +125,15 @@ print file_get_contents('php://stdin');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                input: 'test',
+                [],
+                [],
+                [],
+                'test',
             ),
         ];
 
         yield 'arguments that start with a dash' => [
-            new Result('--option -o', ''),
+            new Result('--option -o', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -130,12 +141,14 @@ print $argv[1] . ' ' . $argv[2];
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                arguments: ['--option', '-o'],
+                [],
+                [],
+                ['--option', '-o'],
             ),
         ];
 
         yield 'arguments that start with a dash and input from stdin' => [
-            new Result('--option -o test', ''),
+            new Result('--option -o test', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -143,15 +156,17 @@ print $argv[1] . ' ' . $argv[2] . ' ' . file_get_contents('php://stdin');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                arguments: ['--option', '-o'],
-                input: 'test',
+                [],
+                [],
+                ['--option', '-o'],
+                'test',
             ),
         ];
 
         $obfuscationRegex = '(?i)(?:(?:"|%22)?)(?:(?:old[-_]?|new[-_]?)?p(?:ass)?w(?:or)?d(?:1|2)?|pass(?:[-_]?phrase)?|secret|(?:api_?|private_?|public_?|access_?|secret_?)key(?:_?id)?|token|consumer_?(?:id|key|secret)|sign(?:ed|ature)?|auth(?:entication|orization)?)(?:(?:\s|%20)*(?:=|%3D)[^&]+|(?:"|%22)(?:\s|%20)*(?::|%3A)(?:\s|%20)*(?:"|%22)(?:%2[^2]|%[^2]|[^"%])+(?:"|%22))|bearer(?:\s|%20)+[a-z0-9\._\-]+|token(?::|%3A)[a-z0-9]{13}|gh[opsu]_[0-9a-zA-Z]{36}|ey[I-L](?:[\w=-]|%3D)+\.ey[I-L](?:[\w=-]|%3D)+(?:\.(?:[\w.+\/=-]|%3D|%2F|%2B)+)?|-{5}BEGIN(?:[a-z\s]|%20)+PRIVATE(?:\s|%20)KEY-{5}[^\-]+-{5}END(?:[a-z\s]|%20)+PRIVATE(?:\s|%20)KEY(?:-{5})?(?:\n|%0A)?';
 
         yield 'PHP setting value containing INI metacharacters' => [
-            new Result($obfuscationRegex, ''),
+            new Result($obfuscationRegex, '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -159,12 +174,12 @@ print ini_get('highlight.string');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                phpSettings: ['highlight.string=' . $obfuscationRegex],
+                ['highlight.string=' . $obfuscationRegex],
             ),
         ];
 
         yield 'PHP setting without value' => [
-            new Result('1', ''),
+            new Result('1', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -172,7 +187,7 @@ print ini_get('highlight.string');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                phpSettings: ['highlight.string'],
+                ['highlight.string'],
             ),
         ];
 
@@ -180,7 +195,7 @@ EOT,
         $valueContainingEquals = 'phpstorm://open?file=%f&line=%l';
 
         yield 'PHP setting value containing equals sign' => [
-            new Result($valueContainingEquals, ''),
+            new Result($valueContainingEquals, '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -188,14 +203,14 @@ print ini_get('highlight.string');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                phpSettings: ['highlight.string=' . $valueContainingEquals],
+                ['highlight.string=' . $valueContainingEquals],
             ),
         ];
 
         $valueContainingTilde = 'C:\Users\RUNNER~1\AppData\Local\Temp';
 
         yield 'PHP setting value containing tilde' => [
-            new Result($valueContainingTilde, ''),
+            new Result($valueContainingTilde, '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -203,14 +218,14 @@ print ini_get('highlight.string');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                phpSettings: ['highlight.string=' . $valueContainingTilde],
+                ['highlight.string=' . $valueContainingTilde],
             ),
         ];
 
         $valueContainingParentheses = 'C:\Program Files (x86)\PHP';
 
         yield 'PHP setting value containing parentheses' => [
-            new Result($valueContainingParentheses, ''),
+            new Result($valueContainingParentheses, '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -218,12 +233,12 @@ print ini_get('highlight.string');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                phpSettings: ['highlight.string=' . $valueContainingParentheses],
+                ['highlight.string=' . $valueContainingParentheses],
             ),
         ];
 
         yield 'PHP setting that configures xdebug.mode' => [
-            new Result('test', ''),
+            new Result('test', '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -231,14 +246,14 @@ print 'test';
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                phpSettings: ['xdebug.mode=off'],
+                ['xdebug.mode=off'],
             ),
         ];
 
         $valueContainingConsecutiveBackslashes = '\\\\server\\share (x86)';
 
         yield 'PHP setting value containing consecutive backslashes' => [
-            new Result($valueContainingConsecutiveBackslashes, ''),
+            new Result($valueContainingConsecutiveBackslashes, '', 0, null),
             new Job(
                 <<<'EOT'
 <?php declare(strict_types=1);
@@ -246,7 +261,7 @@ print ini_get('highlight.string');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                phpSettings: ['highlight.string=' . $valueContainingConsecutiveBackslashes],
+                ['highlight.string=' . $valueContainingConsecutiveBackslashes],
             ),
         ];
     }
@@ -268,6 +283,8 @@ EOT,
 
         $this->assertSame($expected->stdout(), $result->stdout());
         $this->assertSame($expected->stderr(), $result->stderr());
+        $this->assertSame($expected->exitCode(), $result->exitCode());
+        $this->assertSame($expected->signal(), $result->signal());
     }
 
     public function testStartsJobAsProcessWhoseStandardInputRemainsOpen(): void
@@ -297,44 +314,6 @@ EOT,
         $running->closeStdin();
 
         $this->assertSame("echoed\n", $running->wait()->stdout());
-    }
-
-    #[TestDox('Server variables that cannot be represented as environment variables are not forwarded')]
-    public function testDoesNotForwardServerVariablesThatAreNotEnvironmentVariables(): void
-    {
-        $server = $_SERVER;
-
-        $_SERVER[0]                     = 'value for non-string key';
-        $_SERVER['__test_array_value']  = ['value'];
-        $_SERVER['__test_string_value'] = 'value';
-
-        try {
-            $jobRunner = new JobRunner(
-                new ChildProcessResultProcessor(
-                    new Facade,
-                    $this->createStub(Emitter::class),
-                    new PassedTests,
-                    new CodeCoverage($this->createStub(Emitter::class)),
-                ),
-                $this->createStub(Emitter::class),
-            );
-
-            $result = $jobRunner->run(
-                new Job(
-                    <<<'EOT'
-<?php declare(strict_types=1);
-var_dump(getenv('__test_array_value'), getenv('__test_string_value'));
-
-EOT,
-                    ChildProcessReason::TestRequiringProcessIsolation,
-                    environmentVariables: ['test' => 'test'],
-                ),
-            );
-
-            $this->assertSame("bool(false)\nstring(5) \"value\"\n", $result->stdout());
-        } finally {
-            $_SERVER = $server;
-        }
     }
 
     public function testEmitsEventWhenChildProcessIsStarted(): void
@@ -371,6 +350,69 @@ EOT,
         $this->assertSame('started', $result->stdout());
     }
 
+    #[WithEnvironmentVariable('PHPUNIT_JOB_RUNNER_TEST', 'inherited')]
+    public function testJobWithEnvironmentVariablesInheritsEnvironmentOfParentProcess(): void
+    {
+        $jobRunner = new JobRunner(
+            new ChildProcessResultProcessor(
+                new Facade,
+                $this->createStub(Emitter::class),
+                new PassedTests,
+                new CodeCoverage($this->createStub(Emitter::class)),
+            ),
+            $this->createStub(Emitter::class),
+        );
+
+        $job = new Job(
+            <<<'EOT'
+<?php declare(strict_types=1);
+print getenv('PHPUNIT_JOB_RUNNER_TEST') . ' ' . getenv('test');
+
+EOT,
+            ChildProcessReason::TestRequiringProcessIsolation,
+            [],
+            ['test' => 'configured'],
+        );
+
+        $result = $jobRunner->run($job);
+
+        $this->assertSame('inherited configured', $result->stdout());
+        $this->assertSame('', $result->stderr());
+    }
+
+    #[BackupGlobals(true)]
+    public function testJobWithEnvironmentVariablesDoesNotInheritServerVariablesOfParentProcess(): void
+    {
+        $_SERVER['PHPUNIT_JOB_RUNNER_TEST'] = 'not-an-environment-variable';
+
+        $jobRunner = new JobRunner(
+            new ChildProcessResultProcessor(
+                new Facade,
+                $this->createStub(Emitter::class),
+                new PassedTests,
+                new CodeCoverage($this->createStub(Emitter::class)),
+            ),
+            $this->createStub(Emitter::class),
+        );
+
+        $job = new Job(
+            <<<'EOT'
+<?php declare(strict_types=1);
+var_dump(getenv('PHPUNIT_JOB_RUNNER_TEST'));
+print getenv('test');
+
+EOT,
+            ChildProcessReason::TestRequiringProcessIsolation,
+            [],
+            ['test' => 'configured'],
+        );
+
+        $result = $jobRunner->run($job);
+
+        $this->assertSame("bool(false)\nconfigured", $result->stdout());
+        $this->assertSame('', $result->stderr());
+    }
+
     public function testRejectsPhpSettingValueContainingLineBreak(): void
     {
         $jobRunner = new JobRunner(
@@ -389,11 +431,11 @@ EOT,
 
 EOT,
             ChildProcessReason::TestRequiringProcessIsolation,
-            phpSettings: ["highlight.string=foo\nauto_prepend_file=/tmp/evil.php"],
+            ["highlight.string=foo\nauto_prepend_file=/tmp/evil.php"],
         );
 
         $this->expectException(PhpProcessException::class);
-        $this->expectExceptionMessage('PHP setting "highlight.string" contains a line-break character, which is not permitted');
+        $this->expectExceptionMessageIs('PHP setting "highlight.string" contains a line-break character, which is not permitted');
 
         $jobRunner->run($job);
     }

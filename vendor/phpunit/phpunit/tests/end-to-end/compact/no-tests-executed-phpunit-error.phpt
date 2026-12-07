@@ -18,8 +18,19 @@ Runtime: %s
 No tests executed!
 
 --- PHPUNIT ERROR: PHPUnit\TestFixture\DataProvider\EmptyDatasetTest::testOne
-The data provider specified for PHPUnit\TestFixture\DataProvider\EmptyDatasetTest::testOne is invalid
-Empty data set provided by data provider
+  The data provider specified for PHPUnit\TestFixture\DataProvider\EmptyDatasetTest::testOne is invalid
+  Empty data set provided by data provider
 
 --- PHPUNIT TEST RUNNER WARNING
-No tests found in class "PHPUnit\TestFixture\DataProvider\EmptyDatasetTest".
+  No tests found in class "PHPUnit\TestFixture\DataProvider\EmptyDatasetTest".
+
+--- RECEIPT
+Arguments: --do-not-record-test-run-history --no-configuration --compact %s
+Working directory: %s
+Started: %s
+Ended: %s (completed)
+Duration: %s seconds
+Shell exit code: 2
+Tests: 0 run, 0 assertions
+Issues triggered by tests: 1 PHPUnit error
+Issues triggered by the test runner: 1 PHPUnit warning

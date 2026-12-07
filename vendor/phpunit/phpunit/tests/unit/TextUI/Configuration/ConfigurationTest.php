@@ -236,6 +236,17 @@ final class ConfigurationTest extends TestCase
         $configuration->logfileTeamcity();
     }
 
+    public function testLogfileJsonThrowsWhenNotConfigured(): void
+    {
+        $configuration = $this->defaultConfiguration();
+
+        $this->assertFalse($configuration->hasLogfileJson());
+
+        $this->expectException(LoggingNotConfiguredException::class);
+
+        $configuration->logfileJson();
+    }
+
     public function testLogfileJunitThrowsWhenNotConfigured(): void
     {
         $configuration = $this->defaultConfiguration();
@@ -491,6 +502,37 @@ final class ConfigurationTest extends TestCase
         $this->assertTrue($configuration->coverageXmlIncludeSource());
     }
 
+    public function testDetailsLimitThrowsWhenNotConfigured(): void
+    {
+        $configuration = $this->defaultConfiguration();
+
+        $this->assertFalse($configuration->hasDetailsLimit());
+
+        $this->expectException(DetailsLimitNotConfiguredException::class);
+
+        $configuration->detailsLimit();
+    }
+
+    public function testReturnsConfiguredDetailsLimit(): void
+    {
+        $emitter = $this->createStub(Emitter::class);
+
+        $configuration = new Merger($emitter)->merge(
+            new CliBuilder($emitter)->fromParameters(['--details-limit', '2000']),
+            DefaultConfiguration::create(),
+        );
+
+        $this->assertTrue($configuration->hasDetailsLimit());
+        $this->assertSame(2000, $configuration->detailsLimit());
+    }
+
+    public function testCoverageJsonlGapsOnlyDefaultsToFalse(): void
+    {
+        $configuration = $this->defaultConfiguration();
+
+        $this->assertFalse($configuration->coverageJsonlGapsOnly());
+    }
+
     public function testIncludeGitInformationDefaultsToFalse(): void
     {
         $configuration = $this->defaultConfiguration();
@@ -517,6 +559,7 @@ final class ConfigurationTest extends TestCase
 
         $this->assertTrue($configuration->hasCoverageJsonl());
         $this->assertStringEndsWith('coverage-jsonl', $configuration->coverageJsonl());
+        $this->assertTrue($configuration->coverageJsonlGapsOnly());
 
         $this->assertTrue($configuration->hasCoverageHtml());
         $this->assertStringEndsWith('coverage', $configuration->coverageHtml());
@@ -546,6 +589,9 @@ final class ConfigurationTest extends TestCase
 
         $this->assertTrue($configuration->hasLogfileTeamcity());
         $this->assertStringEndsWith('teamcity.txt', $configuration->logfileTeamcity());
+
+        $this->assertTrue($configuration->hasLogfileJson());
+        $this->assertStringEndsWith('result.json', $configuration->logfileJson());
 
         $this->assertTrue($configuration->hasLogfileJunit());
         $this->assertStringEndsWith('junit.xml', $configuration->logfileJunit());

@@ -630,13 +630,22 @@ $client->request('GET', '/', [
 
 libcurl can resend a streamed request body within one handler invocation: raw
 cURL authentication options answer challenges with a second pass, and libcurl
-also replays automatically after a 417 response to an `Expect: 100-continue`
-upload (an expectation Guzzle can add itself), after an HTTP/2 stream is
-refused, or after a reused connection turns out to be dead. When PHP exposes
-`CURLOPT_SEEKFUNCTION`, Guzzle allows a seekable body to be repositioned for
-at most three native replays; a non-seekable body or a fourth replay fails
-the transfer. The body stream can therefore be read and transmitted more than
-once even though `on_stats` fires only once for the native transfer.
+also replays automatically after an HTTP/2 stream is refused or after a reused
+connection turns out to be dead. When PHP exposes `CURLOPT_SEEKFUNCTION`, Guzzle
+allows a seekable body to be repositioned for at most three native replays; a
+non-seekable body or a fourth replay fails the transfer. The body stream can
+therefore be read and transmitted more than once even though `on_stats` fires
+only once for the native transfer.
+
+libcurl would also replay an upload after a 417 response to an
+`Expect: 100-continue` header (an expectation Guzzle can add itself), but the
+replay repeats the same header and draws the same response, so the cURL handlers
+return the 417 response instead. libcurl has discarded its body by then, so the
+response body is empty and its `Content-Length` and `Content-Encoding` headers
+are removed. Before libcurl 8.3.0, a 417 response that arrives while the upload
+is in progress leaves the connection open with the upload unfinished, so the
+next request on that connection can stall. A raw `CURLOPT_HTTPAUTH` option keeps
+libcurl's replays, because answering a challenge needs them.
 
 `CURLOPT_SSL_OPTIONS` requires libcurl 7.83.1 or newer, the first release that
 compares SSL options when deciding whether a connection or a TLS session can be
@@ -750,8 +759,13 @@ Constant
 `GuzzleHttp\RequestOptions::DECODE_CONTENT`
 
 This option can be used to control how content-encoded response bodies are
-handled. By default, `decode_content` is set to true, meaning any gzipped or
-deflated response will be decoded by Guzzle.
+handled. By default, `decode_content` is set to true, meaning a response is
+decoded when the handler supports its content coding. The cURL handlers decode
+every coding the installed libcurl supports and fail the request on any other.
+The stream handler decodes `gzip` and `deflate` and returns a response with any
+other coding as it was received. A decoded response has no `Content-Encoding`
+or `Content-Length` header; the original values are kept in the
+`x-encoded-content-encoding` and `x-encoded-content-length` headers.
 
 When set to `false`, the body of a response is never decoded, meaning the bytes
 pass through the handler unchanged.
@@ -782,7 +796,8 @@ $client->request('GET', '/foo.js', ['decode_content' => 'gzip']);
 > method that is not supported by your system.
 >
 > In order to enable compression, and to ensure that only supported encoding
-> methods will be used, you should let curl send the `Accept-Encoding` header:
+> methods will be used, you should let curl send the `Accept-Encoding` header
+> when using the cURL handlers:
 >
 > ```php
 > // Delegate choosing compression method to curl
@@ -1186,11 +1201,11 @@ proxy is delivered over HTTP/2 or HTTP/1.1 on the wire, but is still rejected.
 On a `CurlMultiHandler` that permits multiplexing, `Multiplexing::NONE` is also
 rejected with a custom `handle_factory`, when the handler requires persistent
 transport sharing (the safeguards can require a fresh connection, which required
-sharing forbids), when the request carries an `Expect: 100-continue` header (its
-417 retries select connections outside the safeguards; remove an explicitly
-supplied header, or set the `expect` request option to `false` to prevent it
-being added automatically), and combined with a raw `CURLOPT_HTTPAUTH` cURL
-option, whose authentication retries do the same.
+sharing forbids), when the request carries an `Expect: 100-continue` header
+(remove an explicitly supplied header, or set the `expect` request option to
+`false` to prevent it being added automatically), and combined with a raw
+`CURLOPT_HTTPAUTH` cURL option, whose authentication retries select connections
+outside the safeguards.
 
 On a client whose multi handler permits multiplexing, the ordinary non-streaming
 default stack - both cURL handlers available and no connection caps forcing
@@ -1611,26 +1626,37 @@ that decision:
 | Capability | cURL handlers | Stream handler |
 | --- | --- | --- |
 | HTTP proxy for "http" requests | yes | yes |
-| HTTP proxy for "https" requests (CONNECT tunnel) | yes (libcurl 7.54+) | no |
+| HTTP proxy for "https" requests (CONNECT tunnel) | yes (libcurl 7.54+) | yes |
 | HTTPS proxy (TLS to the proxy itself) | yes (libcurl 7.54+) | no |
 | SOCKS proxies (`socks4://`, `socks4a://`, `socks5://`, `socks5h://`) | yes | no |
 | Proxy credentials in the proxy URL | yes | yes (Basic only) |
 | Proxy resolution from environment variables | yes | yes |
 
 The stream handler forwards requests through PHP's HTTP stream wrapper, which
-supports plain HTTP proxying only: it cannot establish CONNECT tunnels, so
-"https" requests through a proxy fail with a connection error. It rejects any
-proxy URL whose scheme it cannot execute, throwing an `InvalidArgumentException`
-before the request is sent. That covers `https://`, SOCKS (`socks4://`,
-`socks4a://`, `socks5://`, `socks5h://`), and anything other than `http://` or a
-raw PHP transport such as `tcp://`, `ssl://`, or `tls://`. A recognized
-SSL/TLS-family transport that this PHP build's `stream_get_transports()` does
-not provide (for example `tls://` on a build without OpenSSL) is build-specific,
-so it throws a `RequestException` instead of the `InvalidArgumentException` used
-for a scheme invalid on every build. The stream handler now resolves proxies
-from the environment too (see below); the scheme rejections above apply
-identically to an environment-resolved proxy. A proxy given without an explicit
-port defaults to port 1080, libcurl's default HTTP proxy port.
+sends "http" requests to the proxy and establishes a CONNECT tunnel through it
+for "https" requests. It rejects any proxy URL whose scheme it cannot execute,
+throwing an `InvalidArgumentException` before the request is sent. That covers
+`https://`, SOCKS (`socks4://`, `socks4a://`, `socks5://`, `socks5h://`), and
+anything other than `http://` or a raw PHP transport such as `tcp://`, `ssl://`,
+or `tls://`. An "https" request through an SSL/TLS-family transport fails,
+because PHP cannot start a second TLS session inside the one open to the proxy.
+A recognized SSL/TLS-family transport that this PHP build's
+`stream_get_transports()` does not provide (for example `tls://` on a build
+without OpenSSL) is build-specific, so it throws a `RequestException` instead of
+the `InvalidArgumentException` used for a scheme invalid on every build. The
+stream handler now resolves proxies from the environment too (see below); the
+scheme rejections above apply identically to an environment-resolved proxy. A
+proxy given without an explicit port defaults to port 1080, libcurl's default
+HTTP proxy port.
+
+> [!WARNING]
+> The stream handler sends a proxied "http" request with an origin-form request
+> target (`GET /path HTTP/1.1`), which some proxies, such as Squid, reject with
+> `400 Bad Request`. Setting the `http.request_fulluri`
+> [`stream_context`](#stream_context) option to `true` sends the absolute form
+> (`GET http://example.com/path HTTP/1.1`), as the cURL handlers do. Set it only
+> on "http" requests that go through a proxy, because PHP applies it to every
+> request, including one sent directly to an origin.
 
 HTTPS proxies (an `https://` proxy URL, where the connection to the proxy itself
 is encrypted) require libcurl 7.54.0 or newer built with HTTPS-proxy support.
@@ -2138,10 +2164,26 @@ EOF.
 Digest authentication buffers intermediate challenge bodies away from a
 configured sink. A terminal 401 response, such as authentication failure or no
 usable Digest challenge, is the final response and its body is restored into the
-configured sink. Non-challenge response bodies, including redirect-hop bodies,
-follow normal sink behavior; with resource or stream sinks, redirect-hop bodies
-may be written before the final response body for Digest and non-Digest requests
-alike.
+configured sink.
+
+Every other response body is written to the sink, including the body of a
+redirect that is followed and of a response that is retried. A resource or
+stream sink is not emptied between responses: a seekable sink is rewound, so a
+shorter final body is followed by the tail of a longer earlier one. Pass a
+string path to avoid this, or empty the sink before each redirect is followed:
+
+```php
+$resource = \GuzzleHttp\Psr7\Utils::tryFopen('/path/to/file', 'w');
+$client->request('GET', '/redirect/1', [
+    'sink' => $resource,
+    'allow_redirects' => [
+        'on_redirect' => static function () use ($resource): void {
+            \ftruncate($resource, 0);
+            \rewind($resource);
+        },
+    ],
+]);
+```
 
 If `sink` is a string path, Guzzle opens the file and owns that stream.
 

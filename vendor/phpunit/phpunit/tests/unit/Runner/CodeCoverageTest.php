@@ -19,6 +19,8 @@ use PHPUnit\TextUI\Configuration\CodeCoverageFilterRegistry;
 use PHPUnit\TextUI\Configuration\Configuration;
 use PHPUnit\TextUI\Configuration\Merger;
 use PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration;
+use SebastianBergmann\CodeCoverage\Filter;
+use SebastianBergmann\CodeCoverage\StaticAnalysis\ExecutableLinesClassifier;
 
 #[CoversClass(CodeCoverage::class)]
 #[Small]
@@ -81,6 +83,46 @@ final class CodeCoverageTest extends TestCase
         $codeCoverage = new CodeCoverage($emitter);
 
         $codeCoverage->warnAboutFilesThatCouldNotBeParsed();
+
+        $this->assertFalse($codeCoverage->isActive());
+    }
+
+    public function testDoesNotWarnAboutStaticAnalysisThatIsNotCachedBeforeItIsInitialized(): void
+    {
+        $emitter = $this->createMock(Emitter::class);
+
+        $emitter
+            ->expects($this->never())
+            ->method($this->anything())
+            ->seal();
+
+        $codeCoverage = new CodeCoverage($emitter);
+
+        $codeCoverage->warnAboutStaticAnalysisThatIsNotCached();
+
+        $this->assertFalse($codeCoverage->isActive());
+    }
+
+    public function testHasNoReasonForFailedInitializationBeforeItIsInitialized(): void
+    {
+        $emitter = $this->createMock(Emitter::class);
+
+        $emitter
+            ->expects($this->never())
+            ->method($this->anything())
+            ->seal();
+
+        $this->assertNull(new CodeCoverage($emitter)->reasonForFailedInitialization());
+    }
+
+    public function testExecutableLinesAreClassifiedAsForDriverWhoseLinesDependOnCompilationWhenNoDriverIsConfigured(): void
+    {
+        $codeCoverage = new CodeCoverage($this->createStub(Emitter::class));
+
+        $this->assertSame(
+            ExecutableLinesClassifier::select(true),
+            $codeCoverage->executableLinesClassifier($this->configuration([]), new Filter),
+        );
 
         $this->assertFalse($codeCoverage->isActive());
     }

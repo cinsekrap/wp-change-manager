@@ -26,6 +26,7 @@ use PHPUnit\Event\TestRunner\TimeLimitExceeded;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Medium;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Metadata\MetadataCollection;
 use PHPUnit\TestRunner\TestResult\TestResult;
@@ -35,6 +36,7 @@ use PHPUnit\TextUI\Configuration\Merger;
 use PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration;
 
 #[CoversClass(ShellExitCodeCalculator::class)]
+#[UsesClass(FailurePolicy::class)]
 #[Medium]
 #[Group('textui')]
 final class ShellExitCodeCalculatorTest extends TestCase
@@ -46,6 +48,7 @@ final class ShellExitCodeCalculatorTest extends TestCase
             (new ShellExitCodeCalculator)->calculate(
                 $this->configuration(['--fail-on-phpunit-notice']),
                 $this->testResultWithPhpunitNotice(),
+                false,
             ),
         );
     }
@@ -60,6 +63,7 @@ final class ShellExitCodeCalculatorTest extends TestCase
                     '--do-not-fail-on-phpunit-notice',
                 ]),
                 $this->testResultWithPhpunitNotice(),
+                false,
             ),
         );
     }
@@ -71,6 +75,43 @@ final class ShellExitCodeCalculatorTest extends TestCase
             (new ShellExitCodeCalculator)->calculate(
                 $this->configuration([]),
                 $this->testResultWithExceededTimeLimit(),
+                false,
+            ),
+        );
+    }
+
+    public function testSignalsInterruptionUsingDedicatedExitCode(): void
+    {
+        $this->assertSame(
+            130,
+            (new ShellExitCodeCalculator)->calculate(
+                $this->configuration([]),
+                $this->testResultWithPhpunitNotice(),
+                true,
+            ),
+        );
+    }
+
+    public function testSignalsInterruptionUsingDedicatedExitCodeAlsoWhenTestRunIsNotSuccessful(): void
+    {
+        $this->assertSame(
+            130,
+            (new ShellExitCodeCalculator)->calculate(
+                $this->configuration(['--fail-on-phpunit-notice']),
+                $this->testResultWithPhpunitNotice(),
+                true,
+            ),
+        );
+    }
+
+    public function testExceededTimeLimitTakesPrecedenceOverInterruption(): void
+    {
+        $this->assertSame(
+            124,
+            (new ShellExitCodeCalculator)->calculate(
+                $this->configuration([]),
+                $this->testResultWithExceededTimeLimit(),
+                true,
             ),
         );
     }

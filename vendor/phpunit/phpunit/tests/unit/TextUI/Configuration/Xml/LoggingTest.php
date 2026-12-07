@@ -22,6 +22,18 @@ use PHPUnit\TextUI\XmlConfiguration\Exception;
 #[Group('textui/configuration/xml')]
 final class LoggingTest extends TestCase
 {
+    public function testMayNotHaveJsonLogger(): void
+    {
+        $logging = $this->logging();
+
+        $this->assertFalse($logging->hasJson());
+
+        $this->expectException(Exception::class);
+        $this->expectExceptionMessageIs('Logger "JSON" is not configured');
+
+        $logging->json();
+    }
+
     public function testMayNotHaveJunitLogger(): void
     {
         $logging = $this->logging();
@@ -29,7 +41,7 @@ final class LoggingTest extends TestCase
         $this->assertFalse($logging->hasJunit());
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Logger "JUnit XML" is not configured');
+        $this->expectExceptionMessageIs('Logger "JUnit XML" is not configured');
 
         $logging->junit();
     }
@@ -41,7 +53,7 @@ final class LoggingTest extends TestCase
         $this->assertFalse($logging->hasOtr());
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Logger "Open Test Reporting XML" is not configured');
+        $this->expectExceptionMessageIs('Logger "Open Test Reporting XML" is not configured');
 
         $logging->otr();
     }
@@ -53,7 +65,7 @@ final class LoggingTest extends TestCase
         $this->assertFalse($logging->hasTeamCity());
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Logger "Team City" is not configured');
+        $this->expectExceptionMessageIs('Logger "Team City" is not configured');
 
         $logging->teamCity();
     }
@@ -65,7 +77,7 @@ final class LoggingTest extends TestCase
         $this->assertFalse($logging->hasTestDoxHtml());
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Logger "TestDox HTML" is not configured');
+        $this->expectExceptionMessageIs('Logger "TestDox HTML" is not configured');
 
         $logging->testDoxHtml();
     }
@@ -77,13 +89,13 @@ final class LoggingTest extends TestCase
         $this->assertFalse($logging->hasTestDoxText());
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('Logger "TestDox Text" is not configured');
+        $this->expectExceptionMessageIs('Logger "TestDox Text" is not configured');
 
         $logging->testDoxText();
     }
 
     private function logging(): Logging
     {
-        return new Logging(null, null, null, null, null);
+        return new Logging(null, null, null, null, null, null);
     }
 }

@@ -10,6 +10,7 @@
 namespace SebastianBergmann\CodeCoverage\Node;
 
 use const DIRECTORY_SEPARATOR;
+use function rtrim;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Medium;
 use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
@@ -60,6 +61,88 @@ final class BuilderTest extends TestCase
 
         // The munged root path does not point at a real file, so no file node is added
         $this->assertCount(0, $root->files());
+    }
+
+    public function testRecordsFilesThatWereNotFound(): void
+    {
+        $data = new ProcessedCodeCoverageData;
+
+        $data->setLineCoverage(
+            [
+                'File.php'                                  => [1 => []],
+                'directory' . DIRECTORY_SEPARATOR . 'a.php' => [1 => []],
+                'directory' . DIRECTORY_SEPARATOR . 'b.php' => [1 => []],
+            ],
+        );
+
+        $basePath = DIRECTORY_SEPARATOR . 'does-not-exist';
+
+        $root = $this->builder()->build($data, [], $basePath);
+
+        $this->assertCount(0, $root);
+
+        $this->assertSame(
+            [
+                $basePath . DIRECTORY_SEPARATOR . 'File.php',
+                $basePath . DIRECTORY_SEPARATOR . 'directory' . DIRECTORY_SEPARATOR . 'a.php',
+                $basePath . DIRECTORY_SEPARATOR . 'directory' . DIRECTORY_SEPARATOR . 'b.php',
+            ],
+            $root->filesThatWereNotFound(),
+        );
+    }
+
+    /**
+     * Only line 7 of the statement on lines 7 to 11 has code coverage data.
+     */
+    public function testLetsLinesOfFileInheritCodeCoverageDataFromTheirStatement(): void
+    {
+        $data = new ProcessedCodeCoverageData;
+
+        $data->setLineCoverage(['source_for_source_lines.php' => [7 => []]]);
+
+        $root = $this->builder()->build($data, [], rtrim(TEST_FILES_PATH, DIRECTORY_SEPARATOR));
+
+        $this->assertCount(1, $root->files());
+
+        $this->assertSame(
+            [8 => [], 9 => [], 10 => [], 11 => []],
+            $root->files()[0]->lineCoverageDataInheritedFromStatements(),
+        );
+    }
+
+    /**
+     * Only line 4 of the statement on lines 4 to 8 has code coverage data,
+     * line 6 is ignored using an annotation.
+     */
+    public function testDoesNotLetLineThatIsIgnoredInheritCodeCoverageDataFromItsStatement(): void
+    {
+        $data = new ProcessedCodeCoverageData;
+
+        $data->setLineCoverage(['source_with_ignored_line_of_statement.php' => [4 => []]]);
+
+        $root = new Builder(new FileAnalyser(new ParsingSourceAnalyser, true, false))->build(
+            $data,
+            [],
+            rtrim(TEST_FILES_PATH, DIRECTORY_SEPARATOR),
+        );
+
+        $this->assertCount(1, $root->files());
+
+        $this->assertSame(
+            [5 => [], 7 => [], 8 => []],
+            $root->files()[0]->lineCoverageDataInheritedFromStatements(),
+        );
+    }
+
+    public function testRecordsNoFilesThatWereNotFoundWhenAllFilesWereFound(): void
+    {
+        $root = $this->builder()->build(
+            $this->getCoverageForFilesWithUncoveredIncluded()->getData(),
+            [],
+        );
+
+        $this->assertCount(2, $root->files());
+        $this->assertSame([], $root->filesThatWereNotFound());
     }
 
     public function testUsesCurrentDirectoryAsRootPathWhenThereIsNoCommonPath(): void

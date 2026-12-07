@@ -21,8 +21,22 @@ final class GeneratedConfig
         0 => 'rules.neon',
       ),
     ),
-    'version' => '2.14.0',
+    'version' => '2.18.0',
     'phpstanVersionConstraint' => '>=2.1.35.0-dev, <3.0.0.0-dev',
+  ),
+  'phpstan/phpstan-deprecation-rules' => 
+  array (
+    'install_path' => '/usr/local/src/php-code-coverage/tools/.phpstan/vendor/phpstan/phpstan-deprecation-rules',
+    'relative_install_path' => '../../phpstan-deprecation-rules',
+    'extra' => 
+    array (
+      'includes' => 
+      array (
+        0 => 'rules.neon',
+      ),
+    ),
+    'version' => '2.0.5',
+    'phpstanVersionConstraint' => '>=2.1.39.0-dev, <3.0.0.0-dev',
   ),
   'phpstan/phpstan-phpunit' => 
   array (
@@ -36,7 +50,7 @@ final class GeneratedConfig
         1 => 'rules.neon',
       ),
     ),
-    'version' => '2.1.0',
+    'version' => '2.1.2',
     'phpstanVersionConstraint' => '>=2.3.0.0-dev, <3.0.0.0-dev',
   ),
   'phpstan/phpstan-strict-rules' => 
@@ -50,7 +64,7 @@ final class GeneratedConfig
         0 => 'rules.neon',
       ),
     ),
-    'version' => '2.1.0',
+    'version' => '2.1.1',
     'phpstanVersionConstraint' => '>=2.3.0.0-dev, <3.0.0.0-dev',
   ),
 );

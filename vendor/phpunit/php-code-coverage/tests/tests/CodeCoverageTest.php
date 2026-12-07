@@ -9,20 +9,37 @@
  */
 namespace SebastianBergmann\CodeCoverage;
 
+use const DIRECTORY_SEPARATOR;
+use const PHP_BINARY;
 use function array_fill;
 use function array_keys;
+use function escapeshellarg;
+use function json_decode;
+use function putenv;
+use function shell_exec;
+use function sprintf;
 use function sys_get_temp_dir;
 use function tempnam;
+use function uniqid;
 use function unlink;
+use CoveredParentClass;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Medium;
+use PHPUnit\Framework\Attributes\RequiresPhp;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\Ticket;
+use ReflectionClass;
+use ReflectionProperty;
 use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
 use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
 use SebastianBergmann\CodeCoverage\Driver\Driver;
 use SebastianBergmann\CodeCoverage\Driver\Granularity;
 use SebastianBergmann\CodeCoverage\Driver\Selector;
+use SebastianBergmann\CodeCoverage\StaticAnalysis\BytecodeLines;
+use SebastianBergmann\CodeCoverage\StaticAnalysis\CacheWarmer;
+use SebastianBergmann\CodeCoverage\StaticAnalysis\ExecutableLinesClassifier;
+use SebastianBergmann\CodeCoverage\StaticAnalysis\Registry;
 use SebastianBergmann\CodeCoverage\Test\Target\Target;
 use SebastianBergmann\CodeCoverage\Test\Target\TargetCollection;
 use SebastianBergmann\CodeCoverage\Test\TestSize;
@@ -377,6 +394,88 @@ final class CodeCoverageTest extends TestCase
         $this->assertSame($dir, $coverage->cacheDirectory());
     }
 
+    #[RequiresPhp('>= 8.6.0-dev')]
+    public function testDeterminesTheBytecodeOnlyOfTheFilesThatAreAnalysed(): void
+    {
+        $executed    = TEST_FILES_PATH . 'source_for_bytecode_analysis.php';
+        $notExecuted = TEST_FILES_PATH . 'source_without_ignore.php';
+
+        $driver = new FakeDriver(
+            RawCodeCoverageData::fromLineCoverage([
+                $executed => [18 => Driver::LINE_EXECUTED],
+            ]),
+        );
+
+        $driver->markAsNotDependingOnCompilation();
+
+        $filter = new Filter;
+        $filter->includeFiles([$executed, $notExecuted]);
+
+        $this->resetRegistry();
+
+        try {
+            $coverage = new CodeCoverage($driver, $filter);
+
+            $coverage->start('test');
+            $coverage->stop();
+
+            $this->assertSame(
+                [$executed],
+                $this->filesWhoseBytecodeWasAnalysed(),
+                'Only the bytecode of the files that were executed is analysed when the coverage data of a test is processed',
+            );
+
+            $coverage->getData();
+
+            $this->assertSame(
+                [$executed, $notExecuted],
+                $this->filesWhoseBytecodeWasAnalysed(),
+                'The bytecode of the files that were not executed is analysed when they are added to the coverage data',
+            );
+        } finally {
+            $this->resetRegistry();
+        }
+    }
+
+    public function testWarmCacheThrowsWhenStaticAnalysisCacheIsNotConfigured(): void
+    {
+        $coverage = new CodeCoverage(new FakeDriver, new Filter);
+
+        $this->expectException(StaticAnalysisCacheNotConfiguredException::class);
+
+        $coverage->warmCache();
+    }
+
+    public function testWarmsCacheForFilesInFilter(): void
+    {
+        $filter = new Filter;
+        $filter->includeFile(TEST_FILES_PATH . 'source_without_ignore.php');
+
+        $coverage = new CodeCoverage(new FakeDriver, $filter);
+        $coverage->cacheStaticAnalysis(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'php-code-coverage-warm-cache-test-' . uniqid());
+
+        $this->assertSame(['cacheHits' => 0, 'cacheMisses' => 1], $coverage->warmCache());
+        $this->assertSame(['cacheHits' => 1, 'cacheMisses' => 0], $coverage->warmCache());
+    }
+
+    #[RequiresPhp('>= 8.6.0-dev')]
+    public function testWarmsCacheForAnalysisOfBytecodeForDriverWhoseLinesDoNotDependOnCompilation(): void
+    {
+        $driver = new FakeDriver;
+        $driver->markAsNotDependingOnCompilation();
+
+        $this->assertWarmsCacheFor(ExecutableLinesClassifier::Bytecode, $driver);
+    }
+
+    public function testWarmsCacheForAnalysisOfSyntaxForDriverWhoseLinesDependOnCompilationWhenCodeIsNotCompiledLikeForBytecodeAnalysis(): void
+    {
+        if (ExecutableLinesClassifier::compilationMatchesBytecodeAnalysis()) {
+            $this->markTestSkipped('This test requires that code is not compiled by OPcache without optimizations');
+        }
+
+        $this->assertWarmsCacheFor(ExecutableLinesClassifier::Syntax, new FakeDriver);
+    }
+
     public function testCacheDirectoryThrowsWhenNotConfigured(): void
     {
         $coverage = new CodeCoverage(
@@ -389,6 +488,9 @@ final class CodeCoverageTest extends TestCase
         $coverage->cacheDirectory();
     }
 
+    /**
+     * @deprecated Tests deprecated functionality
+     */
     public function testDisableBranchAndPathCoverageAndCollectsBranchAndPathCoverage(): void
     {
         $driver = $this->createStub(Driver::class);
@@ -401,6 +503,20 @@ final class CodeCoverageTest extends TestCase
         $coverage->disableBranchAndPathCoverage();
 
         $this->assertFalse($coverage->collectsBranchAndPathCoverage());
+    }
+
+    /**
+     * @deprecated Tests deprecated functionality
+     */
+    public function testEnableBranchAndPathCoverage(): void
+    {
+        $coverage = new CodeCoverage(new FakeDriver, new Filter);
+
+        $this->assertFalse($coverage->collectsBranchAndPathCoverage());
+
+        $coverage->enableBranchAndPathCoverage();
+
+        $this->assertTrue($coverage->collectsBranchAndPathCoverage());
     }
 
     public function testAppendThrowsWhenIdIsNull(): void
@@ -430,6 +546,43 @@ final class CodeCoverageTest extends TestCase
         $coverage->append($data, 'A test', false);
 
         $this->assertSame([], $coverage->getTests());
+    }
+
+    public function testEdgesTakenInRunWhoseCoverageIsDiscardedAreNotRecorded(): void
+    {
+        $file = TEST_FILES_PATH . 'BankAccount.php';
+
+        $driver = new FakeDriver(
+            $this->executionOfSetBalance(true),
+            $this->executionOfSetBalance(false),
+        );
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $coverage = new CodeCoverage($driver, $filter);
+
+        $coverage->start('Test whose coverage is discarded');
+        $coverage->stop(false);
+
+        $coverage->start('Test whose coverage is recorded');
+        $coverage->stop();
+
+        $functionCoverage = $coverage->getData()->functionCoverage();
+
+        $this->assertArrayHasKey($file, $functionCoverage);
+        $this->assertArrayHasKey('BankAccount->setBalance', $functionCoverage[$file]);
+
+        $branches = $functionCoverage[$file]['BankAccount->setBalance']->branches;
+
+        $this->assertArrayHasKey(0, $branches);
+        $this->assertArrayHasKey(1, $branches);
+        $this->assertArrayHasKey(2, $branches);
+
+        // only the edge taken by the test whose coverage is recorded was taken
+        $this->assertSame([0 => 0, 1 => 1], $branches[0]->out_hit);
+        $this->assertSame([], $branches[1]->hit);
+        $this->assertSame([0 => 1], $branches[2]->hit);
     }
 
     public function testAppendReturnsEarlyWhenLineCoverageIsEmpty(): void
@@ -577,6 +730,190 @@ final class CodeCoverageTest extends TestCase
         $this->assertSame([5 => ['A test' => 1]], $lineCoverage[$file]);
     }
 
+    #[RequiresPhp('>= 8.6.0-dev')]
+    public function testDeterminesExecutableLinesFromBytecodeForDriverWhoseLinesDoNotDependOnCompilation(): void
+    {
+        $driver = $this->driverForSourceForBytecodeAnalysis();
+        $driver->markAsNotDependingOnCompilation();
+
+        $this->assertSame(
+            [
+                18 => ['A test' => 1],
+                24 => ['A test' => 1],
+                26 => ['A test' => 1],
+                31 => ['A test' => 1],
+                33 => ['A test' => 1],
+                37 => [],
+                41 => [],
+            ],
+            $this->lineCoverageOfSourceForBytecodeAnalysis($driver),
+        );
+    }
+
+    public function testDeterminesExecutableLinesFromSyntaxForDriverWhoseLinesDependOnCompilationWhenCodeIsNotCompiledLikeForBytecodeAnalysis(): void
+    {
+        if (ExecutableLinesClassifier::compilationMatchesBytecodeAnalysis()) {
+            $this->markTestSkipped('This test requires that code is not compiled by OPcache without optimizations');
+        }
+
+        $this->assertSame(
+            [
+                7  => ['A test' => 1],
+                18 => ['A test' => 1],
+                24 => ['A test' => 1],
+                26 => ['A test' => 1],
+                31 => ['A test' => 1],
+                32 => ['A test' => 1],
+                33 => ['A test' => 1],
+                34 => ['A test' => 1],
+                37 => [],
+                41 => [],
+            ],
+            $this->lineCoverageOfSourceForBytecodeAnalysis($this->driverForSourceForBytecodeAnalysis()),
+        );
+    }
+
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testLinesThatAreReportedForFileAfterTheFileWasFirstReportedAreNotDiscarded(): void
+    {
+        $file = TEST_FILES_PATH . 'source_with_two_methods.php';
+
+        // Xdebug 3.6 reports the lines of ClassWithTwoMethods::two() only once a file
+        // was compiled while code coverage data was collected when source_with_two_methods.php
+        // was compiled before the collection of code coverage data was started
+        $driver = new FakeDriver(
+            RawCodeCoverageData::fromLineCoverage([$file => [8 => 1, 9 => -1]]),
+            RawCodeCoverageData::fromLineCoverage([$file => [8 => 1, 9 => -1, 13 => -1, 14 => -1]]),
+        );
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $coverage = new CodeCoverage($driver, $filter);
+
+        $coverage->start('first');
+        $coverage->stop();
+
+        $coverage->start('second');
+        $coverage->stop();
+
+        $this->assertSame(
+            [$file => [8 => ['first' => 1, 'second' => 1], 13 => []]],
+            $this->lineCoverageKeyedByTestId($coverage->getData(true)),
+        );
+    }
+
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testDataForFileThatWasReportedBeforeIsIgnoredWhenNoLineOfTheFileWasExecuted(): void
+    {
+        $file = TEST_FILES_PATH . 'source_with_two_methods.php';
+
+        // Xdebug 3.6 reports data for every file it analysed since the collection of code
+        // coverage data was first started, even when no line of the file was executed
+        $driver = new FakeDriver(
+            RawCodeCoverageData::fromLineCoverage([$file => [8 => 1, 9 => -1]]),
+            RawCodeCoverageData::fromLineCoverage([$file => [8 => -1, 9 => -1, 13 => -1, 14 => -1]]),
+        );
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $coverage = new CodeCoverage($driver, $filter);
+
+        $coverage->start('first');
+        $coverage->stop();
+
+        $coverage->start('second');
+        $coverage->stop();
+
+        $this->assertSame(['first'], array_keys($coverage->getTests()));
+
+        $this->assertSame(
+            [$file => [8 => ['first' => 1], 13 => []]],
+            $this->lineCoverageKeyedByTestId($coverage->getData()),
+        );
+    }
+
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testGetDataIncludesFunctionsAndMethodsTheDriverDidNotReport(): void
+    {
+        $file = TEST_FILES_PATH . 'source_with_two_methods.php';
+
+        $this->assertSame(
+            [$file => [8 => ['test' => 1], 13 => []]],
+            $this->lineCoverageKeyedByTestId($this->coverageForClassWithTwoMethodsOfWhichOnlyOneIsReported()->getData()),
+        );
+    }
+
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testGetDataIncludesAllLinesOfFunctionsAndMethodsTheDriverDidNotReport(): void
+    {
+        $file = TEST_FILES_PATH . 'source_with_method_with_function_call_that_is_not_reported.php';
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $coverage = new CodeCoverage(
+            new FakeDriver(RawCodeCoverageData::fromLineCoverage([$file => [8 => 1, 9 => -1]])),
+            $filter,
+        );
+
+        $coverage->start('test');
+        $coverage->stop();
+
+        $this->assertSame(
+            [$file => [8 => ['test' => 1], 13 => [], 15 => []]],
+            $this->lineCoverageKeyedByTestId($coverage->getData()),
+        );
+    }
+
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testGetDataIncludesFunctionsAndMethodsTheDriverDidNotReportWhenUncoveredFilesAreExcluded(): void
+    {
+        $file     = TEST_FILES_PATH . 'source_with_two_methods.php';
+        $coverage = $this->coverageForClassWithTwoMethodsOfWhichOnlyOneIsReported();
+
+        $coverage->excludeUncoveredFiles();
+
+        $this->assertSame(
+            [$file => [8 => ['test' => 1], 13 => []]],
+            $this->lineCoverageKeyedByTestId($coverage->getData()),
+        );
+    }
+
+    public function testGetDataExcludesFunctionsAndMethodsTheDriverDidNotReportWhenRaw(): void
+    {
+        $file = TEST_FILES_PATH . 'source_with_two_methods.php';
+
+        $this->assertSame(
+            [$file => [8 => ['test' => 1]]],
+            $this->lineCoverageKeyedByTestId($this->coverageForClassWithTwoMethodsOfWhichOnlyOneIsReported()->getData(true)),
+        );
+    }
+
+    #[RequiresPhpExtension('xdebug', '>= 3.1.0')]
+    #[Ticket('https://bugs.xdebug.org/view.php?id=2438')]
+    public function testLinesOfMethodThatWasNotExecutedAreReportedForClassThatWasCompiledBeforeCollectionOfCodeCoverageDataWasStarted(): void
+    {
+        putenv('XDEBUG_MODE=coverage');
+
+        $output = shell_exec(
+            sprintf(
+                '%s -d xdebug.mode=coverage %s',
+                escapeshellarg(PHP_BINARY),
+                escapeshellarg(TEST_FILES_PATH . 'collect_coverage_for_class_compiled_before_collection_was_started.php'),
+            ),
+        );
+
+        $this->assertIsString($output);
+
+        $this->assertSame(
+            [8 => [0 => 1], 13 => []],
+            json_decode($output, true),
+            $output,
+        );
+    }
+
     public function testDataNotFilteredUsingTargetsIsNotCollectedByDefault(): void
     {
         $coverage = $this->coverageForTestThatCoversBankAccountButAlsoExecutesCoveredClass();
@@ -677,6 +1014,33 @@ final class CodeCoverageTest extends TestCase
         $coverage->append($this->dataForTestThatExecutesBankAccountAndCoveredClass(), 'A test', true, null, $this->coversBankAccount(), null, 0.0, $size);
     }
 
+    public function testCodeThatIsUsedByTestIsNotUnintentionallyCoveredCode(): void
+    {
+        $coverage = $this->coverageThatChecksForUnintentionallyCoveredCode();
+
+        $coverage->append(
+            $this->dataForTestThatExecutesBankAccountAndCoveredClass(),
+            'A test',
+            true,
+            null,
+            $this->coversBankAccount(),
+            TargetCollection::fromArray([Target::forFile(TEST_FILES_PATH . 'CoveredClass.php')]),
+        );
+
+        $this->assertSame([TEST_FILES_PATH . 'BankAccount.php'], $this->filesExecutedByTest($coverage, 'A test'));
+    }
+
+    public function testCodeInSubclassOfExcludedClassIsNotUnintentionallyCoveredCode(): void
+    {
+        $coverage = $this->coverageThatChecksForUnintentionallyCoveredCode();
+
+        $coverage->excludeSubclassesOfThisClassFromUnintentionallyCoveredCodeCheck(CoveredParentClass::class);
+
+        $coverage->append($this->dataForTestThatExecutesBankAccountAndCoveredClass(), 'A test', true, null, $this->coversBankAccount());
+
+        $this->assertSame([TEST_FILES_PATH . 'BankAccount.php'], $this->filesExecutedByTest($coverage, 'A test'));
+    }
+
     public function testSizePassedToAppendTakesPrecedenceOverSizePassedToStart(): void
     {
         $coverage = $this->coverageThatChecksForUnintentionallyCoveredCode();
@@ -714,6 +1078,29 @@ final class CodeCoverageTest extends TestCase
             ['A test' => ['size' => 'medium', 'status' => 'unknown', 'time' => 0.0]],
             $coverage->getTests(),
         );
+    }
+
+    /**
+     * The driver reports the lines of ClassWithTwoMethods::one(), which the test executed, but
+     * not the lines of ClassWithTwoMethods::two(), like Xdebug 3.6 does when the class was
+     * compiled before the collection of code coverage data was started.
+     */
+    private function coverageForClassWithTwoMethodsOfWhichOnlyOneIsReported(): CodeCoverage
+    {
+        $file = TEST_FILES_PATH . 'source_with_two_methods.php';
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $coverage = new CodeCoverage(
+            new FakeDriver(RawCodeCoverageData::fromLineCoverage([$file => [8 => 1, 9 => -1]])),
+            $filter,
+        );
+
+        $coverage->start('test');
+        $coverage->stop();
+
+        return $coverage;
     }
 
     /**
@@ -772,6 +1159,131 @@ final class CodeCoverageTest extends TestCase
         $coverage->stop(true, null, $covers);
 
         return $coverage;
+    }
+
+    /**
+     * @return list<string> the files whose bytecode was analysed by the analysers that Registry creates
+     */
+    private function filesWhoseBytecodeWasAnalysed(): array
+    {
+        $bytecodeLines = (new ReflectionClass(Registry::class))->getStaticPropertyValue('bytecodeLines');
+
+        $this->assertInstanceOf(BytecodeLines::class, $bytecodeLines);
+
+        $lines = (new ReflectionProperty(BytecodeLines::class, 'lines'))->getValue($bytecodeLines);
+
+        $this->assertIsArray($lines);
+
+        return array_keys($lines);
+    }
+
+    private function resetRegistry(): void
+    {
+        $registry = new ReflectionClass(Registry::class);
+
+        $registry->setStaticPropertyValue('analysers', []);
+        $registry->setStaticPropertyValue('cachingSourceAnalysers', []);
+        $registry->setStaticPropertyValue('bytecodeLines', null);
+    }
+
+    /**
+     * Asserts that the cache for the static analysis that is warmed for the
+     * given driver is the cache for the analysis with the given classifier.
+     */
+    private function assertWarmsCacheFor(ExecutableLinesClassifier $classifier, FakeDriver $driver): void
+    {
+        $directory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'php-code-coverage-warm-cache-test-' . uniqid();
+
+        $filter = new Filter;
+        $filter->includeFile(TEST_FILES_PATH . 'source_for_bytecode_analysis.php');
+
+        $coverage = new CodeCoverage($driver, $filter);
+        $coverage->cacheStaticAnalysis($directory);
+
+        $this->assertSame(['cacheHits' => 0, 'cacheMisses' => 1], $coverage->warmCache());
+
+        $this->assertSame(
+            ['cacheHits' => 1, 'cacheMisses' => 0],
+            (new CacheWarmer)->warmCache($directory, true, false, $filter, $classifier),
+        );
+    }
+
+    /**
+     * The driver reports every line of source_for_bytecode_analysis.php that
+     * the analysis of its syntax or of its bytecode counts as executable.
+     */
+    private function driverForSourceForBytecodeAnalysis(): FakeDriver
+    {
+        return new FakeDriver(
+            RawCodeCoverageData::fromLineCoverage([
+                TEST_FILES_PATH . 'source_for_bytecode_analysis.php' => [
+                    7  => Driver::LINE_EXECUTED,
+                    18 => Driver::LINE_EXECUTED,
+                    24 => Driver::LINE_EXECUTED,
+                    26 => Driver::LINE_EXECUTED,
+                    31 => Driver::LINE_EXECUTED,
+                    32 => Driver::LINE_EXECUTED,
+                    33 => Driver::LINE_EXECUTED,
+                    34 => Driver::LINE_EXECUTED,
+                    37 => Driver::LINE_NOT_EXECUTED,
+                    41 => Driver::LINE_NOT_EXECUTED,
+                ],
+            ]),
+        );
+    }
+
+    /**
+     * @return array<int, ?array<string, int>>
+     */
+    private function lineCoverageOfSourceForBytecodeAnalysis(FakeDriver $driver): array
+    {
+        $file = TEST_FILES_PATH . 'source_for_bytecode_analysis.php';
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $coverage = new CodeCoverage($driver, $filter);
+
+        $coverage->start('A test');
+        $coverage->stop();
+
+        return $this->lineCoverageKeyedByTestId($coverage->getData())[$file] ?? [];
+    }
+
+    /**
+     * BankAccount::setBalance() either sets the balance (edge 0 out of the decision
+     * on line 13) or throws an exception (edge 1).
+     */
+    private function executionOfSetBalance(bool $balanceIsSet): RawCodeCoverageData
+    {
+        $set    = $balanceIsSet ? 1 : 0;
+        $thrown = $balanceIsSet ? 0 : 1;
+
+        return RawCodeCoverageData::fromXdebugWithPathCoverage(
+            [
+                TEST_FILES_PATH . 'BankAccount.php' => [
+                    'lines' => [
+                        13 => 1,
+                        14 => $balanceIsSet ? 1 : -1,
+                        16 => $balanceIsSet ? -1 : 1,
+                        18 => $balanceIsSet ? 1 : -1,
+                    ],
+                    'functions' => [
+                        'BankAccount->setBalance' => [
+                            'branches' => [
+                                0 => ['op_start' => 0, 'op_end' => 4, 'line_start' => 11, 'line_end' => 13, 'hit' => 1, 'out' => [0 => 1, 1 => 2], 'out_hit' => [0 => $set, 1 => $thrown]],
+                                1 => ['op_start' => 5, 'op_end' => 8, 'line_start' => 14, 'line_end' => 18, 'hit' => $set, 'out' => [], 'out_hit' => []],
+                                2 => ['op_start' => 9, 'op_end' => 13, 'line_start' => 16, 'line_end' => 16, 'hit' => $thrown, 'out' => [], 'out_hit' => []],
+                            ],
+                            'paths' => [
+                                0 => ['path' => [0 => 0, 1 => 1], 'hit' => $set],
+                                1 => ['path' => [0 => 0, 1 => 2], 'hit' => $thrown],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        );
     }
 
     /**

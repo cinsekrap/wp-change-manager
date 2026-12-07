@@ -10,12 +10,14 @@
 namespace PHPUnit\Util\PHP;
 
 use function array_merge;
+use function hrtime;
 use function stream_select;
 use PHPUnit\Event\Emitter;
 use PHPUnit\Event\Facade;
 use PHPUnit\Event\TestRunner\ChildProcessReason;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Large;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\TestRunner\ChildProcessResultProcessor;
@@ -87,12 +89,133 @@ fwrite(STDERR, 'err');
 
 EOT,
                 ChildProcessReason::TestRequiringProcessIsolation,
-                redirectErrors: true,
+                [],
+                [],
+                [],
+                null,
+                true,
             ),
         );
 
         $this->assertSame('out-err', $result->stdout());
         $this->assertSame('', $result->stderr());
+    }
+
+    public function testRecordsTheExitCodeOfAJobThatEndedNormally(): void
+    {
+        $result = $this->jobRunner()->run(
+            new Job(
+                <<<'EOT'
+<?php declare(strict_types=1);
+exit(5);
+
+EOT,
+                ChildProcessReason::TestRequiringProcessIsolation,
+            ),
+        );
+
+        $this->assertSame(5, $result->exitCode());
+        $this->assertNull($result->signal());
+    }
+
+    public function testRecordsTheExitCodeOfAJobWhoseOutputIsNotReadFromPipes(): void
+    {
+        $result = $this->jobRunner()->run(
+            new Job(
+                <<<'EOT'
+<?php declare(strict_types=1);
+fclose(STDOUT);
+fclose(STDERR);
+usleep(50000);
+exit(5);
+
+EOT,
+                ChildProcessReason::TestRequiringProcessIsolation,
+                [],
+                [],
+                [],
+                null,
+                true,
+            ),
+        );
+
+        $this->assertSame(5, $result->exitCode());
+        $this->assertNull($result->signal());
+    }
+
+    #[RequiresPhpExtension('posix')]
+    public function testRecordsTheSignalThatTerminatedAJob(): void
+    {
+        $result = $this->jobRunner()->run(
+            new Job(
+                <<<'EOT'
+<?php declare(strict_types=1);
+posix_kill(getmypid(), 9);
+
+EOT,
+                ChildProcessReason::TestRequiringProcessIsolation,
+            ),
+        );
+
+        $this->assertNull($result->exitCode());
+        $this->assertSame(9, $result->signal());
+    }
+
+    public function testTerminatesJobThatIsStillRunningAtDeadline(): void
+    {
+        $job = $this->jobRunner()->start(
+            new Job(
+                <<<'EOT'
+<?php declare(strict_types=1);
+print 'output';
+
+sleep(60);
+
+EOT,
+                ChildProcessReason::TestRequiringProcessIsolation,
+                [],
+                [],
+                [],
+                null,
+                true,
+            ),
+        );
+
+        $job->closeStdin();
+
+        $start  = hrtime(true);
+        $result = $job->wait($start + 500_000_000);
+
+        $this->assertTrue($result->wasTerminatedAtDeadline());
+        $this->assertSame('output', $result->stdout());
+        $this->assertLessThan(30_000_000_000, hrtime(true) - $start);
+    }
+
+    public function testDoesNotTerminateJobThatEndsBeforeDeadline(): void
+    {
+        $job = $this->jobRunner()->start(
+            new Job(
+                <<<'EOT'
+<?php declare(strict_types=1);
+print 'output';
+
+EOT,
+                ChildProcessReason::TestRequiringProcessIsolation,
+                [],
+                [],
+                [],
+                null,
+                true,
+            ),
+        );
+
+        $job->closeStdin();
+
+        $result = $job->wait(hrtime(true) + 60_000_000_000);
+
+        $this->assertFalse($result->wasTerminatedAtDeadline());
+        $this->assertSame('output', $result->stdout());
+        $this->assertSame(0, $result->exitCode());
     }
 
     public function testCanDriveSeveralJobsThroughASingleSelectLoop(): void

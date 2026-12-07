@@ -17,16 +17,25 @@ Runtime: %s
 
 
 --- OUTPUT: PHPUnit\TestFixture\PrintsUnexpectedOutputTest::testPassingTestThatPrintsOutput
-output of passing test
+  output of passing test
 
 --- FAILURE: PHPUnit\TestFixture\PrintsUnexpectedOutputTest::testFailingTestThatPrintsOutput
-Failed asserting that false is true.
+  Failed asserting that false is true.
 
-%sPrintsUnexpectedOutputTest.php:%d
+  %sPrintsUnexpectedOutputTest.php:%d
 
 --- OUTPUT: PHPUnit\TestFixture\PrintsUnexpectedOutputTest::testFailingTestThatPrintsOutput
-output of failing test
+  output of failing test
 
 --- OUTPUT: PHPUnit\TestFixture\PrintsUnexpectedOutputTest::testPrintsOnlyLineFeed
 
 FAILURES (3 tests, 3 assertions, 1 failure)
+
+--- RECEIPT
+Arguments: --do-not-record-test-run-history --no-configuration --compact %s
+Working directory: %s
+Started: %s
+Ended: %s (completed)
+Duration: %s seconds
+Shell exit code: 1
+Tests: 3 run, 3 assertions, 1 failed
