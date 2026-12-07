@@ -9,11 +9,10 @@
  */
 namespace PHPUnit\TextUI\Output\Default;
 
-use const PHP_OS;
 use function hrtime;
-use function stripos;
 use Exception;
 use PHPUnit\Event\Code\ClassMethod;
+use PHPUnit\Event\Code\IssueTrigger\Code;
 use PHPUnit\Event\Code\IssueTrigger\IssueTrigger;
 use PHPUnit\Event\Code\Phpt;
 use PHPUnit\Event\Code\TestCollection;
@@ -69,7 +68,7 @@ use PHPUnit\TextUI\Output\Printer;
 final class ResultPrinterTest extends TestCase
 {
     /**
-     * @return array<string,array{0: string, 1: TestResult}>
+     * @return array<string,array{0: string, 1: TestResult, 2?: bool, 3?: non-negative-int}>
      */
     public static function provider(): array
     {
@@ -154,9 +153,7 @@ final class ResultPrinterTest extends TestCase
             ],
 
             'risky test with multiple reasons with multi-line messages' => [
-                (stripos(PHP_OS, 'WIN') === 0) ?
-                    'risky_test_with_multiple_reasons_with_multi_line_messages_windows.txt' :
-                    'risky_test_with_multiple_reasons_with_multi_line_messages.txt',
+                'risky_test_with_multiple_reasons_with_multi_line_messages.txt',
                 self::createTestResult(
                     testConsideredRiskyEvents: [
                         'Foo::testBar' => [
@@ -250,6 +247,15 @@ final class ResultPrinterTest extends TestCase
                 self::createTestResult(
                     phpDeprecations: self::samePhpDeprecationsTriggeredTwice(),
                 ),
+            ],
+
+            'successful tests that trigger deprecations (limit the number of triggering tests)' => [
+                'successful_tests_with_deprecations_with_triggering_tests_limit.txt',
+                self::createTestResult(
+                    deprecations: self::deprecationsTriggeredByManyTests(),
+                ),
+                false,
+                2,
             ],
 
             'successful test that triggers PHPUnit deprecation' => [
@@ -763,6 +769,7 @@ final class ResultPrinterTest extends TestCase
                                 "AssertionError: Failed asserting that false is true.\n",
                                 '',
                                 null,
+                                true,
                             ),
                             null,
                         ),
@@ -823,7 +830,7 @@ final class ResultPrinterTest extends TestCase
     }
 
     #[DataProvider('provider')]
-    public function testPrintsExpectedOutputForTestResultObject(string $expectationFile, TestResult $result, bool $stackTraceForDeprecations = false): void
+    public function testPrintsExpectedOutputForTestResultObject(string $expectationFile, TestResult $result, bool $stackTraceForDeprecations = false, int $triggeringTestsLimit = 0): void
     {
         $printer = $this->printer();
 
@@ -843,6 +850,7 @@ final class ResultPrinterTest extends TestCase
             true,
             true,
             false,
+            $triggeringTestsLimit,
         );
 
         $resultPrinter->print($result, $stackTraceForDeprecations);
@@ -874,6 +882,7 @@ final class ResultPrinterTest extends TestCase
             true,
             true,
             true,
+            0,
         );
 
         $resultPrinter->print(
@@ -1121,5 +1130,45 @@ final class ResultPrinterTest extends TestCase
         $issue->triggeredBy(self::testMethod());
 
         return [$issue];
+    }
+
+    /**
+     * @return list<Issue>
+     */
+    private static function deprecationsTriggeredByManyTests(): array
+    {
+        $direct   = IssueTrigger::from(Code::ThirdParty, Code::FirstParty);
+        $indirect = IssueTrigger::from(Code::ThirdParty, Code::ThirdParty);
+
+        $first = Issue::from('Foo.php', 1, 'message', self::testMethodNamed('testBar'), null, $direct);
+
+        $second = Issue::from('Foo.php', 2, 'another message', self::testMethodNamed('testBar', 'one'), null, $indirect);
+        $second->triggeredBy(self::testMethodNamed('testBar', 'two'), $indirect);
+        $second->triggeredBy(self::testMethodNamed('testBaz'), $indirect);
+        $second->triggeredBy(self::testMethodNamed('testQux'), $indirect);
+
+        return [$first, $second];
+    }
+
+    /**
+     * @param non-empty-string $methodName
+     */
+    private static function testMethodNamed(string $methodName, ?string $dataSetName = null): TestMethod
+    {
+        $testData = [];
+
+        if ($dataSetName !== null) {
+            $testData[] = DataFromDataProvider::from($dataSetName, '', '');
+        }
+
+        return new TestMethod(
+            'FooTest',
+            $methodName,
+            'FooTest.php',
+            1,
+            TestDoxBuilder::fromClassNameAndMethodName('Foo', $methodName),
+            MetadataCollection::fromArray([]),
+            TestDataCollection::fromArray($testData),
+        );
     }
 }

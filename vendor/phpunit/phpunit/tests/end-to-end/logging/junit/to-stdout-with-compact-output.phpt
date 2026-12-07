@@ -24,3 +24,12 @@ Runtime: %s
   </testsuite>
 </testsuites>
 OK (1 test, 1 assertion)
+
+--- RECEIPT
+Arguments: --do-not-record-test-run-history --no-configuration --compact --log-junit %s %s
+Working directory: %s
+Started: %s
+Ended: %s (completed)
+Duration: %s seconds
+Shell exit code: 0
+Tests: 1 run, 1 assertion

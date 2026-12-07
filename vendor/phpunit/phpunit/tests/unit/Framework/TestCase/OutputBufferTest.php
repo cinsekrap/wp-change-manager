@@ -9,6 +9,10 @@
  */
 namespace PHPUnit\Framework\TestCase;
 
+use function ob_end_clean;
+use function ob_flush;
+use function ob_get_level;
+use function ob_start;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Small;
 use PHPUnit\Framework\ExpectationFailedException;
@@ -85,6 +89,193 @@ final class OutputBufferTest extends TestCase
         $this->assertTrue($result->closedCleanly);
         $this->assertSame('captured', $buffer->output());
         $this->assertTrue($buffer->hasUnexpectedOutput());
+    }
+
+    public function testRetainsOutputCapturedBeforeBufferingWasSuspended(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+
+        print 'before';
+
+        $buffer->suspend();
+
+        $this->assertSame('before', $buffer->output());
+
+        $buffer->resume();
+
+        print ' after';
+
+        $this->assertSame('before after', $buffer->output());
+
+        $result = $buffer->stop();
+
+        $this->assertTrue($result->closedCleanly);
+        $this->assertSame('before after', $buffer->output());
+    }
+
+    public function testCapturesOutputWhenBufferingIsResumedAtAnotherOutputBufferingLevel(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+
+        print 'before';
+
+        $buffer->suspend();
+
+        ob_start();
+
+        $buffer->resume();
+
+        print ' flushed';
+
+        ob_flush();
+
+        print ' inside';
+
+        $this->assertSame('before flushed inside', $buffer->output());
+
+        $buffer->suspend();
+
+        ob_end_clean();
+
+        $buffer->resume();
+
+        print ' after';
+
+        $result = $buffer->stop();
+
+        $this->assertTrue($result->closedCleanly);
+        $this->assertSame('before flushed inside after', $buffer->output());
+    }
+
+    public function testReportsOutputBufferLeftOpenAfterBufferingWasResumedAtAnotherOutputBufferingLevel(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+        $buffer->suspend();
+
+        ob_start();
+
+        $buffer->resume();
+
+        ob_start();
+
+        $buffer->suspend();
+
+        ob_end_clean();
+
+        $buffer->resume();
+
+        $result = $buffer->stop();
+
+        $this->assertFalse($result->closedCleanly);
+        $this->assertSame('Test code or tested code did not close its own output buffers', $result->riskyMessage);
+    }
+
+    public function testReportsOutputBufferLeftOpenBeforeBufferingWasSuspended(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+
+        ob_start();
+
+        $buffer->suspend();
+        $buffer->resume();
+
+        $result = $buffer->stop();
+
+        $this->assertFalse($result->closedCleanly);
+        $this->assertSame('Test code or tested code did not close its own output buffers', $result->riskyMessage);
+    }
+
+    public function testReportsFirstProblemFoundWhenBufferingWasSuspended(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+
+        ob_start();
+
+        $buffer->suspend();
+        $buffer->resume();
+
+        ob_end_clean();
+
+        $buffer->suspend();
+        $buffer->resume();
+
+        $result = $buffer->stop();
+
+        $this->assertFalse($result->closedCleanly);
+        $this->assertSame('Test code or tested code did not close its own output buffers', $result->riskyMessage);
+    }
+
+    public function testStartingBufferingDiscardsProblemFoundWhenBufferingWasSuspendedPreviously(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+
+        ob_start();
+
+        $buffer->suspend();
+        $buffer->resume();
+        $buffer->stop();
+
+        $buffer->start();
+
+        $result = $buffer->stop();
+
+        $this->assertTrue($result->closedCleanly);
+        $this->assertNull($result->riskyMessage);
+    }
+
+    public function testStoppingWhileSuspendedEndsBuffering(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+        $buffer->suspend();
+
+        $level = ob_get_level();
+
+        $buffer->stop();
+        $buffer->resume();
+
+        $this->assertSame($level, ob_get_level());
+    }
+
+    public function testReportsBufferingThatWasSuspendedAndNotResumed(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+        $buffer->suspend();
+
+        $result = $buffer->stop();
+
+        $this->assertFalse($result->closedCleanly);
+        $this->assertSame('Output buffering was suspended and not resumed', $result->riskyMessage);
+    }
+
+    public function testSuspendingAndResumingAfterBufferingWasStoppedDoesNotRestartBuffering(): void
+    {
+        $buffer = new OutputBuffer;
+
+        $buffer->start();
+        $buffer->stop();
+
+        $level = ob_get_level();
+
+        $buffer->suspend();
+        $buffer->resume();
+
+        $this->assertSame($level, ob_get_level());
     }
 
     public function testHasUnexpectedOutputIsFalseWhenOutputWasExpected(): void

@@ -23,6 +23,7 @@ use PHPUnit\Framework\TestCase;
 use PHPUnit\Runner\TestSuiteSorter;
 use PHPUnit\TextUI\CliArguments\Builder;
 use PHPUnit\TextUI\Configuration\Configuration as MergedConfiguration;
+use PHPUnit\TextUI\Configuration\DetailsLimitNotConfiguredException;
 use PHPUnit\TextUI\Configuration\Merger;
 use PHPUnit\TextUI\Configuration\TimeoutNotConfiguredException;
 
@@ -273,6 +274,9 @@ final class MergerTest extends TestCase
         $this->assertTrue($mergedConfig->hasLogfileTeamcity());
         $this->assertStringEndsWith('teamcity.txt', $mergedConfig->logfileTeamcity());
 
+        $this->assertTrue($mergedConfig->hasLogfileJson());
+        $this->assertStringEndsWith('result.json', $mergedConfig->logfileJson());
+
         $this->assertTrue($mergedConfig->hasLogfileJunit());
         $this->assertStringEndsWith('junit.xml', $mergedConfig->logfileJunit());
 
@@ -304,6 +308,7 @@ final class MergerTest extends TestCase
             'html',
             '--coverage-jsonl',
             'jsonl',
+            '--gaps-only',
             '--coverage-openclover',
             'openclover.xml',
             '--coverage-text=coverage.txt',
@@ -325,6 +330,7 @@ final class MergerTest extends TestCase
         $this->assertSame('crap4j.xml', $mergedConfig->coverageCrap4j());
         $this->assertSame('html', $mergedConfig->coverageHtml());
         $this->assertSame('jsonl', $mergedConfig->coverageJsonl());
+        $this->assertTrue($mergedConfig->coverageJsonlGapsOnly());
         $this->assertSame('openclover.xml', $mergedConfig->coverageOpenClover());
         $this->assertSame('coverage.txt', $mergedConfig->coverageText());
         $this->assertTrue($mergedConfig->coverageTextShowUncoveredFiles());
@@ -386,6 +392,122 @@ final class MergerTest extends TestCase
         $this->assertSame(60, $mergedConfig->timeout());
     }
 
+    public function testDetailsLimitIsNotConfiguredByDefault(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertFalse($mergedConfig->hasDetailsLimit());
+
+        $this->expectException(DetailsLimitNotConfiguredException::class);
+
+        $mergedConfig->detailsLimit();
+    }
+
+    public function testDetailsLimitCanBeConfiguredFromCli(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters(['--details-limit=2000']);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertTrue($mergedConfig->hasDetailsLimit());
+        $this->assertSame(2000, $mergedConfig->detailsLimit());
+    }
+
+    public function testRandomNumberGeneratorsAreNotSeededByDefault(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters([]);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertFalse($mergedConfig->seedRandomNumberGenerators());
+    }
+
+    public function testRandomNumberGeneratorsAreSeededWhenTestsAreRunInRandomOrder(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters(['--order-by=random']);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertTrue($mergedConfig->seedRandomNumberGenerators());
+    }
+
+    public function testResultInJsonFormatIsTheOnlyOutputWhenRequested(): void
+    {
+        $merger = new Merger($this->createStub(Emitter::class));
+
+        $this->assertTrue(
+            $merger->merge(
+                new Builder($this->createStub(Emitter::class))->fromParameters(['--json']),
+                DefaultConfiguration::create(),
+            )->outputIsJson(),
+        );
+
+        $this->assertFalse(
+            $merger->merge(
+                new Builder($this->createStub(Emitter::class))->fromParameters([]),
+                DefaultConfiguration::create(),
+            )->outputIsJson(),
+        );
+    }
+
+    public function testRandomNumberGeneratorsAreSeededWithRandomSeedFromCliConfigurationWhenTestsAreNotRunInRandomOrder(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters(['--random-seed=1234']);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertTrue($mergedConfig->seedRandomNumberGenerators());
+        $this->assertSame(1234, $mergedConfig->randomSeed());
+    }
+
+    public function testRandomNumberGeneratorsAreNotSeededWithRandomOrderSeedFromCliConfigurationWhenTestsAreNotRunInRandomOrder(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters(['--random-order-seed=1234']);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertFalse($mergedConfig->seedRandomNumberGenerators());
+    }
+
+    public function testRandomOrderSeedIsCarriedOverFromCliConfiguration(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters(['--order-by=random', '--random-order-seed=1234']);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertTrue($mergedConfig->seedRandomNumberGenerators());
+        $this->assertSame(1234, $mergedConfig->randomSeed());
+    }
+
+    public function testRandomSeedTakesPrecedenceOverRandomOrderSeed(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters(['--order-by=random', '--random-order-seed=5678', '--random-seed=1234']);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertSame(1234, $mergedConfig->randomSeed());
+    }
+
+    public function testRandomOrderSeedIsUsedWhenRandomSeedIsIgnoredBecauseItsValueIsNotAPositiveInteger(): void
+    {
+        $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
+        $fromCli  = new Builder($this->createStub(Emitter::class))->fromParameters(['--order-by=random', '--random-seed=foo', '--random-order-seed=5678']);
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
+
+        $this->assertSame(5678, $mergedConfig->randomSeed());
+    }
+
     public function testInvalidRandomOrderSeedIsReplacedWithSmallestValidSeed(): void
     {
         $fromFile = new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_empty.xml');
@@ -397,7 +519,7 @@ final class MergerTest extends TestCase
 
         $mergedConfig = new Merger($this->createStub(Emitter::class))->merge($fromCli, $fromFile);
 
-        $this->assertSame(1, $mergedConfig->randomOrderSeed());
+        $this->assertSame(1, $mergedConfig->randomSeed());
     }
 
     public function testIncludePathsAreCarriedOverFromXmlConfiguration(): void
@@ -482,6 +604,60 @@ final class MergerTest extends TestCase
         $mergedConfig = $this->mergeWithPhpSelf(null);
 
         $this->assertSame('.phpunit.result.cache', $mergedConfig->testRunHistoryFile());
+    }
+
+    public function testCacheDirectoryConfiguredOnCommandLineIsKeptWhenItCannotBeCreated(): void
+    {
+        // a directory cannot be created below a file
+        $cacheDirectory = __FILE__ . DIRECTORY_SEPARATOR . 'cache';
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge(
+            new Builder($this->createStub(Emitter::class))->fromParameters(['--cache-directory', $cacheDirectory]),
+            DefaultConfiguration::create(),
+        );
+
+        $this->assertTrue($mergedConfig->hasCacheDirectory());
+        $this->assertSame($cacheDirectory, $mergedConfig->cacheDirectory());
+        $this->assertTrue($mergedConfig->hasCoverageCacheDirectory());
+        $this->assertSame($cacheDirectory . DIRECTORY_SEPARATOR . 'code-coverage', $mergedConfig->coverageCacheDirectory());
+        $this->assertSame($cacheDirectory . DIRECTORY_SEPARATOR . 'test-run-history', $mergedConfig->testRunHistoryFile());
+    }
+
+    public function testEmptyValueOnCommandLineDoesNotConfigureCacheDirectory(): void
+    {
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge(
+            new Builder($this->createStub(Emitter::class))->fromParameters(['--cache-directory', '']),
+            DefaultConfiguration::create(),
+        );
+
+        $this->assertFalse($mergedConfig->hasCacheDirectory());
+        $this->assertFalse($mergedConfig->hasCoverageCacheDirectory());
+    }
+
+    public function testCacheDirectoryConfiguredInXmlConfigurationFileIsKeptWhenItCannotBeCreated(): void
+    {
+        $configurationFile = TEST_FILES_PATH . 'configuration_cache_directory_that_cannot_be_created.xml';
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge(
+            new Builder($this->createStub(Emitter::class))->fromParameters([]),
+            new Loader($this->createStub(Emitter::class))->load($configurationFile),
+        );
+
+        $this->assertTrue($mergedConfig->hasCacheDirectory());
+        $this->assertSame(dirname($configurationFile) . DIRECTORY_SEPARATOR . 'configuration_cache_directory_that_cannot_be_created.xml/cache', $mergedConfig->cacheDirectory());
+    }
+
+    public function testCacheDirectoryConfiguredOnCommandLineThatCannotBeCreatedIsNotReplacedByCacheDirectoryConfiguredInXmlConfigurationFile(): void
+    {
+        // a directory cannot be created below a file
+        $cacheDirectory = __FILE__ . DIRECTORY_SEPARATOR . 'cache';
+
+        $mergedConfig = new Merger($this->createStub(Emitter::class))->merge(
+            new Builder($this->createStub(Emitter::class))->fromParameters(['--cache-directory', $cacheDirectory]),
+            new Loader($this->createStub(Emitter::class))->load(TEST_FILES_PATH . 'configuration_cache_directory_that_cannot_be_created.xml'),
+        );
+
+        $this->assertSame($cacheDirectory, $mergedConfig->cacheDirectory());
     }
 
     #[Group('regression')]

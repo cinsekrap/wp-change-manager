@@ -2066,6 +2066,61 @@ class StreamHandlerTest extends TestCase
     }
 
     /**
+     * @dataProvider contentCodingCaseProvider
+     */
+    public function testAutomaticallyDecompressesContentCodingsCaseInsensitively(string $coding, string $content): void
+    {
+        Server::flush();
+        Server::enqueue([
+            new Response(200, [
+                'Content-Encoding' => $coding,
+                'Content-Length' => (string) \strlen($content),
+            ], $content),
+        ]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $response = $handler($request, ['decode_content' => true])->wait();
+        self::assertSame('test', (string) $response->getBody());
+        self::assertFalse($response->hasHeader('content-encoding'));
+        self::assertSame([$coding], $response->getHeader('x-encoded-content-encoding'));
+    }
+
+    public static function contentCodingCaseProvider(): iterable
+    {
+        yield 'upper gzip' => ['GZIP', \gzencode('test')];
+        yield 'mixed gzip' => ['Gzip', \gzencode('test')];
+        yield 'upper deflate' => ['DEFLATE', \gzcompress('test')];
+        yield 'upper raw deflate' => ['DEFLATE', \gzdeflate('test')];
+    }
+
+    /**
+     * @dataProvider undecodedContentCodingProvider
+     */
+    public function testLeavesOtherContentCodingsEncoded(string $coding): void
+    {
+        Server::flush();
+        $content = \gzencode('test');
+        Server::enqueue([
+            new Response(200, [
+                'Content-Encoding' => $coding,
+                'Content-Length' => (string) \strlen($content),
+            ], $content),
+        ]);
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url);
+        $response = $handler($request, ['decode_content' => true])->wait();
+        self::assertSame($content, (string) $response->getBody());
+        self::assertSame($coding, $response->getHeaderLine('content-encoding'));
+        self::assertFalse($response->hasHeader('x-encoded-content-encoding'));
+    }
+
+    public static function undecodedContentCodingProvider(): iterable
+    {
+        yield 'x-gzip' => ['x-gzip'];
+        yield 'list' => ['gzip, identity'];
+    }
+
+    /**
      * @dataProvider streamOptionProvider
      */
     public function testDecodedGzipLargerThanEncodedReturnsFullBodyAndDropsContentLength(bool $stream): void
@@ -3188,6 +3243,20 @@ class StreamHandlerTest extends TestCase
         });
     }
 
+    public function testPlacesProxyUrlCredentialsBeforeRequestHeaders(): void
+    {
+        $context = $this->buildContextWithProxy(
+            new Request('GET', 'https://example.com', ['Cookie' => 'pref=proxy-authorization:1']),
+            'http://user:pass@proxy.example.com:8125'
+        );
+
+        self::assertStringStartsWith(
+            'Proxy-Authorization: Basic '.\base64_encode('user:pass')."\r\n",
+            $context['http']['header']
+        );
+        self::assertStringContainsString('Cookie: pref=proxy-authorization:1', $context['http']['header']);
+    }
+
     public static function malformedProxyUrlProvider(): array
     {
         return [
@@ -3329,6 +3398,64 @@ class StreamHandlerTest extends TestCase
             self::assertSame(200, $response->getStatusCode());
             self::assertFalse(Server::received()[0]->hasHeader('Proxy-Authorization'));
         });
+    }
+
+    public static function tunneledProxyAuthorizationLookalikeProvider(): array
+    {
+        return [
+            'header value' => [['Cookie' => 'pref=proxy-authorization:1']],
+            'header name' => [['X-Proxy-Authorization' => 'foo']],
+        ];
+    }
+
+    /**
+     * @dataProvider tunneledProxyAuthorizationLookalikeProvider
+     */
+    public function testTunneledStreamRequestDoesNotSendProxyUrlCredentialsToOrigin(array $headers): void
+    {
+        $this->skipIfTlsHttpServerIsUnavailable();
+        [$address, $certificate, $process, $pipes] = $this->startTlsHttpServer('tunnel');
+
+        try {
+            $handler = new StreamHandler();
+            $response = $handler(new Request('GET', 'https://example.com/', $headers), [
+                RequestOptions::PROXY => 'http://user:pass@'.$address,
+                RequestOptions::TIMEOUT => 10,
+                RequestOptions::VERIFY => false,
+            ])->wait();
+            $received = \json_decode((string) $response->getBody(), true);
+
+            $credentials = 'Proxy-Authorization: Basic '.\base64_encode('user:pass');
+            self::assertStringContainsString($credentials, $received['connect']);
+            self::assertStringContainsString(\key($headers).': '.\reset($headers), $received['request']);
+            self::assertStringNotContainsString($credentials, $received['request']);
+        } finally {
+            $this->stopTlsHttpServer($process, $pipes, $certificate);
+        }
+    }
+
+    public static function proxiedUriCredentialsProvider(): array
+    {
+        return [
+            'authorization header' => [['Authorization' => 'Bearer token'], 'http://www.example.com/', 'Bearer token'],
+            'no authorization header' => [[], 'http://user:pass@www.example.com/', 'Basic '.\base64_encode('user:pass')],
+        ];
+    }
+
+    /**
+     * @dataProvider proxiedUriCredentialsProvider
+     */
+    public function testProxiedStreamRequestSendsUriCredentialsOnlyWithoutAuthorizationHeader(array $headers, string $uri, string $authorization): void
+    {
+        $this->queueRes();
+        $handler = new StreamHandler();
+        $response = $handler(new Request('GET', 'http://user:pass@www.example.com/', $headers), [
+            RequestOptions::PROXY => 'http://proxyuser:proxypass@127.0.0.1:'.Server::$port,
+            RequestOptions::STREAM => true,
+        ])->wait();
+
+        self::assertSame($uri, $response->getBody()->getMetadata('uri'));
+        self::assertSame([$authorization], Server::received()[0]->getHeader('Authorization'));
     }
 
     public static function selectedStreamProxyAuthorizationProvider(): array
@@ -6254,7 +6381,7 @@ class StreamHandlerTest extends TestCase
             $handler(
                 $request,
                 [
-                    RequestOptions::TIMEOUT => 0.8,
+                    RequestOptions::TIMEOUT => 0.7,
                     'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
                         $stats = $transferStats;
                     },
@@ -6287,7 +6414,7 @@ class StreamHandlerTest extends TestCase
             $handler(
                 $request,
                 [
-                    RequestOptions::TIMEOUT => 0.8,
+                    RequestOptions::TIMEOUT => 0.7,
                     RequestOptions::STREAM => true,
                 ]
             )->wait();
@@ -6309,7 +6436,7 @@ class StreamHandlerTest extends TestCase
 
         try {
             $handler($request, [
-                RequestOptions::TIMEOUT => 0.8,
+                RequestOptions::TIMEOUT => 0.7,
                 RequestOptions::STREAM => true,
                 'progress' => static function () use ($handler, &$nestedResponse): void {
                     if ($nestedResponse === null) {

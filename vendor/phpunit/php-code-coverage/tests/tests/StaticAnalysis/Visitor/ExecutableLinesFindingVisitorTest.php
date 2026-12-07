@@ -488,6 +488,215 @@ final class ExecutableLinesFindingVisitorTest extends TestCase
         }
     }
 
+    public function testBooleanAndInsideArrayLiteralDoesNotCreateSeparateBranches(): void
+    {
+        $source = file_get_contents(__DIR__ . '/../../../_files/source_boolean_and_in_array_literal.php');
+        assert($source !== false);
+        $parser = (new ParserFactory)->createForHostVersion();
+        $nodes  = $parser->parse($source);
+        assert($nodes !== null);
+        $executableLinesFindingVisitor = new ExecutableLinesFindingVisitor($source);
+
+        $traverser = new NodeTraverser;
+        $traverser->addVisitor($executableLinesFindingVisitor);
+        $traverser->traverse($nodes);
+
+        $executableLines = $executableLinesFindingVisitor->executableLinesGroupedByBranch();
+
+        $this->assertArrayHasKey(5, $executableLines);
+
+        $branch = $executableLines[5];
+
+        foreach ([6, 7, 8, 9, 10, 11] as $line) {
+            $this->assertArrayHasKey($line, $executableLines);
+            $this->assertSame($branch, $executableLines[$line]);
+        }
+    }
+
+    public function testBooleanAndInsideSpreadDoesNotCreateSeparateBranches(): void
+    {
+        $source = file_get_contents(__DIR__ . '/../../../_files/source_boolean_and_in_spread.php');
+        assert($source !== false);
+        $parser = (new ParserFactory)->createForHostVersion();
+        $nodes  = $parser->parse($source);
+        assert($nodes !== null);
+        $executableLinesFindingVisitor = new ExecutableLinesFindingVisitor($source);
+
+        $traverser = new NodeTraverser;
+        $traverser->addVisitor($executableLinesFindingVisitor);
+        $traverser->traverse($nodes);
+
+        $executableLines = $executableLinesFindingVisitor->executableLinesGroupedByBranch();
+
+        $this->assertArrayHasKey(5, $executableLines);
+
+        $branch = $executableLines[5];
+
+        foreach ([6, 7, 8, 9, 10, 11] as $line) {
+            $this->assertArrayHasKey($line, $executableLines);
+            $this->assertSame($branch, $executableLines[$line]);
+        }
+    }
+
+    public function testBooleanAndOnMultipleLinesCreatesSeparateBranchForLineOfRightOperand(): void
+    {
+        $executableLines = $this->executableLinesGroupedByBranch(
+            __DIR__ . '/../../../_files/source_boolean_and_on_multiple_lines.php',
+        );
+
+        // Assignment
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 6);
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 7);
+        $this->assertLinesAreInDifferentBranches($executableLines, 6, 7);
+
+        // Arm of a ternary operator
+        $this->assertLinesAreInDifferentBranches($executableLines, 15, 16);
+
+        // Body of an arm of a match expression
+        $this->assertLinesAreInDifferentBranches($executableLines, 25, 26);
+
+        // Argument of a function call: the other lines of the function call
+        // stay grouped
+        $this->assertLinesAreInDifferentBranches($executableLines, 44, 45);
+        $this->assertLinesAreInSameBranch($executableLines, 43, 44);
+        $this->assertLinesAreInSameBranch($executableLines, 43, 46);
+
+        // Condition of an if statement: the && starts on a line of its own
+        $this->assertLinesAreInDifferentBranches($executableLines, 53, 54);
+    }
+
+    public function testBooleanOrOnMultipleLinesCreatesSeparateBranchForLineOfRightOperand(): void
+    {
+        $executableLines = $this->executableLinesGroupedByBranch(
+            __DIR__ . '/../../../_files/source_boolean_or_on_multiple_lines.php',
+        );
+
+        // Assignment
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 6);
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 7);
+        $this->assertLinesAreInDifferentBranches($executableLines, 6, 7);
+
+        // Argument of a function call: the other lines of the function call
+        // stay grouped
+        $this->assertLinesAreInDifferentBranches($executableLines, 15, 16);
+        $this->assertLinesAreInSameBranch($executableLines, 14, 15);
+        $this->assertLinesAreInSameBranch($executableLines, 14, 17);
+
+        // Element of an array literal: the grouping is kept
+        $this->assertLinesAreInSameBranch($executableLines, 25, 26);
+
+        // The left operand is a variable on a line on which no statement
+        // starts: the grouping is kept
+        $this->assertLinesAreInSameBranch($executableLines, 33, 34);
+
+        // The left operand is a comparison on such a line
+        $this->assertLinesAreInDifferentBranches($executableLines, 42, 43);
+    }
+
+    public function testNullsafeMethodCallOrPropertyFetchOnLineOfItsOwnCreatesSeparateBranch(): void
+    {
+        $executableLines = $this->executableLinesGroupedByBranch(
+            __DIR__ . '/../../../_files/source_nullsafe_on_multiple_lines.php',
+        );
+
+        // Method calls
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 6);
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 7);
+        $this->assertLinesAreInDifferentBranches($executableLines, 6, 7);
+
+        // Property fetches
+        $this->assertLinesAreInDifferentBranches($executableLines, 12, 13);
+        $this->assertLinesAreInDifferentBranches($executableLines, 12, 14);
+        $this->assertLinesAreInDifferentBranches($executableLines, 13, 14);
+
+        // Method call with arguments on multiple lines: its lines stay
+        // grouped
+        $this->assertLinesAreInDifferentBranches($executableLines, 21, 22);
+        $this->assertLinesAreInSameBranch($executableLines, 22, 23);
+        $this->assertLinesAreInSameBranch($executableLines, 22, 24);
+
+        // The object is a variable on a line on which no statement starts:
+        // the grouping is kept
+        $this->assertLinesAreInSameBranch($executableLines, 32, 33);
+
+        // The object is a nullsafe method call on a variable on such a
+        // line: the grouping is kept
+        $this->assertLinesAreInSameBranch($executableLines, 41, 42);
+
+        // Element of an array literal: the grouping is kept
+        $this->assertLinesAreInSameBranch($executableLines, 50, 51);
+    }
+
+    public function testLineOfRightOperandOfBooleanAndIsNotMarkedAsBranchOperator(): void
+    {
+        $branchOperatorLines = $this->visit(
+            __DIR__ . '/../../../_files/source_boolean_and_on_multiple_lines.php',
+        )->branchOperatorLines();
+
+        // Line 6 is the line of a function call, line 7 is only the line of
+        // a right operand of &&
+        $this->assertArrayHasKey(6, $branchOperatorLines);
+        $this->assertArrayNotHasKey(7, $branchOperatorLines);
+    }
+
+    public function testTernaryInOperandOfBooleanAndInsideArrayLiteralCreatesSeparateBranches(): void
+    {
+        $executableLines = $this->executableLinesGroupedByBranch(
+            __DIR__ . '/../../../_files/source_ternary_in_operand_of_boolean_and_in_array_literal.php',
+        );
+
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 6);
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 7);
+        $this->assertLinesAreInDifferentBranches($executableLines, 6, 7);
+    }
+
+    public function testBooleanAndInsideExpressionThatIsEvaluatedBeforeItIsCompiledDoesNotCreateSeparateBranch(): void
+    {
+        $executableLines = $this->executableLinesGroupedByBranch(
+            __DIR__ . '/../../../_files/source_boolean_and_in_expression_evaluated_before_compilation.php',
+        );
+
+        // Condition of an arm of a match expression: the line of the right
+        // operand stays in the branch of the body of the arm, which starts
+        // on that line
+        $this->assertLinesAreInSameBranch($executableLines, 8, 7);
+
+        // Condition of a ternary operator in an element of an array literal
+        $this->assertLinesAreInSameBranch($executableLines, 16, 17);
+
+        // Operand of ! and of || in an element of an array literal
+        $this->assertLinesAreInSameBranch($executableLines, 25, 26);
+        $this->assertLinesAreInSameBranch($executableLines, 27, 28);
+
+        // Initializer of a static variable
+        $this->assertLinesAreInSameBranch($executableLines, 34, 35);
+
+        // The body of a closure is compiled separately, even when the
+        // closure is an element of an array literal
+        $this->assertLinesAreInDifferentBranches($executableLines, 45, 46);
+    }
+
+    public function testBooleanAndWithRightOperandOnFirstLineOfGroupedLinesDoesNotCreateSeparateBranch(): void
+    {
+        $executableLines = $this->executableLinesGroupedByBranch(
+            __DIR__ . '/../../../_files/source_boolean_and_with_right_operand_on_first_line_of_grouped_lines.php',
+        );
+
+        // The right operand starts the body of an arrow function
+        $this->assertLinesAreInDifferentBranches($executableLines, 5, 6);
+        $this->assertLinesAreInSameBranch($executableLines, 6, 7);
+
+        // The line of the right operand starts an arm of a ternary operator
+        $this->assertLinesAreInDifferentBranches($executableLines, 14, 15);
+        $this->assertLinesAreInSameBranch($executableLines, 15, 16);
+
+        // Both operands are in the body of an arm of a match expression:
+        // the line of the right operand is split off, the other lines of
+        // the body stay grouped with the line of the left operand
+        $this->assertLinesAreInDifferentBranches($executableLines, 23, 24);
+        $this->assertLinesAreInSameBranch($executableLines, 23, 25);
+    }
+
     #[RequiresPhp('>=8.4.0')]
     #[Ticket('https://github.com/sebastianbergmann/php-code-coverage/issues/1305')]
     public function testLongFormPropertyHookBodyIsNotMarkedAsBranchOperator(): void
@@ -538,6 +747,50 @@ final class ExecutableLinesFindingVisitorTest extends TestCase
         // Neither the hooks of a property nor the arms of the if statement
         // share a branch with each other
         $this->assertCount(4, array_unique($executableLines));
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    private function executableLinesGroupedByBranch(string $filename): array
+    {
+        return $this->visit($filename)->executableLinesGroupedByBranch();
+    }
+
+    private function visit(string $filename): ExecutableLinesFindingVisitor
+    {
+        $source = file_get_contents($filename);
+        assert($source !== false);
+        $parser = (new ParserFactory)->createForHostVersion();
+        $nodes  = $parser->parse($source);
+        assert($nodes !== null);
+        $executableLinesFindingVisitor = new ExecutableLinesFindingVisitor($source);
+
+        $traverser = new NodeTraverser;
+        $traverser->addVisitor($executableLinesFindingVisitor);
+        $traverser->traverse($nodes);
+
+        return $executableLinesFindingVisitor;
+    }
+
+    /**
+     * @param array<int, int> $executableLines
+     */
+    private function assertLinesAreInSameBranch(array $executableLines, int $line, int $otherLine): void
+    {
+        $this->assertArrayHasKey($line, $executableLines);
+        $this->assertArrayHasKey($otherLine, $executableLines);
+        $this->assertSame($executableLines[$line], $executableLines[$otherLine]);
+    }
+
+    /**
+     * @param array<int, int> $executableLines
+     */
+    private function assertLinesAreInDifferentBranches(array $executableLines, int $line, int $otherLine): void
+    {
+        $this->assertArrayHasKey($line, $executableLines);
+        $this->assertArrayHasKey($otherLine, $executableLines);
+        $this->assertNotSame($executableLines[$line], $executableLines[$otherLine]);
     }
 
     private function doTestSelfDescribingAssert(string $filename): void

@@ -14,6 +14,7 @@ use const ENT_COMPAT;
 use const ENT_HTML5;
 use const ENT_QUOTES;
 use const PHP_EOL;
+use const PHP_INT_MAX;
 use function array_keys;
 use function dirname;
 use function explode;
@@ -21,6 +22,7 @@ use function file_get_contents;
 use function file_put_contents;
 use function html_entity_decode;
 use function htmlspecialchars;
+use function is_dir;
 use function ksort;
 use function mkdir;
 use function preg_match_all;
@@ -34,12 +36,17 @@ use function substr;
 use function substr_count;
 use FilesystemIterator;
 use PHPUnit\Framework\Attributes\CoversNamespace;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Medium;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 use RegexIterator;
+use SebastianBergmann\CodeCoverage\CodeCoverage;
 use SebastianBergmann\CodeCoverage\Data\ProcessedCodeCoverageData;
 use SebastianBergmann\CodeCoverage\Data\RawCodeCoverageData;
+use SebastianBergmann\CodeCoverage\Driver\Driver;
+use SebastianBergmann\CodeCoverage\FakeDriver;
+use SebastianBergmann\CodeCoverage\Filter;
 use SebastianBergmann\CodeCoverage\Node\Builder;
 use SebastianBergmann\CodeCoverage\StaticAnalysis\FileAnalyser;
 use SebastianBergmann\CodeCoverage\StaticAnalysis\ParsingSourceAnalyser;
@@ -50,6 +57,27 @@ use SplFileInfo;
 #[Medium]
 final class EndToEndTest extends TestCase
 {
+    /**
+     * @return non-empty-list<array{0: positive-int, 1: non-empty-string, 2: non-empty-string}>
+     */
+    public static function hitCounts(): array
+    {
+        return [
+            [2, '2', '2'],
+            [999, '999', '999'],
+            [1000, '1.00k', '1,000'],
+            [1234, '1.23k', '1,234'],
+            [1239, '1.23k', '1,239'],
+            [12345, '12.3k', '12,345'],
+            [123456, '123k', '123,456'],
+            [999999, '999k', '999,999'],
+            [1000000, '1.00M', '1,000,000'],
+            [1050000, '1.05M', '1,050,000'],
+            [2500000000, '2.50G', '2,500,000,000'],
+            [PHP_INT_MAX, '9.22E', '9,223,372,036,854,775,807'],
+        ];
+    }
+
     protected function tearDown(): void
     {
         $this->removeTemporaryFiles();
@@ -74,27 +102,32 @@ final class EndToEndTest extends TestCase
 
         $this->assertNotFalse($source);
 
-        // the gutter is only rendered when the driver collects hit counts
-        $this->assertStringContainsString('<table class="source with-hit-counts">', $source);
+        $this->assertStringContainsString('<table class="source with-hit-counts" data-view="line">', $source);
 
         // line 8 was executed twice by testBalanceIsInitiallyZero and three times by testDepositWithdrawMoney
         $this->assertStringContainsString('<td class="hit-count">5</td>', $source);
+        $this->assertStringContainsString('data-popover-title="2 tests cover line 8. It was executed 5 times."', $source);
 
         // line 22 was executed once by testBalanceCannotBecomeNegative2 and twice by testDepositWithdrawMoney
         $this->assertStringContainsString('<td class="hit-count">3</td>', $source);
 
+        // line 31 was executed once by testDepositWithdrawMoney
+        $this->assertStringContainsString('data-popover-title="1 test covers line 31. It was executed once."', $source);
+
         // uncovered and non-executable lines do not get a hit count
         $this->assertStringContainsString('<td class="hit-count"></td>', $source);
+
+        $this->assertStringContainsString('<li class="note">Number next to a line: how often the line was executed</li>', $source);
 
         $classView = file_get_contents(TEST_FILES_PATH . 'tmp' . DIRECTORY_SEPARATOR . '_classes' . DIRECTORY_SEPARATOR . 'BankAccount.html');
 
         $this->assertNotFalse($classView);
-        $this->assertStringContainsString('<table class="source with-hit-counts">', $classView);
+        $this->assertStringContainsString('<table class="source with-hit-counts" data-view="line">', $classView);
         $this->assertStringContainsString('<td class="hit-count">5</td>', $classView);
         $this->assertStringContainsString('<td class="hit-count">3</td>', $classView);
     }
 
-    public function testHitCountsAreNotShownInGutterWhenDriverDoesNotCollectThem(): void
+    public function testNumberOfTestsThatCoverALineIsShownInGutterWhenDriverDoesNotCollectHitCounts(): void
     {
         $report = new Facade;
         $report->process($this->getLineCoverageForBankAccount()->getReport(), TEST_FILES_PATH . 'tmp');
@@ -104,8 +137,139 @@ final class EndToEndTest extends TestCase
 
         $this->assertNotFalse($source);
         $this->assertNotFalse($classView);
-        $this->assertStringNotContainsString('with-hit-counts', $source);
-        $this->assertStringNotContainsString('with-hit-counts', $classView);
+
+        foreach ([$source, $classView] as $html) {
+            $this->assertStringContainsString('<table class="source with-hit-counts" data-view="line">', $html);
+
+            // line 8 is covered by testBalanceIsInitiallyZero and testDepositWithdrawMoney
+            $this->assertStringContainsString('data-popover-title="2 tests cover line 8"', $html);
+            $this->assertStringContainsString('<a id="8" href="#8">8</a></td><td class="hit-count">2</td>', $html);
+
+            // line 24 is covered by testDepositWithdrawMoney
+            $this->assertStringContainsString('data-popover-title="1 test covers line 24"', $html);
+            $this->assertStringContainsString('<a id="24" href="#24">24</a></td><td class="hit-count">1</td>', $html);
+
+            // line 16 is not covered, line 9 is not executable
+            $this->assertStringContainsString('<a id="16" href="#16">16</a></td><td class="hit-count"></td>', $html);
+            $this->assertStringContainsString('<a id="9" href="#9">9</a></td><td class="hit-count"></td>', $html);
+
+            $this->assertStringContainsString('<li class="note">Number next to a line: tests that cover the line</li>', $html);
+        }
+    }
+
+    public function testOutcomesOfEveryDecisionThatEndsOnALineAreShown(): void
+    {
+        $branch = $this->branchViewOfFunctionWithUnusualControlFlow();
+
+        // two branches end with a decision on line 13: the edge of the second
+        // one that leads to a branch that is not part of the coverage data is
+        // left out, its two edges that lead to the same branch are one edge
+        $this->assertStringContainsString(
+            '<a id="13" href="#13">13</a></td><td class="hit-count">' .
+            '<span class="branch-markers">' .
+            '<span class="branch-hit" aria-hidden="true" title="#2 (L13): taken">&bull;</span>' .
+            '<span class="branch-miss" aria-hidden="true" title="#3 (L14): not taken">&#9702;</span>' .
+            '</span>' .
+            '<span class="branch-markers">' .
+            '<span class="branch-miss" aria-hidden="true" title="#3 (L14): not taken">&#9702;</span>' .
+            '<span class="branch-hit" aria-hidden="true" title="#4 (L16): taken">&bull;</span>' .
+            '</span>' .
+            '<span class="visually-hidden">2 of 4 outcomes taken</span></td>',
+            $branch,
+        );
+
+        $this->assertStringContainsString(
+            htmlspecialchars('<p class="popover-heading">Outcomes of branch #1</p>', ENT_COMPAT),
+            $branch,
+        );
+
+        $this->assertStringContainsString(
+            htmlspecialchars('<p class="popover-heading">Outcomes of branch #2</p>', ENT_COMPAT),
+            $branch,
+        );
+
+        $this->assertStringContainsString(
+            '<td>Covered</td><td><span class="branch-miss" aria-hidden="true">&#9702;</span> <a href="#14">#3</a><span class="visually-hidden"> (not taken)</span>, ' .
+            '<span class="branch-hit" aria-hidden="true">&bull;</span> <a href="#16">#4</a><span class="visually-hidden"> (taken)</span></td>',
+            $branch,
+        );
+    }
+
+    public function testEdgeToExitOfFunctionIsNotShownAsOutcomeThatWasNotTaken(): void
+    {
+        $branch = $this->branchViewOfFunctionWithUnusualControlFlow();
+
+        // one of the two edges out of the branch that ends on line 16 leads to
+        // the exit of the function: whether it was taken is not reported
+        $this->assertStringContainsString(
+            '<a id="16" href="#16">16</a></td><td class="hit-count">' .
+            '<span class="branch-markers">' .
+            '<span class="branch-hit" aria-hidden="true" title="#5 (L18): taken">&bull;</span>' .
+            '</span>' .
+            '<span class="visually-hidden">1 of 1 outcomes taken</span></td>',
+            $branch,
+        );
+
+        $this->assertStringContainsString(
+            htmlspecialchars('<li><span class="branch-unknown" aria-hidden="true">&ndash;</span> exit of the function: not reported</li>', ENT_COMPAT),
+            $branch,
+        );
+
+        $this->assertStringContainsString(
+            '<td><span class="branch-hit" aria-hidden="true">&bull;</span> <a href="#18">#5</a><span class="visually-hidden"> (taken)</span>, ' .
+            '<span class="branch-unknown" aria-hidden="true">&ndash;</span> exit</td>',
+            $branch,
+        );
+    }
+
+    public function testOutcomesOfDecisionWithManyOutcomesAreCounted(): void
+    {
+        $branch = $this->branchViewOfFunctionWithUnusualControlFlow();
+
+        // nine edges lead out of the branch that ends on line 18, three of them were taken
+        $this->assertStringContainsString(
+            '<a id="18" href="#18">18</a></td><td class="hit-count">' .
+            '<span class="branch-markers branch-miss" aria-hidden="true">3/9</span>' .
+            '<span class="visually-hidden">3 of 9 outcomes taken</span></td>',
+            $branch,
+        );
+
+        // every outcome is listed in the popover, the first one leads back to the first branch
+        $this->assertStringContainsString(
+            htmlspecialchars('<li><span class="branch-hit" aria-hidden="true">&bull;</span> back to <a href="#11">#1 (L11&ndash;L13)</a>: taken</li>', ENT_COMPAT),
+            $branch,
+        );
+
+        $this->assertSame(
+            6,
+            substr_count($branch, htmlspecialchars('</a>: not taken</li><li>', ENT_COMPAT) . htmlspecialchars('<span class="branch-miss"', ENT_COMPAT)) + 1,
+        );
+    }
+
+    #[DataProvider('hitCounts')]
+    public function testHitCountsOfOneThousandAndMoreAreAbbreviated(int $hitCount, string $abbreviated, string $exact): void
+    {
+        $file = TEST_FILES_PATH . 'BankAccount.php';
+
+        $driver = new FakeDriver(RawCodeCoverageData::fromLineCoverage([$file => [8 => $hitCount]]));
+
+        $driver->markAsCollectingHitCounts();
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $coverage = new CodeCoverage($driver, $filter);
+
+        $coverage->start('A test');
+        $coverage->stop();
+
+        (new Facade)->process($coverage->getReport(), TEST_FILES_PATH . 'tmp');
+
+        $source = file_get_contents(TEST_FILES_PATH . 'tmp' . DIRECTORY_SEPARATOR . 'BankAccount.php.html');
+
+        $this->assertNotFalse($source);
+        $this->assertStringContainsString('<a id="8" href="#8">8</a></td><td class="hit-count">' . $abbreviated . '</td>', $source);
+        $this->assertStringContainsString('data-popover-title="1 test covers line 8. It was executed ' . $exact . ' times."', $source);
     }
 
     public function testMissingBranchCoverageDataIsMarkedInDirectorySummary(): void
@@ -245,8 +409,47 @@ final class EndToEndTest extends TestCase
         $this->assertNotFalse($branch);
         $this->assertNotFalse($path);
 
-        // decision point on line 13 has one covered and one uncovered outcome
-        $this->assertStringContainsString('<span class="branch-hit">&bull;</span><span class="branch-miss">&bull;</span>', $branch);
+        // the views are told apart by the navigation between code that is not covered
+        $this->assertStringContainsString('<table class="source with-hit-counts" data-view="branch">', $branch);
+        $this->assertStringContainsString('<table class="source" data-view="path">', $path);
+
+        // the decision on line 13 has one outcome that was taken and one that was not
+        $this->assertStringContainsString(
+            '<td class="hit-count"><span class="branch-markers">' .
+            '<span class="branch-hit" aria-hidden="true" title="#2 (L14): taken">&bull;</span>' .
+            '<span class="branch-miss" aria-hidden="true" title="#3 (L14&ndash;L16): not taken">&#9702;</span>' .
+            '</span><span class="visually-hidden">1 of 2 outcomes taken</span></td>',
+            $branch,
+        );
+
+        // the outcomes are listed, with links to where they lead, before the tests in the popover of line 13
+        $this->assertStringContainsString(
+            'data-popover-content="' . htmlspecialchars(
+                '<p class="popover-heading">Outcomes of branch #1</p>' .
+                '<ul class="branch-outcomes">' .
+                '<li><span class="branch-hit" aria-hidden="true">&bull;</span> <a href="#14">#2 (L14)</a>: taken</li>' .
+                '<li><span class="branch-miss" aria-hidden="true">&#9702;</span> <a href="#14">#3 (L14&ndash;L16)</a>: not taken</li>' .
+                '</ul>' .
+                '<p class="popover-heading">Tests</p>' .
+                '<ul>',
+                ENT_COMPAT,
+            ),
+            $branch,
+        );
+
+        // where a branch leads to is listed in the "Branches" section
+        $this->assertStringContainsString(
+            '<td><span class="branch-hit" aria-hidden="true">&bull;</span> <a href="#14">#2</a><span class="visually-hidden"> (taken)</span>, ' .
+            '<span class="branch-miss" aria-hidden="true">&#9702;</span> <a href="#14">#3</a><span class="visually-hidden"> (not taken)</span></td>',
+            $branch,
+        );
+        $this->assertStringContainsString('<td>Covered</td><td><a href="#18">#4</a></td>', $branch);
+        $this->assertStringContainsString('<td>Not covered</td><td>exit</td>', $branch);
+
+        // the markers for the outcomes of a decision are explained in the view for branch coverage only
+        $this->assertStringContainsString('<li class="note">Next to a line that ends with a decision:', $branch);
+        $this->assertStringNotContainsString('<li class="note">', $path);
+        $this->assertStringNotContainsString('branch-markers', $path);
 
         // line 14 is included in a covered and in an uncovered branch
         $this->assertStringContainsString('warning popin', $branch);
@@ -369,6 +572,126 @@ final class EndToEndTest extends TestCase
         $this->assertStringContainsString('Group &lt;A &amp; B&gt;', $index);
         $this->assertStringNotContainsString('Resource <X & Y>.php', $index);
         $this->assertStringNotContainsString('Group <A & B>', $index);
+    }
+
+    public function testDirectoryThatOnlyContainsAnotherDirectoryOrASingleFileIsCollapsed(): void
+    {
+        $source = TEST_FILES_PATH . 'tmp' . DIRECTORY_SEPARATOR . 'collapsing-source';
+        $target = TEST_FILES_PATH . 'tmp' . DIRECTORY_SEPARATOR . 'collapsing-report';
+
+        $files = [
+            $source . DIRECTORY_SEPARATOR . 'root.php',
+            $source . DIRECTORY_SEPARATOR . 'a' . DIRECTORY_SEPARATOR . 'b' . DIRECTORY_SEPARATOR . 'c' . DIRECTORY_SEPARATOR . 'x.php',
+            $source . DIRECTORY_SEPARATOR . 'a' . DIRECTORY_SEPARATOR . 'b' . DIRECTORY_SEPARATOR . 'c' . DIRECTORY_SEPARATOR . 'y.php',
+            $source . DIRECTORY_SEPARATOR . 'd' . DIRECTORY_SEPARATOR . 'e' . DIRECTORY_SEPARATOR . 'only.php',
+            $source . DIRECTORY_SEPARATOR . 'f' . DIRECTORY_SEPARATOR . 'one.php',
+            $source . DIRECTORY_SEPARATOR . 'f' . DIRECTORY_SEPARATOR . 'two.php',
+        ];
+
+        $analyser  = new FileAnalyser(new ParsingSourceAnalyser, false, false);
+        $processed = new ProcessedCodeCoverageData;
+
+        foreach ($files as $index => $file) {
+            if (!is_dir(dirname($file))) {
+                mkdir(dirname($file), 0o777, true);
+            }
+
+            file_put_contents($file, sprintf("<?php function f%d() { return 1; }\n", $index));
+
+            $processed->initializeUnseenData(RawCodeCoverageData::fromUncoveredFile($file, $analyser));
+        }
+
+        (new Facade)->process((new Builder($analyser))->build($processed, [], ''), $target);
+
+        $index = file_get_contents($target . DIRECTORY_SEPARATOR . 'index.html');
+
+        $this->assertNotFalse($index);
+
+        // a and a/b contain nothing but another directory
+        $this->assertStringContainsString('<span class="icon icon-directory" aria-hidden="true"></span><a href="a/b/c/index.html">a/b/c</a>', $index);
+
+        // d contains nothing but e, which contains nothing but a single file
+        $this->assertStringContainsString('<span class="icon icon-file" aria-hidden="true"></span><a href="d/e/only.php.html">d/e/only.php</a>', $index);
+
+        // f contains two files
+        $this->assertStringContainsString('<a href="f/index.html">f</a>', $index);
+        $this->assertStringContainsString('<a href="root.php.html">root.php</a>', $index);
+
+        $this->assertStringNotContainsString('<a href="a/index.html">', $index);
+        $this->assertStringNotContainsString('<a href="d/index.html">', $index);
+
+        // the pages of the directories that are skipped are still generated
+        $this->assertFileExists($target . DIRECTORY_SEPARATOR . 'a' . DIRECTORY_SEPARATOR . 'index.html');
+        $this->assertFileExists($target . DIRECTORY_SEPARATOR . 'a' . DIRECTORY_SEPARATOR . 'b' . DIRECTORY_SEPARATOR . 'index.html');
+        $this->assertFileExists($target . DIRECTORY_SEPARATOR . 'd' . DIRECTORY_SEPARATOR . 'e' . DIRECTORY_SEPARATOR . 'index.html');
+
+        $nested = file_get_contents($target . DIRECTORY_SEPARATOR . 'a' . DIRECTORY_SEPARATOR . 'index.html');
+
+        $this->assertNotFalse($nested);
+        $this->assertStringContainsString('<a href="b/c/index.html">b/c</a>', $nested);
+
+        $this->assertRelativeLinkTargetsExist($target);
+    }
+
+    /**
+     * The branch coverage view for BankAccount.php where the control flow of
+     * BankAccount::setBalance() is made up to have what code rarely has:
+     *
+     * - branch 0 (#1) and branch 5 (#2) both end with a decision on line 13
+     * - two edges out of branch 5 lead to the same branch, another one leads
+     *   to a branch that is not part of the coverage data
+     * - an edge out of branch 20 (#4) leads to the exit of the function
+     * - nine edges lead out of branch 25 (#5), the first one leads back to branch 0
+     */
+    private function branchViewOfFunctionWithUnusualControlFlow(): string
+    {
+        $file = TEST_FILES_PATH . 'BankAccount.php';
+
+        $branches = [
+            0  => ['op_start' => 0, 'op_end' => 4, 'line_start' => 11, 'line_end' => 13, 'hit' => 1, 'out' => [0 => 5, 1 => 9], 'out_hit' => [0 => 1, 1 => 0]],
+            5  => ['op_start' => 5, 'op_end' => 8, 'line_start' => 13, 'line_end' => 13, 'hit' => 1, 'out' => [0 => 9, 1 => 20, 2 => 20, 3 => 99], 'out_hit' => [0 => 0, 1 => 0, 2 => 1, 3 => 0]],
+            9  => ['op_start' => 9, 'op_end' => 19, 'line_start' => 14, 'line_end' => 14, 'hit' => 0, 'out' => [0 => 20], 'out_hit' => [0 => 0]],
+            20 => ['op_start' => 20, 'op_end' => 24, 'line_start' => 16, 'line_end' => 16, 'hit' => 1, 'out' => [0 => 25, 1 => Driver::BRANCH_EXIT], 'out_hit' => [0 => 1, 1 => 0]],
+            25 => ['op_start' => 25, 'op_end' => 29, 'line_start' => 18, 'line_end' => 18, 'hit' => 1, 'out' => [0 => 0, 1 => 30, 2 => 31, 3 => 32, 4 => 33, 5 => 34, 6 => 35, 7 => 36, 8 => 37], 'out_hit' => [0 => 1, 1 => 1, 2 => 1, 3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0, 8 => 0]],
+        ];
+
+        for ($branchId = 30; $branchId <= 37; $branchId++) {
+            $branches[$branchId] = ['op_start' => $branchId, 'op_end' => $branchId, 'line_start' => 18, 'line_end' => 18, 'hit' => $branchId <= 31 ? 1 : 0, 'out' => [], 'out_hit' => []];
+        }
+
+        $driver = new FakeDriver(
+            RawCodeCoverageData::fromXdebugWithPathCoverage(
+                [
+                    $file => [
+                        'lines'     => [13 => 1, 14 => -1, 16 => 1, 18 => 1],
+                        'functions' => [
+                            'BankAccount->setBalance' => [
+                                'branches' => $branches,
+                                'paths'    => [
+                                    0 => ['path' => [0 => 0, 1 => 5, 2 => 20, 3 => 25, 4 => 30], 'hit' => 1],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ),
+        );
+
+        $filter = new Filter;
+        $filter->includeFile($file);
+
+        $coverage = new CodeCoverage($driver, $filter);
+
+        $coverage->start('A test');
+        $coverage->stop();
+
+        (new Facade)->process($coverage->getReport(), TEST_FILES_PATH . 'tmp');
+
+        $branch = file_get_contents(TEST_FILES_PATH . 'tmp' . DIRECTORY_SEPARATOR . 'BankAccount.php_branch.html');
+
+        $this->assertNotFalse($branch);
+
+        return $branch;
     }
 
     private function assertFilesEquals(string $expectedFilesPath, string $actualFilesPath): void

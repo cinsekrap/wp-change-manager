@@ -1,8 +1,20 @@
 # https://docs.github.com/en/actions
 
 on:
-  - pull_request
-  - push
+  pull_request:
+    paths-ignore:
+      - ".editorconfig"
+      - "LICENSE"
+      - "**.md"
+      - "**.png"
+      - "**.svg"
+  push:
+    paths-ignore:
+      - ".editorconfig"
+      - "LICENSE"
+      - "**.md"
+      - "**.png"
+      - "**.svg"
 
 name: CI
 
@@ -11,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  COMPOSER_ROOT_VERSION: 14.5.x-dev
+  COMPOSER_ROOT_VERSION: 14.6.x-dev
   PHP_VERSION: 8.5
 
 permissions:

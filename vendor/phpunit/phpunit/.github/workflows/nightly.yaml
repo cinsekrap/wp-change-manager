@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   run-tests:
-    name: Tests
+    name: PHPUnit ${{ matrix.phpunit-branch }}, PHP ${{ matrix.php-version }}, ${{ matrix.os == 'windows-latest' && 'Windows' || 'Linux' }}
 
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -33,94 +33,110 @@ jobs:
           - windows-latest
 
         phpunit-branch:
-          - main
-          - 13.3
-          - 12.5
-          - 11.5
-          - 10.5
-          - 9.6
-          - 8.5
+          - "main"
+          - "13.4"
+          - "12.5"
+          - "11.5"
+          - "10.5"
+          - "9.6"
+          - "8.5"
 
         php-version:
-          - 7.2
-          - 7.3
-          - 7.4
-          - 8.0
-          - 8.1
-          - 8.2
-          - 8.3
-          - 8.4
-          - 8.5
-          - 8.6
-          - 8.7
+          - "7.2"
+          - "7.3"
+          - "7.4"
+          - "8.0"
+          - "8.1"
+          - "8.2"
+          - "8.3"
+          - "8.4"
+          - "8.5"
+          - "8.6"
+          - "8.7"
+
+        include:
+          - phpunit-branch: "main"
+            phpunit-options: "--compact --display-all-issues"
+          - phpunit-branch: "13.4"
+            phpunit-options: "--compact --display-all-issues"
+          - phpunit-branch: "12.5"
+            phpunit-options: "--no-progress --display-all-issues"
+          - phpunit-branch: "11.5"
+            phpunit-options: "--no-progress --display-all-issues"
+          - phpunit-branch: "10.5"
+            phpunit-options: "--no-progress --display-all-issues"
+          - phpunit-branch: "9.6"
+            phpunit-options: ""
+          - phpunit-branch: "8.5"
+            phpunit-options: ""
 
         exclude:
-          - phpunit-branch: 8.5
-            php-version: 7.2
-          - phpunit-branch: 8.5
-            php-version: 7.3
-          - phpunit-branch: 9.6
-            php-version: 7.2
-          - phpunit-branch: 9.6
-            php-version: 7.3
-          - phpunit-branch: 10.5
-            php-version: 7.2
-          - phpunit-branch: 10.5
-            php-version: 7.3
-          - phpunit-branch: 10.5
-            php-version: 7.4
-          - phpunit-branch: 10.5
-            php-version: 8.0
-          - phpunit-branch: 11.5
-            php-version: 7.2
-          - phpunit-branch: 11.5
-            php-version: 7.3
-          - phpunit-branch: 11.5
-            php-version: 7.4
-          - phpunit-branch: 11.5
-            php-version: 8.0
-          - phpunit-branch: 11.5
-            php-version: 8.1
-          - phpunit-branch: 12.5
-            php-version: 7.2
-          - phpunit-branch: 12.5
-            php-version: 7.3
-          - phpunit-branch: 12.5
-            php-version: 7.4
-          - phpunit-branch: 12.5
-            php-version: 8.0
-          - phpunit-branch: 12.5
-            php-version: 8.1
-          - phpunit-branch: 12.5
-            php-version: 8.2
-          - phpunit-branch: 13.3
-            php-version: 7.2
-          - phpunit-branch: 13.3
-            php-version: 7.3
-          - phpunit-branch: 13.3
-            php-version: 7.4
-          - phpunit-branch: 13.3
-            php-version: 8.0
-          - phpunit-branch: 13.3
-            php-version: 8.1
-          - phpunit-branch: 13.3
-            php-version: 8.2
-          - phpunit-branch: 13.3
-            php-version: 8.3
-          - phpunit-branch: main
-            php-version: 7.2
-          - phpunit-branch: main
-            php-version: 7.3
-          - phpunit-branch: main
-            php-version: 7.4
-          - phpunit-branch: main
-            php-version: 8.0
-          - phpunit-branch: main
-            php-version: 8.1
-          - phpunit-branch: main
-            php-version: 8.2
-          - phpunit-branch: main
-            php-version: 8.3
+          - phpunit-branch: "8.5"
+            php-version: "7.2"
+          - phpunit-branch: "8.5"
+            php-version: "7.3"
+          - phpunit-branch: "9.6"
+            php-version: "7.2"
+          - phpunit-branch: "9.6"
+            php-version: "7.3"
+          - phpunit-branch: "10.5"
+            php-version: "7.2"
+          - phpunit-branch: "10.5"
+            php-version: "7.3"
+          - phpunit-branch: "10.5"
+            php-version: "7.4"
+          - phpunit-branch: "10.5"
+            php-version: "8.0"
+          - phpunit-branch: "11.5"
+            php-version: "7.2"
+          - phpunit-branch: "11.5"
+            php-version: "7.3"
+          - phpunit-branch: "11.5"
+            php-version: "7.4"
+          - phpunit-branch: "11.5"
+            php-version: "8.0"
+          - phpunit-branch: "11.5"
+            php-version: "8.1"
+          - phpunit-branch: "12.5"
+            php-version: "7.2"
+          - phpunit-branch: "12.5"
+            php-version: "7.3"
+          - phpunit-branch: "12.5"
+            php-version: "7.4"
+          - phpunit-branch: "12.5"
+            php-version: "8.0"
+          - phpunit-branch: "12.5"
+            php-version: "8.1"
+          - phpunit-branch: "12.5"
+            php-version: "8.2"
+          - phpunit-branch: "13.4"
+            php-version: "7.2"
+          - phpunit-branch: "13.4"
+            php-version: "7.3"
+          - phpunit-branch: "13.4"
+            php-version: "7.4"
+          - phpunit-branch: "13.4"
+            php-version: "8.0"
+          - phpunit-branch: "13.4"
+            php-version: "8.1"
+          - phpunit-branch: "13.4"
+            php-version: "8.2"
+          - phpunit-branch: "13.4"
+            php-version: "8.3"
+          - phpunit-branch: "main"
+            php-version: "7.2"
+          - phpunit-branch: "main"
+            php-version: "7.3"
+          - phpunit-branch: "main"
+            php-version: "7.4"
+          - phpunit-branch: "main"
+            php-version: "8.0"
+          - phpunit-branch: "main"
+            php-version: "8.1"
+          - phpunit-branch: "main"
+            php-version: "8.2"
+          - phpunit-branch: "main"
+            php-version: "8.3"
 
     steps:
       - name: Configure Git to avoid issues with line endings
@@ -158,7 +174,9 @@ jobs:
         run: php ./tools/composer install --no-ansi --no-interaction --no-progress
 
       - name: Run unit tests with PHPUnit
-        run: php ./phpunit --testsuite unit --order-by random --compact --display-all-issues
+        # zizmor: ignore[template-injection] matrix.phpunit-options only holds literal values defined in this workflow
+        run: php ./phpunit --testsuite unit --order-by random ${{ matrix.phpunit-options }}
 
       - name: Run end-to-end tests with PHPUnit
-        run: php ./phpunit --testsuite end-to-end --order-by random --compact --display-all-issues
+        # zizmor: ignore[template-injection] matrix.phpunit-options only holds literal values defined in this workflow
+        run: php ./phpunit --testsuite end-to-end --order-by random ${{ matrix.phpunit-options }}

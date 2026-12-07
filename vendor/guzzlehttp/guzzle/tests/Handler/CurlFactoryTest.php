@@ -6140,6 +6140,53 @@ class CurlFactoryTest extends TestCase
     }
 
     /**
+     * @dataProvider curlHandlerProvider
+     */
+    public function testDoesNotRetryWhenResponseHeadersAreCutOff(callable $handlerFactory): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes("HTTP/1.1 200 OK\r\nFoo: Bar\r\n");
+        $handler = $handlerFactory();
+
+        try {
+            $handler(new Psr7\Request('POST', Server::$url, [], 'test'), [])->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
+    }
+
+    public function testDoesNotRetryWhenHeadersKeptFromTheHeaderCallbackWereReceived(): void
+    {
+        Server::flush();
+        Server::enqueue([new Psr7\Response(204)]);
+        $called = false;
+        $fn = static function (RequestInterface $request, array $options) use (&$called): P\PromiseInterface {
+            $called = true;
+
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, [], 'test'), []);
+        // libcurl counts these header bytes but the handle never sees them,
+        // as with a proxy's CONNECT reply.
+        \curl_setopt($easy->handle, \CURLOPT_HEADERFUNCTION, static function ($ch, string $h): int {
+            return \strlen($h);
+        });
+        \curl_exec($easy->handle);
+
+        try {
+            CurlFactory::finish($fn, $easy, $factory)->wait();
+            self::fail('Expected RequestException');
+        } catch (RequestException $e) {
+            self::assertStringContainsString('cURL error 0: The connection closed before a complete response header block was received', $e->getMessage());
+        }
+
+        self::assertFalse($called);
+    }
+
+    /**
      * Regression coverage for the CURLE_SEND_FAIL_REWIND (errno 65) arm of
      * shouldRetryFailedRewind()/retryFailedRewind(). libcurl returns errno 65
      * when it must rewind an already-partially-sent upload body (after a
@@ -6545,6 +6592,97 @@ class CurlFactoryTest extends TestCase
 
         self::assertSame(0, $rewinds, 'The failed-rewind retry should not have fired');
         self::assertSame(1, $statsCalls, 'The transfer should have failed on the first attempt');
+    }
+
+    public function testRefusesReplayOfExpectContinueRequest(): void
+    {
+        $factory = new CurlFactory(1);
+        $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+
+        self::assertSame(0, $_SERVER['_curl'][\CURLOPT_MAXREDIRS]);
+    }
+
+    public static function replayingRequestProvider(): iterable
+    {
+        yield 'no expectation' => [[], []];
+        yield 'challenge-response authentication' => [['Expect' => '100-Continue'], ['curl' => [\CURLOPT_HTTPAUTH => \CURLAUTH_DIGEST]]];
+    }
+
+    /**
+     * @dataProvider replayingRequestProvider
+     */
+    public function testKeepsReplayOfRequest(array $headers, array $options): void
+    {
+        $factory = new CurlFactory(1);
+        $factory->create(new Psr7\Request('PUT', Server::$url, $headers, 'test'), $options);
+
+        self::assertArrayNotHasKey(\CURLOPT_MAXREDIRS, $_SERVER['_curl']);
+    }
+
+    public function testReturnsExpectationFailedResponseWhenReplayWasRefused(): void
+    {
+        $factory = new CurlFactory(1);
+        $handler = static function (): P\PromiseInterface {
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+        $stats = null;
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), [
+            'on_stats' => static function (TransferStats $transferStats) use (&$stats): void {
+                $stats = $transferStats;
+            },
+        ]);
+        // Simulate libcurl refusing to replay (errno 47) after a 417 response
+        // whose body it discarded.
+        $easy->errno = \CURLE_TOO_MANY_REDIRECTS;
+        $easy->response = new Psr7\Response(417, ['Content-Length' => '5', 'Content-Encoding' => 'gzip', 'X-Foo' => 'bar']);
+
+        $response = CurlFactory::finish($handler, $easy, $factory)->wait();
+
+        self::assertSame(417, $response->getStatusCode());
+        self::assertSame(['X-Foo' => ['bar']], $response->getHeaders());
+        self::assertInstanceOf(TransferStats::class, $stats);
+        self::assertSame($response, $stats->getResponse());
+        self::assertSame(0, $stats->getHandlerErrorData());
+    }
+
+    public function testKeepsRedirectLimitErrorWhenResponseIsNotExpectationFailed(): void
+    {
+        $factory = new CurlFactory(1);
+        $handler = static function (): P\PromiseInterface {
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+        $response = new Psr7\Response(401, ['WWW-Authenticate' => 'Digest realm="fixture"']);
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        // Simulate libcurl refusing to follow (errno 47) after a challenge.
+        $easy->errno = \CURLE_TOO_MANY_REDIRECTS;
+        $easy->response = $response;
+
+        try {
+            CurlFactory::finish($handler, $easy, $factory)->wait();
+
+            self::fail('Expected ResponseException');
+        } catch (ResponseException $e) {
+            self::assertSame($response, $e->getResponse());
+            self::assertStringContainsString('cURL error 47', $e->getMessage());
+        }
+    }
+
+    public function testKeepsProgressFailureWhenReplayWasRefused(): void
+    {
+        $factory = new CurlFactory(1);
+        $handler = static function (): P\PromiseInterface {
+            return P\Create::promiseFor(new Psr7\Response());
+        };
+        $easy = $factory->create(new Psr7\Request('PUT', Server::$url, ['Expect' => '100-Continue'], 'test'), []);
+        // Simulate a progress callback failing on libcurl's final progress
+        // call before the replay is refused (errno 47).
+        $easy->errno = \CURLE_TOO_MANY_REDIRECTS;
+        $easy->response = new Psr7\Response(417);
+        $easy->progressException = new \RuntimeException('progress failed');
+
+        $this->expectException(ResponseException::class);
+        $this->expectExceptionMessage('An error was encountered during the progress event');
+        CurlFactory::finish($handler, $easy, $factory)->wait();
     }
 
     public function testHandles100Continue(): void
@@ -7776,6 +7914,28 @@ class CurlFactoryTest extends TestCase
             self::assertNotNull($easy->response, '101 is kept as a response');
             self::assertSame(101, $easy->response->getStatusCode());
             self::assertSame([101], $statuses, 'on_headers fires for a 101 response');
+        } finally {
+            if (\array_key_exists('handle', \get_object_vars($easy))) {
+                $factory->release($easy);
+            }
+        }
+    }
+
+    public function testUnfoldsResponseHeaderLines(): void
+    {
+        $factory = new CurlFactory(1);
+        $easy = $factory->create(new Psr7\Request('GET', Server::$url), []);
+
+        try {
+            self::receiveCurlHeaders($easy, [
+                "HTTP/1.1 200 OK\r\n",
+                "X-Foo: bar\r\n",
+                " Set-Cookie: a=b\r\n",
+                "\r\n",
+            ]);
+
+            self::assertNotNull($easy->response);
+            self::assertSame(['X-Foo' => ['bar Set-Cookie: a=b']], $easy->response->getHeaders());
         } finally {
             if (\array_key_exists('handle', \get_object_vars($easy))) {
                 $factory->release($easy);

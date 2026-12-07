@@ -295,7 +295,7 @@ EOT,
     {
         $constraint = new IsEqualCanonicalizing($expected);
 
-        $this->assertSame($result, $constraint->evaluate($actual, returnResult: true));
+        $this->assertSame($result, $constraint->evaluate($actual, '', true));
 
         if ($result) {
             return;
@@ -318,7 +318,7 @@ EOT,
     {
         $constraint = new IsEqualCanonicalizing($expected);
 
-        $this->assertStringMatchesFormat($constraintAsString, $constraint->toString(true));
+        $this->assertStringMatchesFormat($constraintAsString, $constraint->toString());
     }
 
     public function testCanBeNegated(): void

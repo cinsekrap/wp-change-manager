@@ -114,6 +114,23 @@ final class AnalysisResultTest extends TestCase
         $this->assertSame($executableLines, $this->analysisResult(executableLines: $executableLines)->executableLines());
     }
 
+    public function testHasExecutableLinesOfMultiLineBranches(): void
+    {
+        $executableLines = [5 => 5, 6 => 6, 7 => 6, 9 => 9, 10 => 6, 12 => 12, 13 => 12];
+
+        $this->assertSame(
+            [6 => 6, 7 => 6, 10 => 6, 12 => 12, 13 => 12],
+            $this->analysisResult(executableLines: $executableLines)->executableLinesOfMultiLineBranches(),
+        );
+    }
+
+    public function testHasNoExecutableLinesOfMultiLineBranchesWhenEachExecutableLineIsTheOnlyLineOfItsBranch(): void
+    {
+        $executableLines = [5 => 5, 6 => 6];
+
+        $this->assertSame([], $this->analysisResult(executableLines: $executableLines)->executableLinesOfMultiLineBranches());
+    }
+
     public function testHasBranchOperatorLines(): void
     {
         $branchOperatorLines = [7 => true];
@@ -138,6 +155,30 @@ final class AnalysisResultTest extends TestCase
     public function testHasNoDeadLinesByDefault(): void
     {
         $this->assertSame([], $this->analysisResult()->deadLines());
+    }
+
+    public function testLinesOfStatementsAreTheExecutableLinesByDefault(): void
+    {
+        $executableLines = [7 => 1, 8 => 1, 10 => 2];
+
+        $this->assertSame(
+            $executableLines,
+            $this->analysisResult(executableLines: $executableLines)->linesOfStatements(),
+        );
+    }
+
+    public function testHasLinesOfStatementsThatAreNotTheExecutableLines(): void
+    {
+        $executableLines   = [7 => 7, 10 => 10];
+        $linesOfStatements = [7 => 1, 8 => 1, 10 => 2];
+
+        $analysisResult = $this->analysisResult(
+            executableLines: $executableLines,
+            linesOfStatements: $linesOfStatements,
+        );
+
+        $this->assertSame($executableLines, $analysisResult->executableLines());
+        $this->assertSame($linesOfStatements, $analysisResult->linesOfStatements());
     }
 
     public function testWasParsedWhenThereIsNoParseError(): void
@@ -166,8 +207,9 @@ final class AnalysisResultTest extends TestCase
      * @param array<positive-int, true> $deadLines
      * @param array<int, true>          $ignoredLines
      * @param ?non-empty-string         $parseError
+     * @param ?array<positive-int, int> $linesOfStatements
      */
-    private function analysisResult(array $interfaces = [], array $classes = [], array $traits = [], array $functions = [], ?LinesOfCode $linesOfCode = null, array $executableLines = [], array $branchOperatorLines = [], array $deadLines = [], array $ignoredLines = [], ?string $parseError = null): AnalysisResult
+    private function analysisResult(array $interfaces = [], array $classes = [], array $traits = [], array $functions = [], ?LinesOfCode $linesOfCode = null, array $executableLines = [], array $branchOperatorLines = [], array $deadLines = [], array $ignoredLines = [], ?string $parseError = null, ?array $linesOfStatements = null): AnalysisResult
     {
         return new AnalysisResult(
             $interfaces,
@@ -180,6 +222,7 @@ final class AnalysisResultTest extends TestCase
             $deadLines,
             $ignoredLines,
             $parseError,
+            $linesOfStatements,
         );
     }
 }

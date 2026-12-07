@@ -26,6 +26,7 @@ use PHPUnit\Framework\Attributes\Small;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Runner\TestIndex\TestFileSkipper;
 use PHPUnit\TextUI\CliArguments\Builder as CliConfigurationBuilder;
+use PHPUnit\TextUI\TestFileCannotBeLoadedException;
 use PHPUnit\TextUI\XmlConfiguration\DefaultConfiguration;
 use RuntimeException;
 
@@ -147,9 +148,21 @@ final class TestSuiteBuilderTest extends TestCase
             ->seal();
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('BrokenByBuilderTest.php cannot be loaded');
+        $this->expectExceptionMessageIs('BrokenByBuilderTest.php cannot be loaded');
 
         new TestSuiteBuilder($this->createStub(Emitter::class), $skipper)->build($this->configurationFor($directory));
+    }
+
+    public function testFileThatDoesNotDeclareTestClassCannotBeLoaded(): void
+    {
+        $file = $this->directory() . DIRECTORY_SEPARATOR . 'DoesNotDeclareTestClassTest.php';
+
+        file_put_contents($file, '<?php declare(strict_types=1);');
+
+        $this->expectException(TestFileCannotBeLoadedException::class);
+        $this->expectExceptionMessageIs('Class DoesNotDeclareTestClassTest cannot be found in ' . $file);
+
+        new TestSuiteBuilder($this->createStub(Emitter::class))->build($this->configurationFor($file));
     }
 
     /**

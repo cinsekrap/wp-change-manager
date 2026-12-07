@@ -20,6 +20,8 @@
   [32m--migrate-configuration             [0m Migrate configuration file to current
                                        format
   [32m--validate-configuration            [0m Validate XML configuration file
+  [32m--show-effective-configuration      [0m Show effective configuration without
+                                       running bootstrap, extensions, or tests
   [32m--generate-baseline [36m<file>[0m          [0m Generate baseline for issues
   [32m--use-baseline [36m<file>[0m               [0m Use baseline to ignore issues
   [32m--ignore-baseline                   [0m Do not use baseline to ignore issues
@@ -187,8 +189,10 @@
   [32m--ignore-dependencies               [0m Do not reorder tests to resolve
                                        dependencies between them
   [32m--random-order                      [0m Alias for "--order-by random"
-  [32m--random-order-seed [36m<N>[0m             [0m Use the specified random seed when
-                                       running tests in random order
+  [32m--random-seed [36m<N>[0m                   [0m Use the specified seed for PHP's Mt19937
+                                       random number generator (mt_rand(),
+                                       rand(), shuffle(), ...) and for random
+                                       test order
   [32m--repeat [36m<N>[0m                        [0m Run each test N times, stopping at the
                                        first failure
   [32m--retry [36m<N>[0m                         [0m Attempt each test up to N times,
@@ -226,10 +230,17 @@
                                        by tests
   [32m--display-all-issues                [0m Display details for all issues that are
                                        triggered
+  [32m--triggering-tests-limit [36m<n>[0m        [0m Group and limit the tests listed for
+                                       each issue to <n> entries
   [32m--reverse-list                      [0m Print defects in reverse order
 
   [32m--compact                           [0m Replace default progress and result
                                        output with compact format
+  [32m--json                              [0m Replace all output with the result of
+                                       the test run as a single JSON document
+  [32m--details-limit [36m<n>[0m                 [0m For --compact and --json: limit each
+                                       message, stack trace, and test output to
+                                       <n> characters
   [32m--teamcity                          [0m Replace default progress and result
                                        output with TeamCity format
   [32m--testdox                           [0m Replace default result output with
@@ -244,6 +255,8 @@
 
 [33mLogging:[0m
 
+  [32m--log-json [36m<file>[0m                   [0m Write result of the test run as a single
+                                       JSON document to file
   [32m--log-junit [36m<file>[0m                  [0m Write test results in JUnit XML format
                                        to file
   [32m--log-otr [36m<file>[0m                    [0m Write test results in Open Test
@@ -280,6 +293,8 @@
                                        format without file view
   [32m--coverage-jsonl [36m<dir>[0m              [0m Write code coverage report in JSONL
                                        format to directory
+  [32m--gaps-only                         [0m Option for code coverage report in JSONL
+                                       format: only report what is not covered
   [32m--coverage-php [36m<file>[0m               [0m Write serialized code coverage data to
                                        file
   [32m--coverage-text=[36m<file>[0m              [0m Write code coverage report in text

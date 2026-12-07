@@ -358,6 +358,68 @@ class MyClass
         $short = $var                       // +1
             ?? null;                        // +1
     }
+    public function withBooleanAnd()
+    {
+        $var = $var && $var;                // +1
+        $var = $var                         // +1
+            && $var;                        // +1
+        $var = $var                         // +1
+            && $var                         // +2
+            && $var;                        // -1
+        $var = ($var                        // +2
+            and $var);                      // +1
+        $var = $var                         // +1
+            && intval(                      // 0
+                $var                        // 0
+            );                              // 0
+        $var = intval(                      // +1
+            $var                            // 0
+        ) && intval(                        // 0
+            $var                            // 0
+        );                                  // 0
+        $var = true                         // +1
+            && $var;                        // 0
+        $var = self::C1                     // +1
+            && $var;                        // 0
+        $var = 1                            // +1
+            && $var;                        // 0
+        $var = $var                         // +1
+            && true;                        // 0
+        $var = \PHP_VERSION_ID >= 80100     // +1
+            && $var;                        // 0
+        $var = -1                           // +1
+            && $var;                        // 0
+        $var = \defined('FOO')              // +1
+            && $var;                        // 0
+        $var = $var                         // +1
+            && \function_exists('foo');     // 0
+        $var = $var                         // +1
+            && self::C1 > 1;                // 0
+        $var = $var                         // +1
+            && self::$staticState;          // +1
+        $var = $var                         // +1
+            || $var;                        // +1
+        $var = $var                         // +1
+            || $var                         // +2
+            || $var;                        // -1
+        $var = ($var                        // +2
+            or $var);                       // +1
+        $var = $var                         // +1
+            || false;                       // 0
+        $var = \PHP_VERSION_ID < 80100      // +1
+            || $var;                        // 0
+        if ($var                            // +1
+            && $var
+        ) {
+            ++$var;                         // +1
+        }
+        if ($var ||                         // +1
+            $var && $var) {                 // +1
+            ++$var;                         // +1
+        }
+        return $var                         // +1
+            && $var;                        // +1
+    }
     public function withCall()
     {
         $var = 1;                           // +1

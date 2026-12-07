@@ -4,6 +4,7 @@ on:
   pull_request:
     paths-ignore:
       - ".editorconfig"
+      - ".github/FUNDING.yml"
       - "LICENSE"
       - "**.md"
       - "**.png"
@@ -11,6 +12,7 @@ on:
   push:
     paths-ignore:
       - ".editorconfig"
+      - ".github/FUNDING.yml"
       - "LICENSE"
       - "**.md"
       - "**.png"
@@ -23,7 +25,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  COMPOSER_ROOT_VERSION: "13.4.x-dev"
+  COMPOSER_ROOT_VERSION: "13.5.x-dev"
   PHP_VERSION: 8.4
 
 permissions:
@@ -208,7 +210,7 @@ jobs:
     timeout-minutes: 10
 
     env:
-      PHP_EXTENSIONS: none, ctype, curl, dom, json, libxml, mbstring, openssl, phar, tokenizer, xmlwriter, pcntl
+      PHP_EXTENSIONS: none, ctype, curl, dom, gmp, json, libxml, mbstring, openssl, phar, tokenizer, xmlwriter, pcntl
       PHP_INI_VALUES: memory_limit=-1, zend.assertions=1, error_reporting=-1, log_errors_max_len=0, display_errors=On, display_startup_errors=On
 
     strategy:
@@ -289,7 +291,7 @@ jobs:
     timeout-minutes: 20
 
     env:
-      PHP_EXTENSIONS: none, ctype, curl, dom, json, libxml, mbstring, openssl, pdo, phar, tokenizer, xmlwriter, pcntl
+      PHP_EXTENSIONS: none, ctype, curl, dom, gmp, json, libxml, mbstring, openssl, pdo, phar, tokenizer, xmlwriter, pcntl
       PHP_INI_VALUES: memory_limit=-1, zend.assertions=1, error_reporting=-1, log_errors_max_len=0, display_errors=On, display_startup_errors=On
 
     strategy:
@@ -400,10 +402,10 @@ jobs:
       - name: Install PHP with extensions
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: ${{ env.PHP_VERSION }}
+          php-version: 8.6
           coverage: xdebug
-          extensions: none, ctype, curl, dom, json, libxml, mbstring, pdo, phar, tokenizer, xmlwriter, pcntl
-          ini-values: zend.assertions=1, error_reporting=-1, log_errors_max_len=0, display_errors=On, display_startup_errors=On
+          extensions: none, ctype, curl, dom, gmp, json, libxml, mbstring, pdo, phar, tokenizer, xmlwriter, pcntl
+          ini-values: zend.assertions=1, error_reporting=-1, log_errors_max_len=0, display_errors=On, display_startup_errors=On, opcache.enable_cli=1, opcache.jit=disable, opcache.optimization_level=0, opcache.file_update_protection=0
           tools: none
 
       - name: Get Composer cache directory
