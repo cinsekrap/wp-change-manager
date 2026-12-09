@@ -57,7 +57,9 @@ use PhpParser\NodeVisitorAbstract;
  * After traversal, two cleanup passes run in {@see afterTraverse()}:
  *
  *  - Blank lines and lines whose only content matches a tracked comment are
- *    removed from the executable map.
+ *    removed from the executable map. The blank line that follows the opening
+ *    line of a heredoc or nowdoc is kept: PHP attributes the heredoc or
+ *    nowdoc to that line.
  *  - The {@see $unsets} map is applied destructively to the executable map,
  *    and {@see $branchOperatorLines} is intersected with the result so it
  *    cannot reference lines no longer in the executable map.
@@ -202,6 +204,12 @@ final class ExecutableLinesFindingVisitor extends NodeVisitorAbstract
      */
     private array $expressionsReadQuietly = [];
 
+    /**
+     * @var array<int, true> keyed by line number, the lines that follow the
+     *                       opening line of a heredoc or nowdoc
+     */
+    private array $linesThatFollowOpeningLineOfHeredocOrNowdoc = [];
+
     public function __construct(string $source)
     {
         $this->source     = str_replace("\r\n", "\n", $source);
@@ -241,6 +249,10 @@ final class ExecutableLinesFindingVisitor extends NodeVisitorAbstract
         $this->rememberExpressionsReadQuietly($node);
 
         $this->collectMatchingComments($node);
+
+        if ($this->isHeredocOrNowdoc($node)) {
+            $this->linesThatFollowOpeningLineOfHeredocOrNowdoc[$node->getStartLine() + 1] = true;
+        }
 
         if ($node instanceof Node\Scalar\String_ ||
             $node instanceof Node\InterpolatedStringPart) {
@@ -462,14 +474,41 @@ final class ExecutableLinesFindingVisitor extends NodeVisitorAbstract
         }
     }
 
+    /**
+     * The lines between the first and the last line of a string that spans
+     * multiple lines carry no opcode.
+     *
+     * A heredoc or nowdoc is the exception: PHP attributes it to the line
+     * that follows its opening line, and the opcodes of its statement that
+     * are compiled after it are attributed to that line as well (the RETURN
+     * of return <<<'TEXT', for instance). That line is kept, so that the
+     * other lines of the statement can get their status from it.
+     */
     private function stripMultilineStringInterior(Node $node): void
     {
         $startLine = $node->getStartLine() + 1;
         $endLine   = $node->getEndLine() - 1;
 
+        if ($this->isHeredocOrNowdoc($node)) {
+            $startLine++;
+        }
+
         for ($line = $startLine; $line <= $endLine; $line++) {
             unset($this->executableLinesGroupedByBranch[$line]);
         }
+    }
+
+    private function isHeredocOrNowdoc(Node $node): bool
+    {
+        if (!$node instanceof Node\Scalar\String_ &&
+            !$node instanceof Node\Scalar\InterpolatedString) {
+            return false;
+        }
+
+        $kind = $node->getAttribute('kind');
+
+        return $kind === Node\Scalar\String_::KIND_HEREDOC ||
+               $kind === Node\Scalar\String_::KIND_NOWDOC;
     }
 
     private function isAlwaysIgnored(Node $node): bool
@@ -1270,7 +1309,11 @@ final class ExecutableLinesFindingVisitor extends NodeVisitorAbstract
             $lineNumber = $i + 1;
 
             if ($line === '' || ctype_space($line)) {
-                unset($this->executableLinesGroupedByBranch[$lineNumber]);
+                // A heredoc or nowdoc that starts with a blank line is
+                // attributed to that line
+                if (!isset($this->linesThatFollowOpeningLineOfHeredocOrNowdoc[$lineNumber])) {
+                    unset($this->executableLinesGroupedByBranch[$lineNumber]);
+                }
 
                 continue;
             }
