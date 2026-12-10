@@ -17,6 +17,7 @@ use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Handler\Clock;
 use GuzzleHttp\Handler\StreamHandler;
 use GuzzleHttp\Handler\StreamTlsSessionCache;
+use GuzzleHttp\Handler\TlsVersion;
 use GuzzleHttp\Handler\TransferByteCounter;
 use GuzzleHttp\Multiplexing;
 use GuzzleHttp\Promise\PromiseInterface;
@@ -552,6 +553,32 @@ class StreamHandlerTest extends TestCase
         )->wait();
     }
 
+    /**
+     * @dataProvider resolverWordProvider
+     */
+    public function testUrlTextDoesNotMakeUnansweredRequestConnectException(string $path): void
+    {
+        Server::flush();
+        Server::enqueueRawBytes('');
+        $handler = new StreamHandler();
+        $request = new Request('GET', Server::$url.$path);
+
+        try {
+            $handler($request, [])->wait();
+            self::fail('Expected TransferException');
+        } catch (TransferException $e) {
+            self::assertSame($request, $e->getRequest());
+            self::assertStringContainsString('HTTP request failed!', $e->getMessage());
+            self::assertNotInstanceOf(ConnectException::class, $e);
+        }
+    }
+
+    public static function resolverWordProvider(): iterable
+    {
+        yield 'function name' => ['getaddrinfo'];
+        yield 'message prefix' => ['php_network_getaddresses:'];
+    }
+
     public function testDoesNotLeakRequestUriCredentialsInConnectionErrorMessage(): void
     {
         $handler = new StreamHandler();
@@ -575,6 +602,34 @@ class StreamHandlerTest extends TestCase
         }
     }
 
+    /**
+     * @dataProvider rewrittenQueryProvider
+     */
+    public function testDoesNotLeakRequestUriQueryInConnectionErrorMessageWhenPhpRewritesUrl(string $uri, string $htmlErrors): void
+    {
+        $handler = new StreamHandler();
+        $previous = \ini_set('html_errors', $htmlErrors);
+
+        try {
+            $handler(new Request('GET', $uri), ['timeout' => 0.01])->wait();
+            self::fail('Expected ConnectException');
+        } catch (ConnectException $e) {
+            self::assertStringNotContainsString('STREAM_QUERY', $e->getMessage());
+            self::assertInstanceOf(\RuntimeException::class, $e->getPrevious());
+            self::assertStringNotContainsString('STREAM_QUERY', $e->getPrevious()->getMessage());
+        } finally {
+            if ($previous !== false) {
+                \ini_set('html_errors', $previous);
+            }
+        }
+    }
+
+    public static function rewrittenQueryProvider(): iterable
+    {
+        yield 'at sign in query' => ['http://localhost:123/path?email=user@example.org&token=STREAM_QUERY', '0'];
+        yield 'html_errors' => ['http://localhost:123/path?name=o\'neil&token=STREAM_QUERY', '1'];
+    }
+
     public function testClassifiesStreamTimeoutErrors(): void
     {
         self::assertTrue($this->matchesStreamHandlerError('isConnectTimeoutError', 'fopen(): SSL: Handshake timed out'));
@@ -592,6 +647,8 @@ class StreamHandlerTest extends TestCase
     public function testClassifiesStreamConnectionErrors(): void
     {
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'php_network_getaddresses: getaddrinfo for example.test failed'));
+        // PHP 8.0 and older do not name the host.
+        self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'php_network_getaddresses: getaddrinfo failed: Name or service not known'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'Unable to connect to example.test:80'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: Connection refused'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: No connection could be made because the target machine actively refused it'));
@@ -602,6 +659,9 @@ class StreamHandlerTest extends TestCase
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'fopen(): Failed to open stream: Host is down'));
         self::assertTrue($this->matchesStreamHandlerError('isConnectionError', 'A connection attempt failed because the connected party did not properly respond after a period of time'));
         self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'HTTP request failed!'));
+        // PHP 8.5 and older quote the URL, which must not supply a match.
+        self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://getaddrinfo.example.test/getaddrinfo): Failed to open stream: HTTP request failed!'));
+        self::assertFalse($this->matchesStreamHandlerError('isConnectionError', 'fopen(http://example.test/php_network_getaddresses:): Failed to open stream: HTTP request failed!'));
     }
 
     public function testClassifiesStreamSendErrors(): void
@@ -2844,6 +2904,19 @@ class StreamHandlerTest extends TestCase
         $method->invoke(null, $request, $options);
     }
 
+    private static function setStreamSupportsTls13(?bool $supported): ?bool
+    {
+        $property = new \ReflectionProperty(TlsVersion::class, 'streamSupportsTls13');
+        if (\PHP_VERSION_ID < 80100) {
+            $property->setAccessible(true);
+        }
+
+        $previous = $property->getValue();
+        $property->setValue(null, $supported);
+
+        return $previous;
+    }
+
     /**
      * @param mixed $value
      */
@@ -3632,6 +3705,73 @@ class StreamHandlerTest extends TestCase
         $res = $this->getSendResult(['crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT]);
         $opts = \stream_context_get_options($res->getBody()->detach());
         self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_3, $opts['ssl']['min_proto_version']);
+    }
+
+    public function testSetsHttpsCryptoMethodTls13(): void
+    {
+        if (@\stream_socket_client('tlsv1.3://127.0.0.1:0', $errno, $errstr, 0.0, 0) === false) {
+            self::markTestSkipped('TLS 1.3 requires PHP built with TLS 1.3 support.');
+        }
+
+        $context = $this->buildHttpsTlsContext('https://example.com', [
+            'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+        ]);
+
+        self::assertSame(\STREAM_CRYPTO_PROTO_TLSv1_3, $context['ssl']['min_proto_version']);
+    }
+
+    public function testStreamSupportsTls13WithDisabledFunctions(): void
+    {
+        if (!\function_exists('proc_open')) {
+            self::markTestSkipped('Disabling functions requires proc_open().');
+        }
+
+        $process = \proc_open(
+            [\PHP_BINARY, '-d', 'disable_functions=stream_get_transports,stream_socket_client', '-r', 'require $argv[1]; exit(GuzzleHttp\Handler\TlsVersion::streamSupportsTls13() ? 0 : 1);', __DIR__.'/../../src/Handler/TlsVersion.php'],
+            [],
+            $pipes
+        );
+        self::assertIsResource($process);
+
+        self::assertSame(0, \proc_close($process));
+    }
+
+    public function testRejectsHttpsCryptoMethodTls13WhenTls13Unavailable(): void
+    {
+        $previous = self::setStreamSupportsTls13(false);
+
+        try {
+            $this->buildHttpsTlsContext('https://example.com', [
+                'crypto_method' => \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT,
+            ]);
+            self::fail('Expected a RequestException for unsupported TLS 1.3.');
+        } catch (RequestException $e) {
+            self::assertSame('Invalid crypto_method request option: TLS 1.3 not supported by your version of PHP', $e->getMessage());
+        } finally {
+            self::setStreamSupportsTls13($previous);
+        }
+    }
+
+    /**
+     * @dataProvider cryptoMethodWithoutTls13Provider
+     */
+    public function testAllowsCryptoMethodWhenTls13Unavailable(string $uri, int $cryptoMethod, int $expected): void
+    {
+        $previous = self::setStreamSupportsTls13(false);
+
+        try {
+            $context = $this->buildHttpsTlsContext($uri, ['crypto_method' => $cryptoMethod]);
+        } finally {
+            self::setStreamSupportsTls13($previous);
+        }
+
+        self::assertSame($expected, $context['ssl']['min_proto_version']);
+    }
+
+    public static function cryptoMethodWithoutTls13Provider(): iterable
+    {
+        yield 'TLS 1.3 for HTTP' => ['http://example.com', \STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT, \STREAM_CRYPTO_PROTO_TLSv1_3];
+        yield 'TLS 1.2 for HTTPS' => ['https://example.com', \STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT, \STREAM_CRYPTO_PROTO_TLSv1_2];
     }
 
     public function testSetsCryptoMethodMaxTls12(): void

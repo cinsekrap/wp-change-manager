@@ -3,6 +3,16 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.6.5 - 2026-12-09
+
+### Fixed
+
+- Fix every later request failing with cURL error 65 on libcurl 8.14 and 8.15
+- Reject a TLS 1.3 `crypto_method` on the stream handler when PHP lacks TLS 1.3
+- Stop the stream handler mistaking `getaddrinfo` in a URL for a DNS failure
+- Hide the request URI query in stream handler errors when PHP rewrites the URL
+
+
 ## 8.6.4 - 2026-12-07
 
 ### Security
