@@ -102,8 +102,8 @@ class GitignoreTest extends TestCase
             ],
             [
                 ['/a', 'm/*', 'o/**', 'p/**/', 'x**y'],
-                ['a', 'a/b', 'a/b/c', 'm/', 'o/', 'p/', 'xy', 'xuy', 'x/y', 'x/u/y', 'xu/y', 'x/uy', 'xu/uy'],
-                ['aa', 'm', 'b/m', 'b/m/', 'o', 'b/o', 'b/o/', 'p', 'b/p', 'b/p/'],
+                ['a', 'a/b', 'a/b/c', 'm/', 'o/', 'p/', 'xy', 'xuy', 'b/xy'],
+                ['aa', 'm', 'b/m', 'b/m/', 'o', 'b/o', 'b/o/', 'p', 'b/p', 'b/p/', 'x/y', 'x/u/y', 'xu/y', 'x/uy', 'xu/uy'],
             ],
             [
                 ['a', '!x'],
@@ -392,6 +392,31 @@ class GitignoreTest extends TestCase
                 ['j[k[]l', 'jk[]l', 'j]l', 'jxl'],
             ],
             [
+                ['a[[:alpha:]]', 'b[[:digit:][:upper:]]', 'c[![:alnum:]]', 'd[^[:lower:]]', 'e[[:space:]]'],
+                ['ax', 'aZ', 'b0', 'bQ', 'c-', 'c.', 'dA', 'd0', 'e '],
+                ['a0', 'aa]', 'a:]', 'bq', 'c0', 'cz', 'dz', "e\v", 'ex'],
+            ],
+            [
+                ['f[[:digit:]-z]', 'g[a-[:digit:]]'],
+                ['f0', 'f-', 'fz', 'ga]', 'g:]', 'gd]'],
+                ['fa', 'f9z', 'ga', 'g0', 'g0]'],
+            ],
+            [
+                ['h[[:foo:]]', 'i[[:alpha:]', 'j[a', 'k[', 'l[[:ALPHA:]]'],
+                [],
+                ['h[]', 'h:]', 'i[', 'ia', 'j[a', 'k[', 'l[]', 'lA]'],
+            ],
+            [
+                ['m[*]', 'n[?]', 'o[!*]'],
+                ['m*', 'n?', 'ox'],
+                ['mx', 'm]', 'm[]', 'nx', 'n[]', 'o*', 'ox]'],
+            ],
+            [
+                ['p[/]q', 'r[%-0]s', 't/u[--0]v', 'w[[:punct:]]x'],
+                ['r.s', 'r0s', 't/u.v', 'w.x', 'w-x'],
+                ['p/q', 'r/s', 't/u/v', 'w/x'],
+            ],
+            [
                 ['debug[a-z].log'],
                 ['debuga.log', 'debugb.log'],
                 ['debug1.log'],
@@ -443,6 +468,21 @@ class GitignoreTest extends TestCase
                 ['***/***/vendor/*****/*****'],
                 ['vendor/', 'vendor/a', 'vendor/a/b', 'a/b/vendor/c/d'],
                 ['a', 'vendor', 'a/vendor', 'a/b/vendor'],
+            ],
+            [
+                ['a/**b'],
+                ['a/b', 'a/xb', 'a/xb/c'],
+                ['a/x/b', 'a/x/xb', 'ab'],
+            ],
+            [
+                ['a/b**/c'],
+                ['a/b/c', 'a/bx/c', 'a/bx/c/d'],
+                ['a/bc', 'a/bx/y/c', 'a/b/x/c'],
+            ],
+            [
+                ['a\/**/b', 'c/**\/d'],
+                ['a/b', 'a/x/b', 'a/x/y/b', 'c/x/d', 'c/x/y/d'],
+                ['a/xb', 'c/d', 'c/xd'],
             ],
             [
                 ['**vendor**'],
@@ -579,8 +619,8 @@ class GitignoreTest extends TestCase
 
         yield [
             ['!/a', '!m/*', '!o/**', '!p/**/', '!x**y'],
-            ['a', 'a/b', 'a/b/c', 'm/', 'o/', 'p/', 'xy', 'xuy', 'x/y', 'x/u/y', 'xu/y', 'x/uy', 'xu/uy'],
-            ['aa', 'm', 'b/m', 'b/m/', 'o', 'b/o', 'b/o/', 'p', 'b/p', 'b/p/'],
+            ['a', 'a/b', 'a/b/c', 'm/', 'o/', 'p/', 'xy', 'xuy', 'b/xy'],
+            ['aa', 'm', 'b/m', 'b/m/', 'o', 'b/o', 'b/o/', 'p', 'b/p', 'b/p/', 'x/y', 'x/u/y', 'xu/y', 'x/uy', 'xu/uy'],
         ];
 
         yield [
@@ -872,6 +912,12 @@ class GitignoreTest extends TestCase
         ];
 
         yield [
+            ['!debug[[:digit:]].log'],
+            ['debug0.log', 'debug9.log'],
+            ['debuga.log', 'debug:].log'],
+        ];
+
+        yield [
             ['!logs'],
             ['logs', 'logs/debug.log', 'logs/latest/foo.bar', 'build/logs', 'build/logs/debug.log'],
             [],
@@ -926,6 +972,24 @@ class GitignoreTest extends TestCase
             ['!***/***/vendor/*****/*****'],
             ['vendor/', 'vendor/a', 'vendor/a/b', 'a/b/vendor/c/d'],
             ['a', 'vendor', 'a/vendor', 'a/b/vendor'],
+        ];
+
+        yield [
+            ['!a/**b'],
+            ['a/b', 'a/xb', 'a/xb/c'],
+            ['a/x/b', 'a/x/xb', 'ab'],
+        ];
+
+        yield [
+            ['!a/b**/c'],
+            ['a/b/c', 'a/bx/c', 'a/bx/c/d'],
+            ['a/bc', 'a/bx/y/c', 'a/b/x/c'],
+        ];
+
+        yield [
+            ['!a\/**/b', '!c/**\/d'],
+            ['a/b', 'a/x/b', 'a/x/y/b', 'c/x/d', 'c/x/y/d'],
+            ['a/xb', 'c/d', 'c/xd'],
         ];
 
         yield [

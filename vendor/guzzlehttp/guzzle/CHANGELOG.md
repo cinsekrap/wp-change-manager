@@ -3,6 +3,36 @@
 Please refer to [UPGRADING](UPGRADING.md) guide for upgrading to a major version.
 
 
+## 8.7.0 - 2026-12-10
+
+### Added
+
+- Add `crypto_groups` request option to restrict TLS key exchange groups
+
+### Changed
+
+- Classify cURL responses cut off inside the header block as `NetworkException`
+- Classify unanswered stream handler requests as `NetworkException`
+- Reject stream handler response headers cut off by a closed connection
+- Stop the cURL handlers returning an earlier response when the next is cut off
+- Reject whitespace between a response header name and the colon
+- Allow TLS 1.3 for stream handler HTTPS requests sent through a proxy
+- Redact the request body in stream handler exception traces on PHP 8.2+
+- Redact the URL credentials in the cURL handlers' `on_stats` handler statistics
+- Stop the cURL handlers keeping an earlier response when the next never arrives
+- Stop treating the `101` of libcurl's cleartext HTTP/2 upgrade as the response
+- Redact the URL credentials in the stream handler's `debug` output
+- Fail `CurlMultiHandler` transfers in flight when a throwable interrupts them
+
+### Fixed
+
+- Stop libcurl resending streamed request bodies without rewinding them
+- Fix the stream handler returning an interim response as the final response
+- Stop reusing cURL connections after a 417 response to `Expect: 100-continue`
+- Stop reusing cURL connections when a 2xx response precedes the request body
+- Free `CurlHandler` transfers when a raw cURL callback throws
+
+
 ## 8.6.5 - 2026-12-09
 
 ### Fixed

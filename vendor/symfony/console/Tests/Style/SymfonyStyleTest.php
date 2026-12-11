@@ -422,6 +422,33 @@ class SymfonyStyleTest extends TestCase
         $this->assertInstanceOf(SymfonyStyle::class, $style->getErrorStyle());
     }
 
+    public function testTextSpacingFollowsVerbosityChanges()
+    {
+        $output = new BufferedOutput();
+        $style = new SymfonyStyle(new ArrayInput([]), $output);
+
+        $style->setVerbosity(OutputInterface::VERBOSITY_DEBUG);
+        $style->write('debug', false, OutputInterface::VERBOSITY_DEBUG);
+        $style->text('first');
+        $output->setVerbosity(OutputInterface::VERBOSITY_NORMAL);
+        $style->write('hidden', false, OutputInterface::VERBOSITY_DEBUG);
+        $style->text('second');
+
+        $this->assertSame("debug\n first\n second\n", self::normalizeLineBreaks($output->fetch()));
+    }
+
+    public function testSectionSpacingAfterChangingQuietOutputToNormal()
+    {
+        $output = new BufferedOutput(OutputInterface::VERBOSITY_QUIET);
+        $style = new SymfonyStyle(new ArrayInput([]), $output);
+
+        $output->setVerbosity(OutputInterface::VERBOSITY_NORMAL);
+        $style->newLine(2);
+        $style->section('Next');
+
+        $this->assertSame("\n\nNext\n----\n\n", self::normalizeLineBreaks($output->fetch()));
+    }
+
     public function testMemoryConsumption()
     {
         $io = new SymfonyStyle(new ArrayInput([]), new NullOutput());
@@ -453,6 +480,31 @@ class SymfonyStyleTest extends TestCase
 
         $this->assertSame("\e[37;41m [ERROR] ".str_repeat('a', 110)."\\\e[39;49m", $lines[2]);
         $this->assertSame('after', $lines[6]);
+    }
+
+    public function testAskPreservesUtf8Input()
+    {
+        $this->command->setCode(static function (InputInterface $input, OutputInterface $output): int {
+            $io = new SymfonyStyle($input, $output);
+
+            return 'نعم' === $io->ask('Continue?') ? Command::SUCCESS : Command::FAILURE;
+        });
+
+        $this->tester->setInputs(['نعم']);
+
+        $codePage = \function_exists('sapi_windows_cp_get') ? sapi_windows_cp_get() : null;
+
+        try {
+            if (null !== $codePage) {
+                sapi_windows_cp_set(65001);
+            }
+
+            $this->assertSame(Command::SUCCESS, $this->tester->execute([], ['interactive' => true]));
+        } finally {
+            if (null !== $codePage) {
+                sapi_windows_cp_set($codePage);
+            }
+        }
     }
 
     public function testAskAndClearExpectFullSectionCleared()
