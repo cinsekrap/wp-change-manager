@@ -7,6 +7,11 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 3.0.5
+
+### Improvements
+- Various dependency and maintenance updates. This release includes security-related hardening in a bundled HTTP library, so we recommend updating promptly.
+
 ## 3.0.4
 
 ### Improvements
