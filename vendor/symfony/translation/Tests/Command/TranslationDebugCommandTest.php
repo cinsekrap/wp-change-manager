@@ -59,6 +59,27 @@ class TranslationDebugCommandTest extends TestCase
         $this->assertSame(TranslationDebugCommand::EXIT_CODE_FALLBACK, $res);
     }
 
+    public function testDebugMissingMessagesWhoseFallbackEqualsTheirId()
+    {
+        $loader = $this->createStub(TranslationReader::class);
+        $loader
+            ->method('read')
+            ->willReturnCallback(
+                static function ($path, $catalogue) {
+                    if ('en' === $catalogue->getLocale()) {
+                        $catalogue->add(['foo' => 'foo']);
+                    }
+                }
+            );
+
+        $tester = new CommandTester($this->createCommand(['foo' => 'foo'], [], null, [], [], null, [], [], $loader));
+        $res = $tester->execute(['locale' => 'fr', '--only-missing' => true]);
+
+        $this->assertMatchesRegularExpression('/missing/', $tester->getDisplay());
+        $this->assertDoesNotMatchRegularExpression('/fallback/', $tester->getDisplay());
+        $this->assertSame(TranslationDebugCommand::EXIT_CODE_MISSING, $res);
+    }
+
     public function testNoDefinedMessages()
     {
         $tester = $this->createCommandTester();
@@ -81,13 +102,6 @@ class TranslationDebugCommandTest extends TestCase
 
     public function testDebugDefaultRootDirectory()
     {
-        $this->fs->remove($this->translationDir);
-        $this->fs = new Filesystem();
-        $this->translationDir = tempnam(sys_get_temp_dir(), 'sf_translation_');
-        $this->fs->remove($this->translationDir);
-        $this->fs->mkdir($this->translationDir.'/translations');
-        $this->fs->mkdir($this->translationDir.'/templates');
-
         $expectedExitStatus = TranslationDebugCommand::EXIT_CODE_MISSING | TranslationDebugCommand::EXIT_CODE_UNUSED;
 
         $tester = $this->createCommandTester(['foo' => 'foo'], ['bar' => 'bar'], null, [$this->translationDir.'/trans'], [$this->translationDir.'/views']);
@@ -164,7 +178,7 @@ class TranslationDebugCommandTest extends TestCase
     protected function setUp(): void
     {
         $this->fs = new Filesystem();
-        $this->translationDir = tempnam(sys_get_temp_dir(), 'sf_translation_');
+        $this->translationDir = sys_get_temp_dir().'/sf_translation_'.hash('xxh32', __FILE__);
         $this->fs->remove($this->translationDir);
         $this->fs->mkdir($this->translationDir.'/translations');
         $this->fs->mkdir($this->translationDir.'/templates');
@@ -180,7 +194,7 @@ class TranslationDebugCommandTest extends TestCase
         return new CommandTester($this->createCommand($extractedMessages, $loadedMessages, $kernel, $transPaths, $codePaths));
     }
 
-    private function createCommand(array $extractedMessages = [], array $loadedMessages = [], ?KernelInterface $kernel = null, array $transPaths = [], array $codePaths = [], ?ExtractorInterface $extractor = null, array $bundles = [], array $enabledLocales = []): TranslationDebugCommand
+    private function createCommand(array $extractedMessages = [], array $loadedMessages = [], ?KernelInterface $kernel = null, array $transPaths = [], array $codePaths = [], ?ExtractorInterface $extractor = null, array $bundles = [], array $enabledLocales = [], ?TranslationReader $loader = null): TranslationDebugCommand
     {
         $translator = new Translator('fr');
         $translator->setFallbackLocales(['en']);
@@ -196,14 +210,16 @@ class TranslationDebugCommandTest extends TestCase
                 );
         }
 
-        $loader = $this->createStub(TranslationReader::class);
-        $loader
-            ->method('read')
-            ->willReturnCallback(
-                static function ($path, $catalogue) use ($loadedMessages) {
-                    $catalogue->add($loadedMessages);
-                }
-            );
+        if (!$loader) {
+            $loader = $this->createStub(TranslationReader::class);
+            $loader
+                ->method('read')
+                ->willReturnCallback(
+                    static function ($path, $catalogue) use ($loadedMessages) {
+                        $catalogue->add($loadedMessages);
+                    }
+                );
+        }
 
         if (null === $kernel) {
             $returnValues = [

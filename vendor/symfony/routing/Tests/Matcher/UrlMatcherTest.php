@@ -440,6 +440,52 @@ class UrlMatcherTest extends TestCase
         $matcher->match('/do.t.html');
     }
 
+    #[DataProvider('provideDotSegments')]
+    public function testDotSegmentsDoNotMatch(string $pathinfo)
+    {
+        $coll = new RouteCollection();
+        $coll->add('foo', new Route('/{path}', [], ['path' => '.+']));
+        $matcher = $this->getUrlMatcher($coll);
+
+        $this->expectException(ResourceNotFoundException::class);
+
+        $matcher->match($pathinfo);
+    }
+
+    public static function provideDotSegments(): iterable
+    {
+        yield ['/foo/../bar'];
+        yield ['/foo/./bar'];
+        yield ['/foo/..'];
+        yield ['/foo/.'];
+        yield ['/foo/../'];
+        yield ['/../foo'];
+        yield ['/..'];
+        yield ['/.'];
+        yield ['/foo/%2E%2E/bar'];
+        yield ['/foo/%2e/bar'];
+        yield ['/foo%2F..%2Fbar'];
+    }
+
+    #[DataProvider('provideDotsThatAreNotDotSegments')]
+    public function testDotsThatAreNotDotSegmentsMatch(string $pathinfo, string $path)
+    {
+        $coll = new RouteCollection();
+        $coll->add('foo', new Route('/{path}', [], ['path' => '.+']));
+        $matcher = $this->getUrlMatcher($coll);
+
+        $this->assertEquals(['_route' => 'foo', 'path' => $path], $matcher->match($pathinfo));
+    }
+
+    public static function provideDotsThatAreNotDotSegments(): iterable
+    {
+        yield ['/.well-known/foo', '.well-known/foo'];
+        yield ['/foo/...', 'foo/...'];
+        yield ['/foo/..bar', 'foo/..bar'];
+        yield ['/foo/bar.', 'foo/bar.'];
+        yield ['/foo/%252E%252E/bar', 'foo/%2E%2E/bar'];
+    }
+
     public function testMissingTrailingSlash()
     {
         $coll = new RouteCollection();
@@ -1042,6 +1088,44 @@ class UrlMatcherTest extends TestCase
         yield ['bpi{n}.example.com', '{n}.example.com', 'api{n}.example.com', 'api1.example.com'];
     }
 
+    #[DataProvider('provideVariableLengthRequirements')]
+    public function testVariableWithVariableLengthRequirementKeepsTheOrderOfRoutes(string $requirement)
+    {
+        $coll = new RouteCollection();
+        $coll->add('a', new Route('/media/{name}-original.jpg', [], ['name' => $requirement]));
+        $coll->add('b', new Route('/media/{name}.jpg', [], ['name' => $requirement]));
+
+        $matcher = $this->getUrlMatcher($coll);
+
+        $this->assertEquals(['_route' => 'a', 'name' => 'photo'], $matcher->match('/media/photo-original.jpg'));
+        $this->assertEquals(['_route' => 'b', 'name' => 'photo'], $matcher->match('/media/photo.jpg'));
+    }
+
+    public static function provideVariableLengthRequirements(): iterable
+    {
+        yield 'unbounded' => ['[a-z0-9-]+'];
+        yield 'bounded' => ['[a-z0-9-]{1,64}'];
+        yield 'bounded at the lookbehind limit' => ['[a-z0-9-]{1,255}'];
+        yield 'bounded past the lookbehind limit' => ['[a-z0-9-]{1,300}'];
+        yield 'alternation' => ['photo-original|photo'];
+        yield 'optional group' => ['[a-z]{5}(?:-[a-z]{8})?'];
+    }
+
+    public function testVariableWithVariableLengthRequirementKeepsTheCompiledRegexpValid()
+    {
+        $coll = new RouteCollection();
+        $coll->add('a', new Route('/m/{v}b', [], ['v' => '[ab-]{1,4}']));
+        $coll->add('b', new Route('/m/{v}a', [], ['v' => '[ab-]{1,4}']));
+        $coll->add('c', new Route('/m/{v}', [], ['v' => '[ab-]{1,4}']));
+        $coll->add('d', new Route('/m/{v}/a', [], ['v' => '[ab-]+']));
+
+        $matcher = $this->getUrlMatcher($coll);
+
+        $this->assertEquals(['_route' => 'b', 'v' => 'a'], $matcher->match('/m/aa'));
+        $this->assertEquals(['_route' => 'a', 'v' => 'a'], $matcher->match('/m/ab'));
+        $this->assertEquals(['_route' => 'c', 'v' => 'aa-'], $matcher->match('/m/aa-'));
+    }
+
     public function testHostVariableDoesNotMatchThePath()
     {
         $coll = new RouteCollection();
@@ -1352,6 +1436,57 @@ class UrlMatcherTest extends TestCase
             ],
         ];
         $this->assertEquals($expected, $matcher->match('/conference/vienna-2024'));
+    }
+
+    public function testMoreThanOneTrailingSlashWithTrailingVar()
+    {
+        $coll = new RouteCollection();
+        $coll->add('a', new Route('/{slug}/', [], ['slug' => '.+']));
+
+        $matcher = $this->getUrlMatcher($coll);
+
+        $this->assertEquals(['_route' => 'a', 'slug' => 'members'], $matcher->match('/members/'));
+        $this->assertEquals(['_route' => 'a', 'slug' => 'members//'], $matcher->match('/members//'));
+        $this->assertEquals(['_route' => 'a', 'slug' => 'members///'], $matcher->match('/members///'));
+        $this->assertEquals(['_route' => 'a', 'slug' => 'members/join'], $matcher->match('/members/join/'));
+        $this->assertEquals(['_route' => 'a', 'slug' => 'members/join//'], $matcher->match('/members/join//'));
+    }
+
+    public function testMoreThanOneTrailingSlashWithSeveralTrailingVars()
+    {
+        $coll = new RouteCollection();
+        $coll->add('a', new Route('/{a}/{b}/', [], ['b' => '.+']));
+
+        $matcher = $this->getUrlMatcher($coll);
+
+        $this->assertEquals(['_route' => 'a', 'a' => 'x', 'b' => 'y'], $matcher->match('/x/y/'));
+        $this->assertEquals(['_route' => 'a', 'a' => 'x', 'b' => 'y//'], $matcher->match('/x/y//'));
+    }
+
+    public function testMoreThanOneTrailingSlashWithEmptiableTrailingVar()
+    {
+        $coll = new RouteCollection();
+        $coll->add('a', new Route('/{v}/', [], ['v' => '.*']));
+
+        $matcher = $this->getUrlMatcher($coll);
+
+        $this->assertEquals(['_route' => 'a', 'v' => ''], $matcher->match('/'));
+        $this->assertEquals(['_route' => 'a', 'v' => '/'], $matcher->match('//'));
+        $this->assertEquals(['_route' => 'a', 'v' => '//'], $matcher->match('///'));
+        $this->assertEquals(['_route' => 'a', 'v' => 'a'], $matcher->match('/a/'));
+        $this->assertEquals(['_route' => 'a', 'v' => 'a//'], $matcher->match('/a//'));
+    }
+
+    public function testTrailingSlashRouteWithEmptiableTrailingVarAfterAStaticPart()
+    {
+        $coll = new RouteCollection();
+        $coll->add('a', new Route('/docs/{path}/', [], ['path' => '.*']));
+
+        $matcher = $this->getUrlMatcher($coll);
+
+        $this->assertEquals(['_route' => 'a', 'path' => ''], $matcher->match('/docs/'));
+        $this->assertEquals(['_route' => 'a', 'path' => '/'], $matcher->match('/docs//'));
+        $this->assertEquals(['_route' => 'a', 'path' => '//'], $matcher->match('/docs///'));
     }
 
     protected function getUrlMatcher(RouteCollection $routes, ?RequestContext $context = null)

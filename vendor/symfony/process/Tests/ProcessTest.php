@@ -1311,6 +1311,22 @@ class ProcessTest extends TestCase
         $this->assertFalse($p->isOutputDisabled());
     }
 
+    public function testDisableOutputWithOpenBasedir()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Windows opens the null device as a file, which open_basedir restricts.');
+        }
+
+        if (\ini_get('open_basedir')) {
+            $this->markTestSkipped('Cannot test when open_basedir is set');
+        }
+
+        $process = new Process([\PHP_BINARY, '-d', 'open_basedir='.\dirname(__DIR__), __DIR__.'/Fixtures/disabled_output_open_basedir.php']);
+        $process->run();
+
+        $this->assertSame('0', $process->getOutput(), $process->getErrorOutput());
+    }
+
     public function testDisableOutputWhileRunningThrowsException()
     {
         $p = $this->getProcessForCode('sleep(39);');
@@ -1638,6 +1654,26 @@ class ProcessTest extends TestCase
             [$process::ERR, '456'],
         ];
         $this->assertSame($expectedOutput, $output);
+    }
+
+    public function testIteratorOutputComesInBoundedPiecesWhenWrittenFasterThanRead()
+    {
+        if ('\\' === \DIRECTORY_SEPARATOR) {
+            $this->markTestSkipped('Output files are polled on Windows, so the size of a piece depends on the time between two polls.');
+        }
+
+        $process = $this->getProcessForCode('echo str_repeat("*", 8 << 20);');
+        $process->start();
+
+        $total = $max = 0;
+        foreach ($process as $data) {
+            $total += \strlen($data);
+            $max = max($max, \strlen($data));
+        }
+
+        $this->assertSame(8 << 20, $total);
+        // a piece stops growing once it reaches 1 MiB, the read that crosses that size can add up to one chunk
+        $this->assertLessThan((1 << 20) + PipesInterface::CHUNK_SIZE, $max);
     }
 
     public function testNonBlockingNorClearingIteratorOutput()
