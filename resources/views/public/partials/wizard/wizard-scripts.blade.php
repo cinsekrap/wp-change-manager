@@ -1138,6 +1138,12 @@
                 }
             } else if (areaType === 'file') {
                 const uploaded = structuredUploadedFiles[idx] || [];
+                // The new files are the change; what's there now is optional,
+                // but sent when given rather than dropped.
+                if (action === 'change') {
+                    const currentEl = section.querySelector('.area-form-fields .sf-current');
+                    currentContent = currentEl ? currentEl.value.trim() || null : null;
+                }
                 description = uploaded.map(f => f.title || f.original_name).join(', ');
                 files = uploaded.map(f => ({
                     filename: f.filename,
@@ -1160,6 +1166,11 @@
             } else if (areaType === 'checkbox') {
                 const cb = section.querySelector('.area-form-fields .sf-checkbox');
                 description = cb && cb.checked ? 'Yes' : 'No';
+
+                if (action === 'change') {
+                    const currentEl = section.querySelector('.area-form-fields .sf-current');
+                    currentContent = currentEl ? currentEl.value.trim() || null : null;
+                }
 
                 items.push({
                     action_type: action,
@@ -2500,6 +2511,10 @@
             const overLimit = () => wordLimit && input && input.value.trim() && countWords(input.value) > wordLimit;
 
             // A single-field change must show how it differs from the current content
+            if (action === 'change' && type === 'checkbox') {
+                const cur = fieldsEl.querySelector('.sf-current');
+                if (cur && !cur.value.trim()) add(cur, "Say what's there now so we can show the change");
+            }
             if (action === 'change' && type !== 'group' && type !== 'file' && type !== 'checkbox') {
                 const cur = fieldsEl.querySelector('.sf-current');
                 if (input && input.value.trim()) {

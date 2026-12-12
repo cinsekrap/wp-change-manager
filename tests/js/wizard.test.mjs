@@ -30,6 +30,7 @@ const fakeFilename = () => `00000000-0000-4000-8000-${String(++uploadSeq).padSta
  *   pages     — the /api/pages body
  *   search    — the /api/suggestions/search results
  *   submitOk  — when true, the submit stub reports success
+ *   cptTypes  — content types to use in place of the app's, keyed by slug
  */
 async function loadWizard(opts = {}) {
     let html;
@@ -99,10 +100,15 @@ async function loadWizard(opts = {}) {
         return { ok: true, json: async () => ({}) };
     };
 
+    if (opts.cptTypes) {
+        html = html.replace('const cptTypesData = ', 'const cptTypesData = window.__testCptTypes || ');
+    }
+
     const dom = new JSDOM(html, {
         runScripts: 'dangerously', url: BASE + '/', virtualConsole,
         beforeParse(window) {
             window.fetch = stubFetch;
+            if (opts.cptTypes) window.__testCptTypes = opts.cptTypes;
             if (opts.session) window.sessionStorage.setItem('acme_change_wizard', JSON.stringify(opts.session));
         },
     });
@@ -739,6 +745,67 @@ async function selfService() {
     check('Next and Back come back with another type', !$('navButtonGroup').classList.contains('hidden') && !$('prevBtn').classList.contains('hidden'));
 }
 
+// A documents section changed by uploading a new file: the file is the change,
+// so what's there now is optional, but sent when given. Regression: it was
+// dropped, and the server then refused the request at the final submit.
+async function fileSectionChange() {
+    const ctx = await loadWizard({ cptTypes: { pages: {
+        slug: 'pages', name: 'Pages', request_mode: 'normal',
+        form_config: { content_areas: [
+            { name: 'Documents', type: 'file', required: false },
+            { name: 'Show in menu', type: 'checkbox', required: false },
+        ] },
+    } } });
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="change"]'));
+    await wait(40);
+    click(window, doc.querySelector('.page-option'));
+    await wait(40);
+    await passGovernance(ctx, 'govExistingChecks');
+    check('a page type with sections lists them', visible(doc, 'changes') && doc.querySelectorAll('.area-checkbox').length === 2);
+
+    const [docsBox, menuBox] = doc.querySelectorAll('.area-checkbox');
+    docsBox.checked = true; fire(window, docsBox, 'change');
+    menuBox.checked = true; fire(window, menuBox, 'change');
+    await wait(20);
+    const field = (i) => doc.querySelector(`.structured-field[data-area-index="${i}"]`);
+    click(window, field(0).querySelector('.area-action-btn[data-action="change"]'));
+    click(window, field(1).querySelector('.area-action-btn[data-action="change"]'));
+    await wait(20);
+
+    chooseFiles(window, field(0).querySelector('.sf-file-input'), ['leaflet-2027.pdf']);
+    await wait(80);
+    setValue(window, field(0).querySelector('.sf-file-title'), 'Referral leaflet 2027');
+    setValue(window, field(0).querySelector('.sf-file-desc'), 'Replaces the 2026 leaflet.');
+    setValue(window, field(0).querySelector('.sf-current'), 'The 2026 referral leaflet');
+    const tick = field(1).querySelector('.sf-checkbox');
+    tick.checked = true; fire(window, tick, 'change');
+
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('a checkbox change asks what is there now, on its own step', visible(doc, 'changes')
+        && errorsIn(doc.querySelector('[data-panel="changes"]')).includes("Say what's there now so we can show the change"));
+    setValue(window, field(1).querySelector('.sf-current'), 'No');
+    click(window, $('nextBtn'));
+    await wait(60);
+    if (!$('readingAgeWarning').classList.contains('hidden')) { click(window, $('readingAgeSubmitAnyway')); await wait(40); }
+    check('a file change moves on from step 3', !visible(doc, 'changes'));
+    await finishChangeLane(ctx);
+
+    click(window, $('submitBtn'));
+    await wait(200);
+    const items = ctx.getSubmitted()?.items || [];
+    const docs = items.find((i) => i.content_area === 'Documents');
+    const menu = items.find((i) => i.content_area === 'Show in menu');
+    check('the file change sends its file', docs?.action_type === 'change' && docs.files.length === 1 && docs.files[0].title === 'Referral leaflet 2027');
+    check('the file change sends what is there now', docs?.current_content === 'The 2026 referral leaflet');
+    check('the checkbox change sends what is there now', menu?.current_content === 'No' && menu.description === 'Yes');
+    if (ctx.errors.length) console.log('  errors:', JSON.stringify(ctx.errors.slice(0, 3)));
+    check('the file change raised no errors', ctx.errors.length === 0);
+}
+
 // #21: a reload keeps the request, and Start again clears it.
 async function draftsSurviveReload() {
     // Change lane, stopped at step 3.
@@ -1034,6 +1101,7 @@ await draftsSurviveReload();
 await bugLane();
 await ideaLane();
 await issueDraftSurvivesReload();
+await fileSectionChange();
 
 let passed = 0;
 for (const [name, ok] of results) {
