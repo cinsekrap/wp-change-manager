@@ -114,6 +114,35 @@ class SubmissionTest extends TestCase
         $this->assertDatabaseCount('change_requests', 0);
     }
 
+    public function test_a_change_that_brings_new_files_needs_no_current_wording(): void
+    {
+        // A documents section: the new file is the change, and there is no
+        // wording to compare. This used to fail only at the final submit.
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $filename = '00000000-0000-4000-8000-000000000001.pdf';
+        \Illuminate\Support\Facades\Storage::disk('local')->put("uploads/temp/{$filename}", '%PDF-1.4 test');
+
+        $data = $this->validSubmissionData([
+            'items' => [[
+                'action_type' => 'change',
+                'content_area' => 'Documents',
+                'description' => 'Referral leaflet 2027',
+                'current_content' => null,
+                'files' => [[
+                    'filename' => $filename, 'original_name' => 'leaflet.pdf', 'title' => 'Referral leaflet 2027',
+                    'description' => 'Replaces the 2026 leaflet', 'mime_type' => 'application/pdf', 'file_size' => 13,
+                ]],
+            ]],
+        ]);
+
+        $this->postJson('/submit', $data)->assertSuccessful();
+
+        $item = ChangeRequestItem::first();
+        $this->assertSame('change', $item->action_type);
+        $this->assertNull($item->current_content);
+        $this->assertSame(1, $item->files()->count());
+    }
+
     public function test_change_rejects_noop_when_updated_equals_current(): void
     {
         $data = $this->validSubmissionData([
