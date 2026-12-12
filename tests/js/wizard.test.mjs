@@ -103,6 +103,9 @@ async function loadWizard(opts = {}) {
     if (opts.cptTypes) {
         html = html.replace('const cptTypesData = ', 'const cptTypesData = window.__testCptTypes || ');
     }
+    // Sites have no content designer until an admin ticks it; the content-lane
+    // checks need one. A check about sites without one sets it on the option.
+    html = html.replaceAll('data-content-designer="0"', 'data-content-designer="1"');
 
     const dom = new JSDOM(html, {
         runScripts: 'dangerously', url: BASE + '/', virtualConsole,

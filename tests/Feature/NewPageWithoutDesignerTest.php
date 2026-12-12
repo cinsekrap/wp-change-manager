@@ -47,13 +47,16 @@ class NewPageWithoutDesignerTest extends TestCase
         ], $overrides);
     }
 
-    public function test_sites_have_a_content_designer_unless_told_otherwise(): void
+    public function test_sites_have_no_content_designer_until_one_is_ticked(): void
     {
         $this->loginAsAdmin();
         $this->post(route('admin.sites.store'), ['name' => 'New', 'domain' => 'new.example', 'is_active' => true]);
-        $this->assertTrue(Site::where('domain', 'new.example')->first()->has_content_designer);
+        $site = Site::where('domain', 'new.example')->first();
+        $this->assertFalse($site->has_content_designer);
 
-        $this->get(route('admin.sites.create'))->assertSee('Has a content designer');
+        $this->get(route('admin.sites.create'))->assertSee('Has a content designer')
+            ->assertDontSee('name="has_content_designer" id="has_content_designer" value="1" checked', false);
+        $this->get(route('admin.sites.index'))->assertSee('Content designer');
     }
 
     public function test_the_site_form_turns_the_content_designer_off_and_on(): void

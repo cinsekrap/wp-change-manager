@@ -79,7 +79,7 @@
             <div class="pt-3 border-t border-gray-100">
                 <div class="flex items-center">
                     <input type="hidden" name="has_content_designer" value="0">
-                    <input type="checkbox" name="has_content_designer" id="has_content_designer" value="1" {{ old('has_content_designer', $site->has_content_designer ?? true) ? 'checked' : '' }}
+                    <input type="checkbox" name="has_content_designer" id="has_content_designer" value="1" {{ old('has_content_designer', $site->has_content_designer ?? false) ? 'checked' : '' }}
                         class="h-4 w-4 text-primary border-gray-300 rounded">
                     <label for="has_content_designer" class="ml-2 text-sm text-gray-700">Has a content designer</label>
                 </div>

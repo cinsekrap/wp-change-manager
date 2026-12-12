@@ -1233,7 +1233,7 @@
 
     function siteHasContentDesigner() {
         const opt = document.querySelector(`.site-option[data-value="${document.getElementById('siteSelect').value}"]`);
-        return !opt || opt.dataset.contentDesigner !== '0';
+        return !!opt && opt.dataset.contentDesigner === '1';
     }
 
     // The card a lane is chosen from: a new page is chosen from "Something new".
