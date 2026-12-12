@@ -124,6 +124,16 @@ class SubmissionController extends Controller
                 }
             }
         }
+        // A new page sent as a change request carries its own copy, so it is for
+        // sites without a content designer; elsewhere new content starts as a brief.
+        if (($validated['request_type'] ?? 'change') === 'change' && ! empty($validated['is_new_page'])) {
+            if (blank($validated['page_title'] ?? null)) {
+                $validator->errors()->add('page_title', 'Give the new page a title.');
+            }
+            if (Site::find($validated['site_id'])?->has_content_designer) {
+                $validator->errors()->add('site_id', 'New content for this website goes to its content designer. Go back and choose "Something new" to write a brief.');
+            }
+        }
         // Access requests must target a self-service content type
         if (($validated['request_type'] ?? 'change') === 'access') {
             $cptType = \App\Models\CptType::where('slug', $validated['cpt_slug'])->first();

@@ -73,6 +73,18 @@
                 </div>
                 <p class="text-xs text-gray-500 mt-1 ml-6">When enabled, all requests will need admin review before being sent for approval, even if pre-submission checks pass.</p>
             </div>
+
+            {{-- Without a content designer, "Something new" asks for the page's copy
+                 rather than a brief, and it goes to this site's approvers. --}}
+            <div class="pt-3 border-t border-gray-100">
+                <div class="flex items-center">
+                    <input type="hidden" name="has_content_designer" value="0">
+                    <input type="checkbox" name="has_content_designer" id="has_content_designer" value="1" {{ old('has_content_designer', $site->has_content_designer ?? true) ? 'checked' : '' }}
+                        class="h-4 w-4 text-primary border-gray-300 rounded">
+                    <label for="has_content_designer" class="ml-2 text-sm text-gray-700">Has a content designer</label>
+                </div>
+                <p class="text-xs text-gray-500 mt-1 ml-6">When ticked, new content for this site starts as a brief for the content designer. When not, people asking for a new page write its copy themselves, and it's sent as a change request with the usual turnaround and approvers.</p>
+            </div>
         </x-admin.form-section>
 
         {{-- Default Assignee --}}

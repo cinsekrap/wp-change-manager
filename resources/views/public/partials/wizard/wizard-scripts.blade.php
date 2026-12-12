@@ -135,6 +135,7 @@
     }
 
     function getCurrentCptSlug() {
+        if (newPage) return document.getElementById('newPageCpt').value || null;
         if (selectedPage) return selectedPage.cpt_slug;
         // If a CPT tab is selected but no page yet, use the tab's CPT
         if (selectedCpt) return selectedCpt;
@@ -197,7 +198,7 @@
     // (Next could never work there), so it steps aside while the form shows;
     // Back stays, as the way out of a content type chosen by mistake.
     function syncNavForAccessForm() {
-        const accessForm = currentStep === 2 && lane === 'change' && isCurrentCptSelfService();
+        const accessForm = currentStep === 2 && lane === 'change' && !newPage && isCurrentCptSelfService();
         // The gate and the reading-age warning carry their own buttons too.
         const gateOpen = !document.getElementById('governanceGate').classList.contains('hidden');
         const paused = gateOpen || !document.getElementById('readingAgeWarning').classList.contains('hidden');
@@ -413,7 +414,7 @@
         }
 
         // Action type selector — depends on context
-        const isNewPage = false; // the content lane replaced the new-page path
+        const isNewPage = newPage; // a new page's sections are all new copy
         const allowAdd = area.allow_add !== false; // default true if not set
 
         if (isNewPage) {
@@ -1019,6 +1020,7 @@
         const genericFlow = document.getElementById('genericFlow');
         const structuredFlow = document.getElementById('structuredFlow');
         const subtitle = document.getElementById('step3Subtitle');
+        document.getElementById('step3Heading').textContent = newPage ? 'What should the new page say?' : 'What changes do you need?';
 
         if (hasRichContentAreas()) {
             genericFlow.classList.add('hidden');
@@ -1027,14 +1029,19 @@
             // Only rebuild for a different content type. Rebuilding on every
             // visit wiped the answers whenever someone came back via Back or
             // the review step's Edit.
-            if (structuredFormFor !== getCurrentCptSlug()) {
+            const formFor = (newPage ? 'new:' : '') + getCurrentCptSlug();
+            if (structuredFormFor !== formFor) {
                 buildStructuredForm();
-                structuredFormFor = getCurrentCptSlug();
+                structuredFormFor = formFor;
             }
+            if (newPage) subtitle.textContent = "Tick each part of the page you're writing, and add its copy.";
         } else {
             genericFlow.classList.remove('hidden');
             structuredFlow.classList.add('hidden');
-            subtitle.textContent = 'Describe each change you need. You can add multiple changes.';
+            subtitle.textContent = newPage
+                ? 'Add the copy for the new page. You can add it in several parts.'
+                : 'Describe each change you need. You can add multiple changes.';
+            document.querySelectorAll('#lineItems .line-item').forEach(presetLineItemForNewPage);
         }
     }
 
@@ -1220,6 +1227,41 @@
     let siteLoading = false;
     let siteLoadSeq = 0; // the latest site load; older ones are dropped
     let lane = null; // 'change' | 'content' | 'issue', chosen at step 2
+    // A new page on a site with no content designer: the change lane, for a page
+    // that doesn't exist yet, chosen from the "Something new" card.
+    let newPage = false;
+
+    function siteHasContentDesigner() {
+        const opt = document.querySelector(`.site-option[data-value="${document.getElementById('siteSelect').value}"]`);
+        return !opt || opt.dataset.contentDesigner !== '0';
+    }
+
+    // The card a lane is chosen from: a new page is chosen from "Something new".
+    function laneCard() {
+        return newPage ? 'content' : lane;
+    }
+
+    function chooseLaneCard(card) {
+        if (card === 'content' && !siteHasContentDesigner()) setLane('change', true);
+        else setLane(card);
+    }
+
+    // The page types someone can start a new page as: the site's own, less any
+    // that aren't changed through requests.
+    function renderNewPageTypes() {
+        const select = document.getElementById('newPageCpt');
+        const keep = select.value;
+        const slugs = (siteData.cpts && siteData.cpts.length ? siteData.cpts : Object.keys(cptTypesData))
+            .filter(slug => !cptTypesData[slug] || (cptTypesData[slug].request_mode || 'normal') === 'normal');
+        select.innerHTML = '<option value="">Choose…</option>' + slugs
+            .map(slug => `<option value="${esc(slug)}">${esc(cptTabLabel(slug))}</option>`).join('');
+        if (slugs.includes(keep)) select.value = keep;
+    }
+
+    function titlesForRoute() {
+        if (newPage) return laneTitles.newPage;
+        return laneTitles[lane] || laneTitles.change;
+    }
     let issueKind = null; // 'bug' | 'idea', chosen at step 2 for the issue lane
     let problemsShownFor = null; // the step whose validation messages are on screen
     let problemSeq = 0;
@@ -1248,6 +1290,7 @@
         change:  ['Select site', "What you're working on", 'Describe changes', 'Check questions', 'Your details', 'Review & submit'],
         content: ['Select site', "What you're working on", 'The brief', 'What it is and where it lives', 'Your details', 'Review & submit'],
         issue:   ['Select site', "What you're working on", 'Tell us about it', 'Where it is', 'Your details', 'Review & submit'],
+        newPage: ['Select site', "What you're working on", 'Write the page', 'Check questions', 'Your details', 'Review & submit'],
     };
 
     const stepTitles = laneTitles.change;
@@ -1293,7 +1336,7 @@
         }
         // Governance acknowledgement on leaving step 2 with a page chosen. New
         // content has no gate: its brief asks whether something similar exists.
-        if (currentStep === 2 && lane === 'change' && !governancePassed) {
+        if (currentStep === 2 && lane === 'change' && !newPage && !governancePassed) {
             // Ticked already for this page: "Back to review" needn't stop here.
             if (fastForward && selectedPage && govAckFor === selectedPage.url) {
                 governancePassed = true;
@@ -1618,10 +1661,11 @@
 
     // ---- Lane selection and the content lane ----
 
-    function setLane(next) {
+    function setLane(next, asNewPage = false) {
         lane = next;
+        newPage = next === 'change' && asNewPage;
         document.querySelectorAll('.lane-option').forEach(el => {
-            const on = el.dataset.lane === next;
+            const on = el.dataset.lane === laneCard();
             el.classList.toggle('border-primary', on);
             el.classList.toggle('border-2', on);
             el.classList.toggle('bg-primary/5', on);
@@ -1632,10 +1676,12 @@
             const title = el.querySelector('.lane-title');
             if (title) title.classList.toggle('text-primary', on);
         });
-        document.getElementById('lanePickerWrap').classList.toggle('hidden', next !== 'change');
+        document.getElementById('lanePickerWrap').classList.toggle('hidden', next !== 'change' || newPage);
+        document.getElementById('laneNewPage').classList.toggle('hidden', !newPage);
+        if (newPage) renderNewPageTypes();
         document.getElementById('laneContentPreview').classList.toggle('hidden', next !== 'content');
         document.getElementById('laneIssueChoice').classList.toggle('hidden', next !== 'issue');
-        if (next !== 'change') {
+        if (next !== 'change' || newPage) {
             selectedPage = null;
             document.getElementById('pageUrlInput').value = '';
             markSelectedPage();
@@ -1812,11 +1858,17 @@
     issueDropzone.addEventListener('drop', e => uploadBriefFiles([...e.dataTransfer.files]));
 
     document.querySelectorAll('.lane-option').forEach(el => {
-        el.addEventListener('click', () => setLane(el.dataset.lane));
+        el.addEventListener('click', () => chooseLaneCard(el.dataset.lane));
         // Arrow keys move between the (visually hidden) radios without a click.
         el.querySelector('input[name="wizard_lane"]')?.addEventListener('change', function () {
-            if (this.checked && lane !== el.dataset.lane) setLane(el.dataset.lane);
+            if (this.checked && laneCard() !== el.dataset.lane) chooseLaneCard(el.dataset.lane);
         });
+    });
+
+    ['change', 'input'].forEach(ev => {
+        // The page type decides which parts of the page there are to write.
+        document.getElementById('newPageCpt').addEventListener(ev, () => { refreshAllContentAreaFields(); checkStepValid(); saveState(); });
+        document.getElementById('newPageTitle').addEventListener(ev, () => { checkStepValid(); saveState(); });
     });
 
     document.getElementById('step2ChangeSite').addEventListener('click', () => {
@@ -1832,6 +1884,12 @@
     function renderStep2SiteChip() {
         const chip = document.getElementById('step2SiteChip');
         if (chip) chip.textContent = selectedSiteName();
+        const desc = document.getElementById('laneContentDesc');
+        desc.dataset.brief = desc.dataset.brief || desc.textContent;
+        const designer = siteHasContentDesigner();
+        desc.textContent = designer ? desc.dataset.brief : "A page that doesn't exist yet. You'll write the copy for it.";
+        if (designer && newPage) setLane('content');
+        else if (!designer && lane === 'content') setLane('change', true);
     }
 
     const contentHomeSelect = document.getElementById('contentHomeSite');
@@ -2189,12 +2247,12 @@
 
         progressBar.style.width = ((currentStep / totalSteps) * 100) + '%';
         stepLabel.textContent = `Step ${currentStep} of ${totalSteps}`;
-        stepTitle.textContent = (laneTitles[lane] || laneTitles.change)[currentStep - 1];
+        stepTitle.textContent = titlesForRoute()[currentStep - 1];
         // The six named steps: done, this one, and those still to come.
         document.querySelectorAll('[data-step-chip]').forEach(chip => {
             const n = Number(chip.dataset.stepChip);
             chip.dataset.state = n < currentStep ? 'done' : (n === currentStep ? 'now' : 'next');
-            chip.querySelector('[data-step-chip-title]').textContent = (laneTitles[lane] || laneTitles.change)[n - 1];
+            chip.querySelector('[data-step-chip-title]').textContent = titlesForRoute()[n - 1];
         });
 
         if (currentStep === 2) {
@@ -2406,6 +2464,13 @@
             case 2: {
                 laneProblems(add);
                 if (lane !== 'change') break;
+                if (newPage) {
+                    const type = document.getElementById('newPageCpt');
+                    const title = document.getElementById('newPageTitle');
+                    if (!type.value) add(type, 'Choose what kind of page it is');
+                    if (!title.value.trim()) add(title, 'Give the page a title');
+                    break;
+                }
                 const list = document.getElementById('pageList');
                 if (isCurrentCptBlocked()) {
                     const box = document.getElementById('blockedCptMessage');
@@ -2638,6 +2703,21 @@
         if (problemsShownFor === currentStep) renderProblems(stepProblems(currentStep), currentStep);
     }
 
+    // On a new page there is nothing to change or remove: every part is added.
+    function presetLineItemForNewPage(item) {
+        const group = item.querySelector('.action-type-group');
+        if (!group) return;
+        const wrap = group.parentElement;
+        if (!newPage) {
+            if (wrap.dataset.newPage) { wrap.classList.remove('hidden'); delete wrap.dataset.newPage; }
+            return;
+        }
+        const add = item.querySelector('.action-type[value="add"]');
+        if (add && !add.checked) { add.checked = true; add.dispatchEvent(new Event('change', { bubbles: true })); }
+        wrap.classList.add('hidden');
+        wrap.dataset.newPage = '1';
+    }
+
     function addLineItem() {
         const container = document.getElementById('lineItems');
         const template = document.getElementById('lineItemTemplate');
@@ -2741,6 +2821,7 @@
         updateChangeUI();
 
         container.appendChild(clone);
+        presetLineItemForNewPage(item);
         refreshOpenPageLinks();
         checkStepValid();
         return item;
@@ -3072,7 +3153,9 @@
     function buildReview() {
         const container = document.getElementById('reviewContent');
         const siteName = lane === 'content' ? contentHomeName() : (document.getElementById('siteSearch').value || '');
-        const pageCardLine = lane === 'content' ? 'New content'
+        const pageCardLine = newPage
+            ? `New page: ${esc(document.getElementById('newPageTitle').value.trim())} <span class="text-ink-3">(${esc(cptTabLabel(getCurrentCptSlug() || 'page'))})</span>`
+            : lane === 'content' ? 'New content'
             : lane === 'issue' ? (issueKind === 'idea' ? 'An idea to improve the site' : "Something's broken")
             : null;
         const isStructured = lane === 'change' && hasRichContentAreas();
@@ -3287,11 +3370,11 @@
         const payload = {
             // New content's site is its main home, which can differ from step 1.
             site_id: parseInt(isNew ? contentHomeId() : document.getElementById('siteSelect').value),
-            page_url: isNew ? 'new-content' : (selectedPage ? selectedPage.url : ''),
-            page_title: isNew ? null : (selectedPage ? (selectedPage.title || null) : null),
-            page_entered: !isNew && !!(selectedPage && selectedPage.entered),
-            cpt_slug: isNew ? 'content' : (selectedPage ? selectedPage.cpt_slug : (getCurrentCptSlug() || 'page')),
-            is_new_page: isNew,
+            page_url: isNew ? 'new-content' : newPage ? 'new-page' : (selectedPage ? selectedPage.url : ''),
+            page_title: isNew ? null : newPage ? document.getElementById('newPageTitle').value.trim() : (selectedPage ? (selectedPage.title || null) : null),
+            page_entered: !isNew && !newPage && !!(selectedPage && selectedPage.entered),
+            cpt_slug: isNew ? 'content' : newPage ? getCurrentCptSlug() : (selectedPage ? selectedPage.cpt_slug : (getCurrentCptSlug() || 'page')),
+            is_new_page: isNew || newPage,
             request_type: isNew ? 'content' : 'change',
             content_type: isNew ? (document.querySelector('input[name="content_type"]:checked')?.value || null) : null,
             content_brief: isNew ? collectBrief() : null,
@@ -3468,6 +3551,9 @@
                 selectedPage,
                 selectedCpt,
                 lane,
+                newPage,
+                newPageCpt: document.getElementById('newPageCpt').value,
+                newPageTitle: document.getElementById('newPageTitle').value,
                 govAckFor,
                 items: collectLineItemsState(),
                 structured: collectStructuredState(),
@@ -3617,9 +3703,19 @@
     }
 
     function applyDraft(d) {
-        if (d.lane) setLane(d.lane);
+        if (d.lane) setLane(d.lane, !!d.newPage);
 
-        if (d.lane === 'change') {
+        if (d.lane === 'change' && d.newPage) {
+            renderNewPageTypes();
+            const type = document.getElementById('newPageCpt');
+            if (d.newPageCpt && type.querySelector(`option[value="${d.newPageCpt}"]`)) type.value = d.newPageCpt;
+            setText(document.getElementById('newPageTitle'), d.newPageTitle);
+            if (type.value) {
+                updateStep3Flow();
+                if (hasRichContentAreas()) restoreStructured(d.structured);
+                else restoreLineItems(d.items);
+            }
+        } else if (d.lane === 'change') {
             if (d.selectedCpt && (siteData.cpts || []).includes(d.selectedCpt)) selectCpt(d.selectedCpt);
             const page = d.selectedPage;
             if (page && page.entered) {

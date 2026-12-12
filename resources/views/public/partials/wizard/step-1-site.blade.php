@@ -13,7 +13,8 @@
         <div id="siteOptions" role="listbox" aria-label="Websites" class="hidden absolute z-10 mt-1 w-full bg-white border border-line rounded-lg shadow-lg max-h-60 overflow-y-auto">
             @foreach($sites as $site)
             <div class="site-option px-3 py-2 cursor-pointer hover:bg-primary/10 text-sm transition-colors" role="option" aria-selected="false"
-                id="site-option-{{ $site->id }}" data-value="{{ $site->id }}" data-domain="{{ $site->domain }}" data-label="{{ $site->name }} ({{ $site->domain }})">
+                id="site-option-{{ $site->id }}" data-value="{{ $site->id }}" data-domain="{{ $site->domain }}" data-label="{{ $site->name }} ({{ $site->domain }})"
+                data-content-designer="{{ $site->has_content_designer ? '1' : '0' }}">
                 <span class="font-medium text-ink">{{ $site->name }}</span>
                 <span class="text-ink-3 ml-1">{{ $site->domain }}</span>
             </div>

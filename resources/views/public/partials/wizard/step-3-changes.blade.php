@@ -1,6 +1,6 @@
 {{-- Step 3: What do you want to do? --}}
 <div class="card card-body wizard-step hidden" data-step="3" data-panel="changes">
-    <h2 class="text-[22px] font-[680] tracking-[-0.015em] text-ink mb-2">What changes do you need?</h2>
+    <h2 id="step3Heading" class="text-[22px] font-[680] tracking-[-0.015em] text-ink mb-2">What changes do you need?</h2>
     <p id="step3Subtitle" class="text-sm text-ink-3 mb-4">Describe each change you need. You can add multiple changes.</p>
 
     {{-- Generic line items (used when no rich content areas) --}}

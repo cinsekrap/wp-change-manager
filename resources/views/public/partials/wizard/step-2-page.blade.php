@@ -25,7 +25,7 @@
             <span class="type-icon type-content size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 5v14M5 12h14"/></svg></span>
             <span class="min-w-0">
             <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Something new</span>
-            <span class="block text-sm text-ink-3">Content that doesn't exist yet (this might be for one website, or to be used across many).</span>
+            <span id="laneContentDesc" class="block text-sm text-ink-3">Content that doesn't exist yet (this might be for one website, or to be used across many).</span>
             </span>
         </label>
 
@@ -156,6 +156,23 @@
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    {{-- A new page on a site with no content designer: the requester writes the
+         copy, so it goes as a change request for a page that doesn't exist yet. --}}
+    <div id="laneNewPage" class="hidden space-y-4">
+        <div class="rounded-2xl bg-sunk p-5 text-sm text-ink-2">
+            <p class="font-semibold text-ink">A new page, in your words</p>
+            <p class="mt-1">This website doesn't have a content designer, so you write the copy. Say what kind of page it is and give it a title; next, you'll add the copy for each part of the page.</p>
+        </div>
+        <div>
+            <label for="newPageCpt" class="field-label">What kind of page is it? <span class="text-urgent">*</span></label>
+            <select id="newPageCpt" class="field-input"><option value="">Choose…</option></select>
+        </div>
+        <div>
+            <label for="newPageTitle" class="field-label">Page title <span class="text-urgent">*</span></label>
+            <input type="text" id="newPageTitle" maxlength="200" autocomplete="off" placeholder="For example, Our podiatry clinic" class="field-input">
         </div>
     </div>
 
