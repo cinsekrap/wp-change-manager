@@ -7,6 +7,11 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 3.0.6
+
+### Bug Fixes
+- Choosing Change on a documents section and uploading a new file no longer fails at the final step.
+
 ## 3.0.5
 
 ### Improvements
