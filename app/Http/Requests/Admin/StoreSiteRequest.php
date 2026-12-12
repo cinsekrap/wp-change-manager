@@ -23,6 +23,7 @@ class StoreSiteRequest extends FormRequest
             'default_approvers.*.group' => 'nullable|string|max:255',
             'default_assignee_id' => 'nullable|exists:users,id',
             'requires_approval' => 'boolean',
+            'has_content_designer' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -47,6 +48,11 @@ class StoreSiteRequest extends FormRequest
             ->all();
         $data['default_assignee_id'] = ($data['default_assignee_id'] ?? null) ?: null;
         $data['requires_approval'] = $this->boolean('requires_approval');
+        // Only when the form says: a missing field must not quietly take a
+        // site's content designer away.
+        if ($this->has('has_content_designer')) {
+            $data['has_content_designer'] = $this->boolean('has_content_designer');
+        }
 
         return $data;
     }

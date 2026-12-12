@@ -103,6 +103,9 @@ async function loadWizard(opts = {}) {
     if (opts.cptTypes) {
         html = html.replace('const cptTypesData = ', 'const cptTypesData = window.__testCptTypes || ');
     }
+    // Sites have no content designer until an admin ticks it; the content-lane
+    // checks need one. A check about sites without one sets it on the option.
+    html = html.replaceAll('data-content-designer="0"', 'data-content-designer="1"');
 
     const dom = new JSDOM(html, {
         runScripts: 'dangerously', url: BASE + '/', virtualConsole,
@@ -745,6 +748,86 @@ async function selfService() {
     check('Next and Back come back with another type', !$('navButtonGroup').classList.contains('hidden') && !$('prevBtn').classList.contains('hidden'));
 }
 
+// A site with no content designer: "Something new" is a new page whose copy the
+// requester writes, sent as a change request for a page that doesn't exist yet.
+async function newPageWithoutDesigner() {
+    for (const structured of [false, true]) {
+        const ctx = await loadWizard(structured ? { cptTypes: { pages: {
+            slug: 'pages', name: 'Pages', request_mode: 'normal',
+            form_config: { content_areas: [{ name: 'Body', type: 'textarea', required: true, reading_age: false }] },
+        } } } : {});
+        const { window, doc } = ctx;
+        const $ = (id) => doc.getElementById(id);
+        const label = structured ? ' (page sections)' : ' (free text)';
+        doc.querySelector('.site-option').dataset.contentDesigner = '0';
+        await chooseSiteAndReachStepTwo(ctx);
+
+        if (!structured) {
+            check('"Something new" says they will write the copy', /write the copy/.test($('laneContentDesc').textContent));
+        }
+        click(window, doc.querySelector('.lane-option[data-lane="content"]'));
+        await wait(40);
+        check('"Something new" asks for the new page' + label, !$('laneNewPage').classList.contains('hidden')
+            && $('lanePickerWrap').classList.contains('hidden') && $('laneContentPreview').classList.contains('hidden'));
+        check('the "Something new" card stays chosen' + label, doc.querySelector('.lane-option[data-lane="content"]').classList.contains('border-primary'));
+
+        if (!structured) {
+            click(window, $('nextBtn'));
+            await wait(40);
+            const errs = errorsIn(doc.querySelector('[data-panel="page"]'));
+            check('a new page needs its type and title', errs.includes('Choose what kind of page it is') && errs.includes('Give the page a title'));
+        }
+
+        const type = $('newPageCpt');
+        type.value = 'pages'; fire(window, type, 'change');
+        setValue(window, $('newPageTitle'), 'Our podiatry clinic');
+        click(window, $('nextBtn'));
+        await wait(60);
+        check('a new page skips the existing-page check' + label, $('governanceGate').classList.contains('hidden') && visible(doc, 'changes'));
+        check('step 3 asks what the new page should say' + label, $('step3Heading').textContent === 'What should the new page say?');
+
+        if (structured) {
+            const box = doc.querySelector('.area-checkbox');
+            box.checked = true; fire(window, box, 'change');
+            await wait(20);
+            const field = doc.querySelector('.structured-field');
+            check('page sections need no add, change or delete', !field.querySelector('.area-action-btn') && field.dataset.actionType === 'add');
+            setValue(window, field.querySelector('.sf-input'), 'We run a podiatry clinic every Tuesday.');
+        } else {
+            const item = doc.querySelector('.line-item');
+            check('a new page\'s copy is added, with no action to pick', item.querySelector('.action-type[value="add"]').checked
+                && item.querySelector('.action-type-group').parentElement.classList.contains('hidden'));
+            setValue(window, item.querySelector('.item-description'), 'We run a podiatry clinic every Tuesday.');
+        }
+        click(window, $('nextBtn'));
+        await wait(60);
+        if (!$('readingAgeWarning').classList.contains('hidden')) { click(window, $('readingAgeSubmitAnyway')); await wait(40); }
+        await finishChangeLane(ctx);
+        check('review names the new page' + label, /New page: Our podiatry clinic/.test($('reviewContent').textContent));
+        check('a new page is kept in the draft' + label, ctx.saved()?.newPage === true && ctx.saved()?.newPageTitle === 'Our podiatry clinic');
+
+        click(window, $('submitBtn'));
+        await wait(200);
+        const p = ctx.getSubmitted();
+        check('it is sent as a change request for a new page' + label, p?.request_type === 'change' && p?.is_new_page === true
+            && p?.page_url === 'new-page' && p?.page_title === 'Our podiatry clinic' && p?.cpt_slug === 'pages');
+        check('its copy is sent as added' + label, (p?.items || []).length === 1 && p.items[0].action_type === 'add'
+            && p.items[0].description.includes('podiatry clinic'));
+        check('no brief is sent' + label, p?.content_brief === null);
+        if (ctx.errors.length) console.log('  errors:', JSON.stringify(ctx.errors.slice(0, 3)));
+        check('the new-page route raised no errors' + label, ctx.errors.length === 0);
+    }
+
+    // Back on a site with a content designer, "Something new" is the brief again.
+    const ctx = await loadWizard();
+    const { window, doc } = ctx;
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="content"]'));
+    await wait(40);
+    check('with a content designer, "Something new" is the brief', !doc.getElementById('laneContentPreview').classList.contains('hidden')
+        && doc.getElementById('laneNewPage').classList.contains('hidden'));
+}
+
 // A documents section changed by uploading a new file: the file is the change,
 // so what's there now is optional, but sent when given. Regression: it was
 // dropped, and the server then refused the request at the final submit.
@@ -1102,6 +1185,7 @@ await bugLane();
 await ideaLane();
 await issueDraftSurvivesReload();
 await fileSectionChange();
+await newPageWithoutDesigner();
 
 let passed = 0;
 for (const [name, ok] of results) {

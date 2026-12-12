@@ -13,7 +13,7 @@ class WizardController extends Controller
 {
     public function index()
     {
-        $sites = Site::active()->orderBy('name')->get(['id', 'name', 'domain']);
+        $sites = Site::active()->orderBy('name')->get(['id', 'name', 'domain', 'has_content_designer']);
         $cptTypes = CptType::active()->ordered()->get(['id', 'slug', 'name', 'description', 'form_config', 'request_mode', 'mode_message']);
         $questions = CheckQuestion::active()->ordered()->get();
 
