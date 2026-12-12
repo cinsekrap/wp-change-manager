@@ -7,6 +7,14 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 3.0.7
+
+### ⚙️ After updating
+- **Tick the sites that have a content designer.** Go to Configuration › Sites, edit each site that has one, and tick "Has a content designer". Until you do, "Something new" on every site asks people to write the page's copy themselves instead of a brief for the content designer.
+
+### Features
+- **New pages for sites without a content designer.** On those sites, "Something new" asks for the kind of page, its title and its copy, and sends it as a change request with the usual turnaround and site approvers. Sites with a content designer keep the brief.
+
 ## 3.0.6
 
 ### Bug Fixes
