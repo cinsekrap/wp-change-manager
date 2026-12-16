@@ -95,7 +95,7 @@
                         class="h-4 w-4 text-primary border-gray-300 rounded">
                     <label for="has_blog" class="ml-2 text-sm text-gray-700">Has a blog</label>
                 </div>
-                <p class="text-xs text-gray-500 mt-1 ml-6">When ticked, people can submit a finished blog post for this site. With a content designer, it goes straight into the content design queue with no approval. Without one, it's sent as a new page with the usual approvers, using the page type set for blog posts under Page types.</p>
+                <p class="text-xs text-gray-500 mt-1 ml-6">When ticked, people can submit a finished blog post for this site. With a content designer, it goes straight into the content design queue with no approval. Without one, it's sent as a new page with the usual approvers, using the content type set for blog posts under Configuration › Content types.</p>
             </div>
         </x-admin.form-section>
 
