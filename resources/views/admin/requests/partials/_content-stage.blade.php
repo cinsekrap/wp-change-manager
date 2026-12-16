@@ -10,6 +10,10 @@
         'approved' => 'Approved',
         'done' => 'Live',
     ];
+    // A blog post goes from being written to live, unless someone chose to ask a clinician.
+    if ($changeRequest->skipsClinicalSignOff() && ! in_array($changeRequest->status, ['awaiting_approval', 'approved', 'scheduled'], true)) {
+        unset($stages['awaiting_approval'], $stages['approved']);
+    }
 
     // Paused requests sit where they were paused; a scheduled one is approved
     // and waiting for its date.

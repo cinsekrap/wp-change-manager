@@ -4,7 +4,8 @@
     $isContent = $changeRequest->isContentRequest();
     $isClosed = in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES);
     $hasRejection = $changeRequest->approvers->contains(fn ($a) => $a->status === 'rejected');
-    $needsClinician = $isContent && !$isClosed && $changeRequest->approvers->isEmpty() && !$changeRequest->approval_overridden;
+    $needsClinician = $isContent && !$isClosed && $changeRequest->approvers->isEmpty() && !$changeRequest->approval_overridden
+        && !$changeRequest->skipsClinicalSignOff();
     // Emailing the approvers lives with them, not with the status.
     $unasked = $changeRequest->approvers->filter(fn ($a) => $a->awaitingEmail());
     $siteApprovers = collect($changeRequest->site?->default_approvers ?? []);
