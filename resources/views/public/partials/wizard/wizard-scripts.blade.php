@@ -1228,6 +1228,10 @@
     let siteLoadSeq = 0; // the latest site load; older ones are dropped
     let lane = null; // 'change' | 'content' | 'issue', chosen at step 2
     let issueKind = null; // 'bug' | 'idea' for the issue lane, from the option chosen at step 2
+    // "Submit a blog post": the content lane on a site with a content designer,
+    // or a new page of the blog's type (the change lane) on one without.
+    let blogPost = false;
+    const blogCptSlug = @json($blogCptSlug);
     // A new page on a site with no content designer: the change lane, for a page
     // that doesn't exist yet, chosen from the "Something new" card.
     let newPage = false;
@@ -1237,17 +1241,25 @@
         return !!opt && opt.dataset.contentDesigner === '1';
     }
 
+    function siteHasBlog() {
+        const opt = document.querySelector(`.site-option[data-value="${document.getElementById('siteSelect').value}"]`);
+        return !!opt && opt.dataset.blog === '1';
+    }
+
     // The option a lane is chosen from: a new page is chosen from "Add something
     // new", and the issue lane from "Report something that's broken" (a bug) or
     // "Suggest an improvement" (an idea).
     function laneCard() {
+        if (blogPost) return 'blog';
         if (newPage) return 'content';
         if (lane === 'issue') return issueKind === 'idea' ? 'idea' : 'issue';
         return lane;
     }
 
     function chooseLaneCard(card) {
-        if (card === 'content' && !siteHasContentDesigner()) setLane('change', true);
+        blogPost = card === 'blog';
+        if (card === 'blog') setLane(siteHasContentDesigner() ? 'content' : 'change', !siteHasContentDesigner());
+        else if (card === 'content' && !siteHasContentDesigner()) setLane('change', true);
         else if (card === 'issue' || card === 'idea') chooseIssue(card === 'idea' ? 'idea' : 'bug');
         else setLane(card);
     }
@@ -1267,14 +1279,34 @@
         const keep = select.value;
         const slugs = (siteData.cpts && siteData.cpts.length ? siteData.cpts : Object.keys(cptTypesData))
             .filter(slug => !cptTypesData[slug] || (cptTypesData[slug].request_mode || 'normal') === 'normal');
+        // A blog post is a page of the blog's type, even where the sitemap
+        // doesn't list any yet.
+        const blogType = blogPost && blogCptSlug && cptTypesData[blogCptSlug] ? blogCptSlug : null;
+        if (blogType && !slugs.includes(blogType)) slugs.push(blogType);
         select.innerHTML = '<option value="">Choose…</option>' + slugs
             .map(slug => `<option value="${esc(slug)}">${esc(cptTabLabel(slug))}</option>`).join('');
-        if (slugs.includes(keep)) select.value = keep;
+        if (blogType) select.value = blogType;
+        else if (slugs.includes(keep)) select.value = keep;
+        document.getElementById('newPageCptWrap').classList.toggle('hidden', !!blogType);
+
+        // The same form serves a blog post, in a blog post's words.
+        document.getElementById('newPageIntroTitle').textContent = blogPost ? 'Your blog post' : 'A new page, in your words';
+        document.getElementById('newPageIntroText').textContent = blogPost
+            ? "This website doesn't have a content designer, so your post goes through the usual checks and approval before it's published. Give it a title; next, you'll add the post."
+            : "This website doesn't have a content designer, so you write the copy. Say what kind of page it is and give it a title; next, you'll add the copy for each part of the page.";
+        document.getElementById('newPageTitleLabel').firstChild.textContent = blogPost ? 'Post title ' : 'Page title ';
+        document.getElementById('newPageTitle').placeholder = blogPost ? 'For example, Our new podiatry clinic opens in March' : 'For example, Our podiatry clinic';
+    }
+
+    // The panels and step names to follow: a blog post with a content designer
+    // takes its own route through the content lane.
+    function routeKey() {
+        return blogPost && lane === 'content' ? 'blog' : lane;
     }
 
     function titlesForRoute() {
-        if (newPage) return laneTitles.newPage;
-        return laneTitles[lane] || laneTitles.change;
+        if (newPage) return blogPost ? laneTitles.blogPage : laneTitles.newPage;
+        return laneTitles[routeKey()] || laneTitles.change;
     }
     let problemsShownFor = null; // the step whose validation messages are on screen
     let problemSeq = 0;
@@ -1297,6 +1329,7 @@
         change:  { 1: ['site'], 2: ['page'], 3: ['changes'], 4: ['questions'], 5: ['details'], 6: ['review'] },
         content: { 1: ['site'], 2: ['page'], 3: ['brief'],   4: ['where'],     5: ['questions', 'details'], 6: ['review'] },
         issue:   { 1: ['site'], 2: ['page'], 3: ['issue'],   4: ['issue-where'], 5: ['questions', 'details'], 6: ['review'] },
+        blog:    { 1: ['site'], 2: ['page'], 3: ['blog'],    4: ['questions'], 5: ['details'], 6: ['review'] },
     };
 
     const laneTitles = {
@@ -1304,6 +1337,8 @@
         content: ['Select site', 'What you need', 'The brief', 'What it is and where it lives', 'Your details', 'Review & submit'],
         issue:   ['Select site', 'What you need', 'Tell us about it', 'Where it is', 'Your details', 'Review & submit'],
         newPage: ['Select site', 'What you need', 'Write the page', 'Check questions', 'Your details', 'Review & submit'],
+        blog:    ['Select site', 'What you need', 'Your post', 'Check questions', 'Your details', 'Review & submit'],
+        blogPage: ['Select site', 'What you need', 'Write the post', 'Check questions', 'Your details', 'Review & submit'],
     };
 
     const stepTitles = laneTitles.change;
@@ -1702,7 +1737,7 @@
         document.getElementById('lanePickerWrap').classList.toggle('hidden', next !== 'change' || newPage);
         document.getElementById('laneNewPage').classList.toggle('hidden', !newPage);
         if (newPage) renderNewPageTypes();
-        document.getElementById('laneContentPreview').classList.toggle('hidden', next !== 'content');
+        document.getElementById('laneContentPreview').classList.toggle('hidden', next !== 'content' || blogPost);
         document.getElementById('brokenCheck').classList.toggle('hidden', !(next === 'issue' && issueKind === 'bug'));
         if (next !== 'change' || newPage) {
             selectedPage = null;
@@ -1933,6 +1968,13 @@
         desc.dataset.brief = desc.dataset.brief || desc.textContent;
         const designer = siteHasContentDesigner();
         desc.textContent = designer ? desc.dataset.brief : "A page that doesn't exist yet. You'll write the copy for it.";
+        // "Submit a blog post" is only for a site with a blog.
+        document.getElementById('laneBlogCard').classList.toggle('hidden', !siteHasBlog());
+        if (blogPost && !siteHasBlog()) {
+            blogPost = false;
+            setLane(null);
+            return;
+        }
         if (designer && newPage) setLane('content');
         else if (!designer && lane === 'content') setLane('change', true);
     }
@@ -2040,12 +2082,18 @@
 
     // Bugs and ideas attach files through the same uploader, shown on their
     // own step.
+    // A blog post's pictures and documents go through it too.
+    function fileSlot() {
+        return isIssueLane() ? 'issue' : routeKey() === 'blog' ? 'blog' : 'brief';
+    }
+
     function briefFileListEl() {
-        return document.getElementById(isIssueLane() ? 'issueFileList' : 'briefFileList');
+        return document.getElementById(fileSlot() + 'FileList');
     }
 
     function renderBriefFiles() {
-        document.getElementById(isIssueLane() ? 'briefFileList' : 'issueFileList').innerHTML = '';
+        ['brief', 'issue', 'blog'].filter(slot => slot !== fileSlot())
+            .forEach(slot => { document.getElementById(slot + 'FileList').innerHTML = ''; });
         const list = briefFileListEl();
         list.innerHTML = briefFiles.map(f => `
             <div class="flex items-center justify-between bg-sunk rounded-lg px-3 py-2" data-filename="${esc(f.filename)}">
@@ -2064,7 +2112,7 @@
     }
 
     function briefFileError(msg) {
-        const el = document.getElementById(isIssueLane() ? 'issueFileError' : 'briefFileError');
+        const el = document.getElementById(fileSlot() + 'FileError');
         el.textContent = msg;
         el.classList.toggle('hidden', !msg);
     }
@@ -2093,6 +2141,24 @@
             this.value = '';
         });
     }
+
+    document.getElementById('blogFileInput').addEventListener('change', function () {
+        uploadBriefFiles([...this.files]);
+        this.value = '';
+    });
+    const blogDropzone = document.getElementById('blogDropzone');
+    ['dragover', 'dragenter'].forEach(ev => blogDropzone.addEventListener(ev, e => {
+        e.preventDefault();
+        blogDropzone.classList.add('border-primary');
+    }));
+    ['dragleave', 'drop'].forEach(ev => blogDropzone.addEventListener(ev, e => {
+        e.preventDefault();
+        blogDropzone.classList.remove('border-primary');
+    }));
+    blogDropzone.addEventListener('drop', e => uploadBriefFiles([...e.dataTransfer.files]));
+    ['blogTitle', 'blogBody'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { checkStepValid(); saveState(); });
+    });
 
     const briefDropzone = document.getElementById('briefDropzone');
     if (briefDropzone) {
@@ -2275,7 +2341,7 @@
     document.getElementById('deadlineReason').addEventListener('input', checkStepValid);
 
     function updateUI({ moveFocus = true } = {}) {
-        const panels = (lanePanels[lane] || lanePanels.change)[currentStep] || [];
+        const panels = (lanePanels[routeKey()] || lanePanels.change)[currentStep] || [];
         steps.forEach((step) => {
             step.classList.toggle('hidden', !panels.includes(step.dataset.panel));
         });
@@ -2311,9 +2377,16 @@
             if (issueKind === 'bug') prefillDevice();
             renderBriefFiles();
         }
-        if (lane === 'content' && currentStep === 4) {
+        if (lane === 'content' && currentStep === 4 && !blogPost) {
             renderWhereItLives();
         }
+        if (routeKey() === 'blog' && currentStep === 3) {
+            renderBriefFiles();
+        }
+        // For a blog post the date that matters is when it goes live.
+        document.getElementById('hasDeadlineLabel').firstChild.textContent = blogPost
+            ? 'Does it need to go live by a particular date? '
+            : 'Is this needed by a specific date? ';
 
         if (currentStep === totalSteps) {
             buildReview();
@@ -2353,7 +2426,7 @@
     // The panel → step map differs by lane, so links back into the wizard
     // (the review step's Edit buttons) name a panel, not a step number.
     function stepForPanel(panel) {
-        const map = lanePanels[lane] || lanePanels.change;
+        const map = lanePanels[routeKey()] || lanePanels.change;
         const step = Object.keys(map).find(s => map[s].includes(panel));
         return step ? parseInt(step) : 1;
     }
@@ -2371,7 +2444,8 @@
             anchor: opts.anchor || field,
             inline: opts.inline !== false,
         });
-        if (lane === 'content') contentStepProblems(step, add);
+        if (routeKey() === 'blog') blogStepProblems(step, add);
+        else if (lane === 'content') contentStepProblems(step, add);
         else if (lane === 'issue') issueStepProblems(step, add);
         else changeStepProblems(step, add);
         return problems;
@@ -2397,6 +2471,34 @@
         if (lane === null) {
             const first = document.querySelector('input[name="wizard_lane"]');
             add(first, 'Choose what you need', { anchor: first.closest('.grid') });
+        }
+    }
+
+    function blogStepProblems(step, add) {
+        switch (step) {
+            case 1:
+                siteStepProblems(add);
+                break;
+            case 2:
+                laneProblems(add);
+                break;
+            case 3: {
+                const title = document.getElementById('blogTitle');
+                if (!title.value.trim()) add(title, 'Give the post a title');
+                const body = document.getElementById('blogBody');
+                if (!body.value.trim() && briefFiles.length === 0) {
+                    add(body, 'Add the post: type it in, or attach it as a document');
+                }
+                const list = document.getElementById('blogFileList');
+                if (hasPendingUploads(list)) {
+                    add(document.getElementById('blogFileInput'), 'Wait for your files to finish uploading', { anchor: list });
+                }
+                break;
+            }
+            case 4:
+            case 5:
+                changeStepProblems(step, add);
+                break;
         }
     }
 
@@ -3197,9 +3299,11 @@
 
     function buildReview() {
         const container = document.getElementById('reviewContent');
-        const siteName = lane === 'content' ? contentHomeName() : (document.getElementById('siteSearch').value || '');
+        const blogRoute = routeKey() === 'blog';
+        const siteName = lane === 'content' && !blogRoute ? contentHomeName() : (document.getElementById('siteSearch').value || '');
         const pageCardLine = newPage
-            ? `New page: ${esc(document.getElementById('newPageTitle').value.trim())} <span class="text-ink-3">(${esc(cptTabLabel(getCurrentCptSlug() || 'page'))})</span>`
+            ? `${blogPost ? 'New blog post' : 'New page'}: ${esc(document.getElementById('newPageTitle').value.trim())} <span class="text-ink-3">(${esc(cptTabLabel(getCurrentCptSlug() || 'page'))})</span>`
+            : blogRoute ? 'A blog post'
             : lane === 'content' ? 'New content'
             : lane === 'issue' ? (issueKind === 'idea' ? 'An idea to improve the site' : "Something that's broken")
             : null;
@@ -3261,7 +3365,13 @@
             html += reviewCard(`Changes (${items.length})`, 'changes', `<div class="space-y-3">${body}</div>`);
         }
 
-        if (lane === 'content') {
+        if (blogRoute) {
+            const body = document.getElementById('blogBody').value.trim();
+            html += reviewCard('Your post', 'blog', `
+                <p class="text-sm text-ink font-medium">${esc(document.getElementById('blogTitle').value.trim())}</p>
+                ${body ? `<p class="text-sm text-ink-2 whitespace-pre-wrap">${esc(body.substring(0, 400))}${body.length > 400 ? '...' : ''}</p>` : ''}
+                ${briefFiles.length ? `<div class="text-sm text-ink-2"><strong>Files:</strong>${reviewFileList(briefFiles)}</div>` : ''}`);
+        } else if (lane === 'content') {
             const brief = collectBrief();
             const typeInput = document.querySelector('input[name="content_type"]:checked');
             const typeLabel = typeInput
@@ -3464,6 +3574,18 @@
             });
         }
 
+        // A blog post: the finished post for the site chosen at step 1, in
+        // place of a brief.
+        if (routeKey() === 'blog') {
+            Object.assign(payload, {
+                site_id: parseInt(document.getElementById('siteSelect').value),
+                page_title: stripTags(document.getElementById('blogTitle').value.trim()),
+                content_type: 'blog_post',
+                content_brief: { existing_wording: stripTags(document.getElementById('blogBody').value) || null },
+                additional_site_ids: [],
+            });
+        }
+
         try {
             // Refresh CSRF token in case the session has expired
             let freshToken = csrfToken;
@@ -3597,6 +3719,11 @@
                 selectedCpt,
                 lane,
                 newPage,
+                blogPost,
+                blog: {
+                    title: document.getElementById('blogTitle').value,
+                    body: document.getElementById('blogBody').value,
+                },
                 newPageCpt: document.getElementById('newPageCpt').value,
                 newPageTitle: document.getElementById('newPageTitle').value,
                 govAckFor,
@@ -3754,6 +3881,7 @@
             issueKind = d.issueKind === 'idea' ? 'idea' : 'bug';
             setBrokenCheck(issueKind === 'bug' && d.brokenCheck === 'fault' ? 'fault' : null);
         }
+        blogPost = !!d.blogPost && siteHasBlog();
         if (d.lane) setLane(d.lane, !!d.newPage);
 
         if (d.lane === 'change' && d.newPage) {
@@ -3788,6 +3916,11 @@
                 else restoreLineItems(d.items);
             }
             govAckFor = selectedPage && d.govAckFor === selectedPage.url ? d.govAckFor : null;
+        }
+
+        if (blogPost && d.lane === 'content') {
+            setText(document.getElementById('blogTitle'), d.blog?.title);
+            setText(document.getElementById('blogBody'), d.blog?.body);
         }
 
         if (d.lane === 'content') {

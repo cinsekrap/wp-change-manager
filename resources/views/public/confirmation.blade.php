@@ -10,6 +10,7 @@
     </div>
 
     <h1 class="page-title mb-2">{{ match (true) {
+        $changeRequest->isBlogPost() => 'Blog post received',
         $changeRequest->isContentRequest() => 'Suggestion received',
         $changeRequest->isBug() => 'Fault report received',
         $changeRequest->isIdea() => 'Idea received',
@@ -18,6 +19,8 @@
     <p class="text-ink-2 mb-6">
         @if($changeRequest->isAccessRequest())
             Your access request has been received.
+        @elseif($changeRequest->isBlogPost())
+            Thanks for your post. A content designer will pick it up and publish it on the blog.
         @elseif($changeRequest->isContentRequest())
             Thanks — your content suggestion has been received.
         @elseif($changeRequest->isIssue())
@@ -70,7 +73,7 @@
 
     <p class="text-sm text-ink-3 mb-6">You can <a href="{{ route('tracking') }}" class="text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current font-medium">track the status of your request</a> at any time.</p>
 
-    @if($changeRequest->isContentRequest())
+    @if($changeRequest->isContentRequest() && ! $changeRequest->isBlogPost())
     {{-- The one moment someone cares that the queue exists. It does not appear
          there until we have written a public title for it, so this promises a
          list to look at, not that theirs is on it yet. --}}

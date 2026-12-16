@@ -64,4 +64,12 @@ return [
         // "This is a Governance" doesn't read; these names predate the sentence frame.
         'tag_article' => '',
     ],
+    // Not a job the requester picks from this list: it comes from "Submit a blog
+    // post" at step 2, and arrives as the finished post rather than a brief.
+    'blog_post' => [
+        'label' => 'A blog post',
+        'help' => 'A post for the website\'s blog, written by the person who sent it.',
+        'tag' => 'Blog',
+        'wizard' => false,
+    ],
 ];

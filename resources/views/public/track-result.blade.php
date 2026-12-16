@@ -196,6 +196,12 @@
             $statusExplainers['done']['title'] = "It's live";
             $statusExplainers['done']['text'] = 'Your content has been published.';
         }
+        // A blog post arrives finished: there is nothing to suggest or agree.
+        if ($changeRequest->isBlogPost()) {
+            $statusExplainers['suggested']['title'] = 'We have your blog post';
+            $statusExplainers['suggested']['text'] = 'A content designer will read it, tidy it up if it needs it, and publish it on the blog.';
+            $statusExplainers['done']['text'] = 'Your post has been published.';
+        }
         $explainer = $statusExplainers[$changeRequest->status] ?? null;
 
         // This page only ever reaches the requester (their signed link, or their
@@ -252,7 +258,7 @@
             <div class="flex justify-between">
                 <dt class="text-gray-500">Content</dt>
                 <dd class="text-gray-900 font-medium text-right">
-                    {{ $changeRequest->public_title ?: 'New content' }}
+                    {{ $changeRequest->public_title ?: ($changeRequest->isBlogPost() ? $changeRequest->page_title : null) ?: 'New content' }}
                     @if ($changeRequest->content_type && config("content-types.{$changeRequest->content_type}"))
                         <span class="block text-xs text-gray-500 font-normal">{{ config("content-types.{$changeRequest->content_type}.label") }}</span>
                     @endif

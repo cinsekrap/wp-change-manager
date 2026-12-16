@@ -31,6 +31,8 @@ const fakeFilename = () => `00000000-0000-4000-8000-${String(++uploadSeq).padSta
  *   search    — the /api/suggestions/search results
  *   submitOk  — when true, the submit stub reports success
  *   cptTypes  — content types to use in place of the app's, keyed by slug
+ *   blogCptSlug — the page type set for blog posts, in place of the app's
+ *   blog      — when true, every site has a blog
  */
 async function loadWizard(opts = {}) {
     let html;
@@ -106,6 +108,10 @@ async function loadWizard(opts = {}) {
     // Sites have no content designer until an admin ticks it; the content-lane
     // checks need one. A check about sites without one sets it on the option.
     html = html.replaceAll('data-content-designer="0"', 'data-content-designer="1"');
+    if (opts.blog) html = html.replaceAll('data-blog="0"', 'data-blog="1"');
+    if (opts.blogCptSlug) {
+        html = html.replace(/const blogCptSlug = [^;]*;/, `const blogCptSlug = ${JSON.stringify(opts.blogCptSlug)};`);
+    }
 
     const dom = new JSDOM(html, {
         runScripts: 'dangerously', url: BASE + '/', virtualConsole,
@@ -1198,6 +1204,144 @@ async function issueDraftSurvivesReload() {
     }
 }
 
+// "Submit a blog post": only on a site with a blog. With a content designer it
+// is the finished post, straight to the content queue; without one it is a new
+// page of the blog's type, written in the change lane.
+async function blogPostWithDesigner() {
+    {
+        const ctx = await loadWizard();
+        await chooseSiteAndReachStepTwo(ctx);
+        check('no blog option for a site without a blog', ctx.doc.getElementById('laneBlogCard').classList.contains('hidden'));
+    }
+
+    const ctx = await loadWizard({ submitOk: true });
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+    const siteOption = doc.querySelector('.site-option');
+    siteOption.dataset.blog = '1';
+    await chooseSiteAndReachStepTwo(ctx);
+    check('a site with a blog offers a blog post', !$('laneBlogCard').classList.contains('hidden'));
+
+    click(window, $('laneBlogCard'));
+    await wait(40);
+    check('the blog option shows as chosen', $('laneBlogCard').classList.contains('border-primary')
+        && !doc.querySelector('.lane-option[data-lane="content"]').classList.contains('border-primary'));
+    check('a blog post needs no page and no content-lane preview', $('lanePickerWrap').classList.contains('hidden')
+        && $('laneContentPreview').classList.contains('hidden') && $('laneNewPage').classList.contains('hidden'));
+
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('step 3 asks for the post', visible(doc, 'blog') && $('stepTitle').textContent === 'Your post');
+
+    click(window, $('nextBtn'));
+    await wait(60);
+    const errs = errorsIn(doc.querySelector('[data-panel="blog"]'));
+    check('a blog post needs a title and the post', errs.includes('Give the post a title')
+        && errs.includes('Add the post: type it in, or attach it as a document'));
+
+    setValue(window, $('blogTitle'), 'Our new podiatry clinic opens in March');
+    setValue(window, $('blogBody'), 'We are opening a podiatry clinic in March.');
+    chooseFiles(window, $('blogFileInput'), ['clinic.jpg']);
+    await wait(60);
+    check('a picture is listed with the post', /clinic\.jpg/.test($('blogFileList').textContent));
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('step 4 asks the check questions', visible(doc, 'questions') && !visible(doc, 'details'));
+    check('the date asked about is when it goes live', /go live/.test($('hasDeadlineLabel').textContent));
+    check('a blog post is kept in the draft', ctx.saved()?.blogPost === true && ctx.saved()?.blog?.title === 'Our new podiatry clinic opens in March');
+
+    await finishChangeLane(ctx);
+    const review = $('reviewContent').textContent || '';
+    check('review shows the post', review.includes('A blog post') && review.includes('Our new podiatry clinic opens in March')
+        && review.includes('clinic.jpg'));
+
+    click(window, $('submitBtn'));
+    await wait(200);
+    const p = ctx.getSubmitted();
+    if (ctx.errors.length) console.log('  errors:', JSON.stringify(ctx.errors.slice(0, 3)));
+    check('blog post submit raised no errors', ctx.errors.length === 0);
+    check('it is sent as a blog post for the content queue', p?.request_type === 'content' && p?.content_type === 'blog_post'
+        && p?.page_title === 'Our new podiatry clinic opens in March' && p?.cpt_slug === 'content'
+        && p?.site_id === parseInt(siteOption.dataset.value) && p?.additional_site_ids?.length === 0);
+    check('the post goes as its wording, with its picture', p?.content_brief?.existing_wording === 'We are opening a podiatry clinic in March.'
+        && p?.brief_files?.[0]?.original_name === 'clinic.jpg');
+}
+
+async function blogPostWithoutDesigner() {
+    const ctx = await loadWizard({ submitOk: true, blogCptSlug: 'pages', cptTypes: { pages: {
+        slug: 'pages', name: 'Pages', request_mode: 'normal', form_config: {},
+    } } });
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+    const siteOption = doc.querySelector('.site-option');
+    siteOption.dataset.blog = '1';
+    siteOption.dataset.contentDesigner = '0';
+    await chooseSiteAndReachStepTwo(ctx);
+
+    click(window, $('laneBlogCard'));
+    await wait(40);
+    check('without a designer a blog post is a new page', !$('laneNewPage').classList.contains('hidden')
+        && $('laneBlogCard').classList.contains('border-primary')
+        && !doc.querySelector('.lane-option[data-lane="content"]').classList.contains('border-primary'));
+    check('the blog page type is chosen for them', $('newPageCpt').value === 'pages' && $('newPageCptWrap').classList.contains('hidden'));
+    check('it is worded as a blog post', $('newPageIntroTitle').textContent === 'Your blog post' && /Post title/.test($('newPageTitleLabel').textContent));
+
+    setValue(window, $('newPageTitle'), 'Our new podiatry clinic opens in March');
+    click(window, $('nextBtn'));
+    await wait(60);
+    check('step 3 is writing the post', visible(doc, 'changes') && $('stepTitle').textContent === 'Write the post');
+    setValue(window, doc.querySelector('.line-item .item-description'), 'We are opening a podiatry clinic in March.');
+    click(window, $('nextBtn'));
+    await wait(60);
+    if (!$('readingAgeWarning').classList.contains('hidden')) { click(window, $('readingAgeSubmitAnyway')); await wait(40); }
+    await finishChangeLane(ctx);
+    check('review names the new blog post', /New blog post: Our new podiatry clinic opens in March/.test($('reviewContent').textContent));
+
+    click(window, $('submitBtn'));
+    await wait(200);
+    const p = ctx.getSubmitted();
+    check('it is sent as a change request for a new page of the blog type', p?.request_type === 'change' && p?.is_new_page === true
+        && p?.cpt_slug === 'pages' && p?.page_title === 'Our new podiatry clinic opens in March');
+
+    // Choosing "Add something new" instead puts the ordinary new-page wording back.
+    const b = await loadWizard({ blogCptSlug: 'pages' });
+    const opt = b.doc.querySelector('.site-option');
+    opt.dataset.blog = '1';
+    opt.dataset.contentDesigner = '0';
+    await chooseSiteAndReachStepTwo(b);
+    click(b.window, b.doc.getElementById('laneBlogCard'));
+    await wait(30);
+    click(b.window, b.doc.querySelector('.lane-option[data-lane="content"]'));
+    await wait(30);
+    check('"Add something new" is a plain new page again', b.doc.getElementById('newPageIntroTitle').textContent === 'A new page, in your words'
+        && !b.doc.getElementById('newPageCptWrap').classList.contains('hidden')
+        && !b.doc.getElementById('laneBlogCard').classList.contains('border-primary'));
+}
+
+async function blogDraftSurvivesReload() {
+    const a = await loadWizard();
+    {
+        const { window, doc } = a;
+        const $ = (id) => doc.getElementById(id);
+        doc.querySelector('.site-option').dataset.blog = '1';
+        await chooseSiteAndReachStepTwo(a);
+        click(window, $('laneBlogCard'));
+        await wait(40);
+        click(window, $('nextBtn'));
+        await wait(60);
+        setValue(window, $('blogTitle'), 'Clinic news');
+        setValue(window, $('blogBody'), 'The post.');
+        await wait(200);
+    }
+    const saved = a.saved();
+    const b = await loadWizard({ session: saved, blog: true });
+    await wait(250);
+    const $ = (id) => b.doc.getElementById(id);
+    check('a blog draft returns to its step', visible(b.doc, 'blog'));
+    check('a blog draft keeps the post', $('blogTitle').value === 'Clinic news' && $('blogBody').value === 'The post.');
+    check('restoring a blog draft raised no errors', b.errors.length === 0);
+}
+
 console.log(`\nWizard tests against ${BASE}\n`);
 await contentLane();
 await changeLane();
@@ -1214,6 +1358,9 @@ await brokenButReallyAPageFix();
 await issueDraftSurvivesReload();
 await fileSectionChange();
 await newPageWithoutDesigner();
+await blogPostWithDesigner();
+await blogPostWithoutDesigner();
+await blogDraftSurvivesReload();
 
 let passed = 0;
 for (const [name, ok] of results) {

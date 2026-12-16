@@ -163,13 +163,18 @@ class EmailTemplateController extends Controller
 
         // Force content attributes in memory so the content previews render even
         // when the latest real request is a change request.
-        if (str_starts_with($template, 'content-') || $template === 'watch-confirmation') {
+        if (str_starts_with($template, 'content-') || in_array($template, ['watch-confirmation', 'blog-post-received'], true)) {
             $sample->request_type = 'content';
             $sample->content_type = $sample->content_type ?: 'service_explainer';
             $sample->public_title = $sample->public_title ?: 'What happens at your first appointment';
             if (!$sample->relationLoaded('additionalSites')) {
                 $sample->setRelation('additionalSites', collect());
             }
+        }
+        if ($template === 'blog-post-received') {
+            $sample->content_type = 'blog_post';
+            $sample->public_title = null;
+            $sample->page_title = 'Our new podiatry clinic opens in March';
         }
 
         // Bug and idea previews render even when the latest request is neither.
@@ -223,7 +228,7 @@ class EmailTemplateController extends Controller
             'training-requested' => new TrainingRequested($sample),
             'training-confirmed' => new TrainingConfirmed($sample),
             'access-granted' => new AccessGranted($sample),
-            'content-suggestion-received' => new \App\Mail\ContentSuggestionReceived($sample),
+            'content-suggestion-received', 'blog-post-received' => new \App\Mail\ContentSuggestionReceived($sample),
             'bug-received', 'idea-received' => new \App\Mail\IssueReceived($sample),
             'content-revision-needed' => new \App\Mail\ContentRevisionNeeded($sample, $sampleApprover),
             'content-changes-asked' => new \App\Mail\ContentChangesAsked($sample, $sampleApprover, new ChangeRequestApprover([

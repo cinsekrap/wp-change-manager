@@ -20,26 +20,35 @@ class ContentSuggestionReceived extends Mailable
 
     public function envelope(): Envelope
     {
-        $emailContent = Setting::getEmailContent('content_suggestion_received', $this->placeholderValues());
+        $emailContent = Setting::getEmailContent($this->templateKey(), $this->placeholderValues());
 
         return new Envelope(subject: $emailContent['subject']);
     }
 
     public function content(): Content
     {
-        $emailContent = Setting::getEmailContent('content_suggestion_received', $this->placeholderValues());
+        $key = $this->templateKey();
+        $emailContent = Setting::getEmailContent($key, $this->placeholderValues());
 
         return new Content(
             view: 'emails.content-suggestion-received',
             with: array_merge([
+                'isBlogPost' => $this->changeRequest->isBlogPost(),
+                'postTitle' => $this->changeRequest->page_title,
                 'reference' => $this->changeRequest->reference,
                 'siteName' => $this->changeRequest->site->name ?? 'Unknown site',
                 'contentTypeLabel' => $this->contentTypeLabel(),
                 'trackingUrl' => \App\Http\Controllers\PublicSite\TrackingController::signedUrl($this->changeRequest),
-                'customBody' => Setting::get('email_content_suggestion_received_body') ? $emailContent['body'] : null,
-                'defaultBody' => config('email-templates.content_suggestion_received.body'),
+                'customBody' => Setting::get("email_{$key}_body") ? $emailContent['body'] : null,
+                'defaultBody' => config("email-templates.{$key}.body"),
             ], $this->extraViewData()),
         );
+    }
+
+    /** A blog post arrives finished, so it is thanked for as a post, not a suggestion. */
+    private function templateKey(): string
+    {
+        return $this->changeRequest->isBlogPost() ? 'blog_post_received' : 'content_suggestion_received';
     }
 
     private function contentTypeLabel(): string

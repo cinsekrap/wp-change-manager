@@ -185,6 +185,14 @@ return [
         'placeholders' => ['subject', 'reference', 'site_name', 'content_type'],
     ],
 
+    'blog_post_received' => [
+        'name' => 'Blog Post Received',
+        'description' => 'Sent to the person who submitted a blog post, when they send it.',
+        'subject' => 'Blog post received: {subject}',
+        'body' => 'Thanks for sending your post. A content designer will read it, tidy it up if it needs it, and publish it on the blog. We\'ll email you as it moves forward.',
+        'placeholders' => ['subject', 'reference', 'site_name'],
+    ],
+
     'content_revision_needed' => [
         'name' => 'Content Revision Needed',
         'description' => 'Sent to the content designer when a clinician asks for changes to the copy. Carries their notes.',

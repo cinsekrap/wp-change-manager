@@ -14,7 +14,7 @@
     // A brief belongs to content. Change and access requests get two tabs, not an
     // empty third one.
     $tabs = $changeRequest->isContentRequest()
-        ? ['work' => 'The work', 'brief' => 'Brief', 'history' => 'History']
+        ? ['work' => 'The work', 'brief' => $changeRequest->isBlogPost() ? 'The post' : 'Brief', 'history' => 'History']
         : ['work' => $changeRequest->request_type === 'change' ? 'The changes' : 'The work', 'history' => 'History'];
 
     // A count of notes and questions, so a colleague's note gets noticed.

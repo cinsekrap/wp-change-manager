@@ -17,6 +17,7 @@
                 <th class="whitespace-nowrap w-16">Pages</th>
                 <th>Assignee</th>
                 <th class="whitespace-nowrap">Content designer</th>
+                <th class="whitespace-nowrap">Blog</th>
                 <th class="w-20">Status</th>
                 <th class="text-right w-48">Actions</th>
             </tr>
@@ -44,6 +45,7 @@
                 <td class="text-gray-600 whitespace-nowrap">{{ $site->defaultAssignee?->name ?? '—' }}</td>
                 {{-- Decides whether "Something new" asks for a brief or for the page's copy. --}}
                 <td class="text-gray-600 whitespace-nowrap">{{ $site->has_content_designer ? 'Yes' : '—' }}</td>
+                <td class="text-gray-600 whitespace-nowrap">{{ $site->has_blog ? 'Yes' : '—' }}</td>
                 <td>
                     @include('admin.partials.active-badge', ['active' => $site->is_active])
                 </td>
@@ -68,7 +70,7 @@
                 </td>
             </tr>
             @empty
-            <tr><td colspan="8" class="p-0">
+            <tr><td colspan="9" class="p-0">
                 <x-admin.empty-state message="No sites yet. Requests are made against a site, so add one to get started.">
                     <a href="{{ route('admin.sites.create') }}" class="btn btn-primary btn-sm">Add site</a>
                 </x-admin.empty-state>

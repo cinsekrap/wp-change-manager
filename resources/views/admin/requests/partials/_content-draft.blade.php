@@ -37,9 +37,27 @@
     $audience = collect($brief['audience'] ?? [])->map(fn ($a) => $audiences[$a] ?? $a)->join(', ');
 @endphp
 
+{{-- A blog post: the post as it was sent, open beside the draft, since the
+     draft is written from it. --}}
+@if($changeRequest->isBlogPost())
+<details class="card mb-6 group" data-post-as-sent open>
+    <summary class="card-body py-3.5 flex items-center gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        <span class="text-sm font-semibold text-gray-900 shrink-0">The post as sent</span>
+        <span class="text-sm text-gray-500 truncate min-w-0 group-open:hidden">{{ $changeRequest->page_title }}</span>
+    </summary>
+    <div class="px-5 pb-5 space-y-3">
+        <p class="text-sm font-semibold text-gray-900">{{ $changeRequest->page_title }}</p>
+        @if(filled($brief['existing_wording'] ?? null))
+            <div class="text-sm text-gray-700 whitespace-pre-wrap">{{ $brief['existing_wording'] }}</div>
+        @else
+            <p class="text-sm text-gray-500">Sent as a document: see the files on <a href="#brief" class="text-primary underline">The post</a> tab.</p>
+        @endif
+    </div>
+</details>
 {{-- What the copy is for, kept in sight while it is written. The full brief is
      on its own tab. --}}
-@if(filled($brief['achieve'] ?? null) || filled($audience) || filled($brief['know_or_do'] ?? null))
+@elseif(filled($brief['achieve'] ?? null) || filled($audience) || filled($brief['know_or_do'] ?? null))
 <details class="card mb-6 group" data-brief-summary>
     <summary class="card-body py-3.5 flex items-center gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
         <svg class="w-4 h-4 text-gray-500 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>

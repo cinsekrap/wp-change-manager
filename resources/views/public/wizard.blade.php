@@ -20,6 +20,7 @@
     @include('public.partials.wizard.step-2-page')
     @include('public.partials.wizard.step-3-changes')
     @include('public.partials.wizard.step-3-brief')
+    @include('public.partials.wizard.step-3-blog')
     @include('public.partials.wizard.step-3-issue')
     @include('public.partials.wizard.step-4-where-it-lives')
     @include('public.partials.wizard.step-4-issue-where')

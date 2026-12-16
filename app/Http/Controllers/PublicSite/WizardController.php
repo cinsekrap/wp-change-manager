@@ -13,13 +13,19 @@ class WizardController extends Controller
 {
     public function index()
     {
-        $sites = Site::active()->orderBy('name')->get(['id', 'name', 'domain', 'has_content_designer']);
+        $sites = Site::active()->orderBy('name')->get(['id', 'name', 'domain', 'has_content_designer', 'has_blog']);
         $cptTypes = CptType::active()->ordered()->get(['id', 'slug', 'name', 'description', 'form_config', 'request_mode', 'mode_message']);
         $questions = CheckQuestion::active()->ordered()->get();
 
-        $contentTypes = config('content-types');
+        // Jobs a requester picks for new content. A blog post has its own route at step 2.
+        $contentTypes = collect(config('content-types'))->reject(fn ($type) => ($type['wizard'] ?? true) === false)->all();
         $contentWaitDays = self::averageContentWaitDays();
-        return view('public.wizard', compact('sites', 'cptTypes', 'questions', 'contentTypes', 'contentWaitDays'));
+        // On a site without a content designer a blog post is a new page of this
+        // type, so its form asks for the right parts. Null when no page type is
+        // set for blog posts: the requester then picks one, as for any new page.
+        $blogCptSlug = CptType::forContentKind('blog_post')?->slug;
+
+        return view('public.wizard', compact('sites', 'cptTypes', 'questions', 'contentTypes', 'contentWaitDays', 'blogCptSlug'));
     }
 
     /**

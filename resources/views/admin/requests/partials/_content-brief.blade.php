@@ -4,7 +4,7 @@
 @php $brief = $changeRequest->content_brief ?? []; @endphp
 <div class="card card-body mb-6">
     <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
-        <h2 class="card-title">The brief</h2>
+        <h2 class="card-title">{{ $changeRequest->isBlogPost() ? 'The post' : 'The brief' }}</h2>
         <div class="flex flex-wrap items-center gap-3">
             @if($changeRequest->content_type && config("content-types.{$changeRequest->content_type}"))
                 @php $type = config("content-types.{$changeRequest->content_type}"); @endphp
@@ -14,10 +14,29 @@
             @else
                 <span class="text-xs text-gray-500">Job not chosen yet</span>
             @endif
-            <a href="{{ route('admin.requests.brief.edit', $changeRequest) }}" class="btn btn-secondary btn-sm">Edit brief</a>
+            <a href="{{ route('admin.requests.brief.edit', $changeRequest) }}" class="btn btn-secondary btn-sm">{{ $changeRequest->isBlogPost() ? 'Edit' : 'Edit brief' }}</a>
         </div>
     </div>
 
+    @if($changeRequest->isBlogPost())
+    {{-- A blog post arrives finished, with none of the brief's questions asked. --}}
+    <dl class="space-y-4">
+        <div>
+            <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Title</dt>
+            <dd class="text-sm text-gray-700">{{ $changeRequest->page_title ?: '—' }}</dd>
+        </div>
+        <div>
+            <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">The post</dt>
+            <dd class="text-sm text-gray-700 whitespace-pre-wrap">{{ filled($brief['existing_wording'] ?? null) ? $brief['existing_wording'] : 'Sent as a document: see the files below.' }}</dd>
+        </div>
+        @if($changeRequest->deadline_date)
+        <div>
+            <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Wanted live by</dt>
+            <dd class="text-sm text-gray-700">{{ $changeRequest->deadline_date->format('j M Y') }}@if($changeRequest->deadline_reason) <span class="block text-gray-500 mt-1">{{ $changeRequest->deadline_reason }}</span>@endif</dd>
+        </div>
+        @endif
+    </dl>
+    @else
     <dl class="space-y-4">
         <div>
             <dt class="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">What it's trying to achieve</dt>
@@ -56,6 +75,7 @@
         </div>
         @endif
     </dl>
+    @endif
 
     @if($changeRequest->watchers->isNotEmpty())
     <div class="mt-6 pt-5 border-t border-line-soft">

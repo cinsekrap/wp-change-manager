@@ -35,6 +35,10 @@ class SubmissionController extends Controller
         $wantsItems = $type !== 'content' && ! in_array($type, ChangeRequest::ISSUE_TYPES, true);
         $isBug = $type === 'bug';
         $isIdea = $type === 'idea';
+        // A blog post is content that arrives finished: a title and the post,
+        // in place of a brief.
+        $isBlog = $type === 'content' && $request->input('content_type') === 'blog_post';
+        $briefRule = fn (string $rule) => $isBlog ? 'nullable' : $rule;
         $options = fn (string $key) => \Illuminate\Validation\Rule::in(array_keys(config("issues.{$key}")));
 
         $validated = $request->validate([
@@ -61,13 +65,16 @@ class SubmissionController extends Controller
             'items' => $wantsItems ? ['required', 'array', 'min:1'] : ['nullable', 'array'],
             'content_type' => ['required_if:request_type,content', 'nullable', \Illuminate\Validation\Rule::in(array_keys(config('content-types')))],
             'content_brief' => 'required_if:request_type,content|nullable|array',
-            'content_brief.achieve' => 'required_with:content_brief|string|max:5000',
-            'content_brief.know_or_do' => 'required_with:content_brief|string|max:5000',
-            'content_brief.audience' => 'required_with:content_brief|array|min:1',
+            'content_brief.achieve' => $briefRule('required_with:content_brief|string|max:5000'),
+            'content_brief.know_or_do' => $briefRule('required_with:content_brief|string|max:5000'),
+            'content_brief.audience' => $briefRule('required_with:content_brief|array|min:1'),
             'content_brief.audience.*' => 'string|max:50',
             'content_brief.measure' => 'nullable|string|max:1000',
-            'content_brief.already_exists' => 'required_with:content_brief|in:yes,no,not_sure',
+            'content_brief.already_exists' => $briefRule('required_with:content_brief|in:yes,no,not_sure'),
             'content_brief.already_exists_detail' => 'nullable|string|max:2000',
+            // A blog post's own words, kept where the content designer reads
+            // "existing wording to work from".
+            'content_brief.existing_wording' => $isBlog ? 'nullable|string|max:100000' : 'nullable',
             'issue' => ($isBug || $isIdea) ? 'required|array' : 'nullable|array',
             'issue.summary' => ($isBug || $isIdea) ? 'required|string|max:200' : 'nullable',
             'issue.what_happened' => $isBug ? 'required|string|max:5000' : 'nullable',
@@ -134,6 +141,24 @@ class SubmissionController extends Controller
                 $validator->errors()->add('site_id', 'New content for this website goes to its content designer. Go back and choose "Something new" to write a brief.');
             }
         }
+        // A blog post needs a title and the post, typed in or as a document,
+        // and goes only to a site with a blog and a content designer to pick it
+        // up. Without a designer the wizard sends it as a new page instead.
+        if ($isBlog) {
+            if (blank($validated['page_title'] ?? null)) {
+                $validator->errors()->add('page_title', 'Give the post a title.');
+            }
+            if (blank($validated['content_brief']['existing_wording'] ?? null) && empty($validated['brief_files'])) {
+                $validator->errors()->add('content_brief.existing_wording', 'Add the post: type it in, or attach it as a document.');
+            }
+            $site = Site::find($validated['site_id']);
+            if (! $site?->has_blog || ! $site->has_content_designer) {
+                $validator->errors()->add('site_id', "Blog posts for this website can't be sent this way. Go back and choose another option.");
+            }
+            // Only the post: none of the brief's questions were asked.
+            $validated['content_brief'] = ['existing_wording' => $validated['content_brief']['existing_wording'] ?? null];
+        }
+
         // Access requests must target a self-service content type
         if (($validated['request_type'] ?? 'change') === 'access') {
             $cptType = \App\Models\CptType::where('slug', $validated['cpt_slug'])->first();
