@@ -11,7 +11,7 @@
 
     <h1 class="page-title mb-2">{{ match (true) {
         $changeRequest->isContentRequest() => 'Suggestion received',
-        $changeRequest->isBug() => 'Bug report received',
+        $changeRequest->isBug() => 'Fault report received',
         $changeRequest->isIdea() => 'Idea received',
         default => 'Request submitted',
     } }}</h1>

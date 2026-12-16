@@ -4,7 +4,7 @@
 
 @section('content')
     <div style="margin:0 0 24px;padding:16px 20px;background-color:#f5f5f4;border-left:4px solid #0f766e;border-radius:4px;">
-        <h2 style="margin:0 0 4px;color:#0f766e;font-size:20px;font-weight:700;">{{ $isBug ? 'We have your bug report' : 'We have your idea' }}</h2>
+        <h2 style="margin:0 0 4px;color:#0f766e;font-size:20px;font-weight:700;">{{ $isBug ? 'We have your fault report' : 'We have your idea' }}</h2>
         <p style="margin:0;color:#0f766e;font-size:14px;">Reference {{ $reference }}</p>
     </div>
 

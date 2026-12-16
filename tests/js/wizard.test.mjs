@@ -1006,7 +1006,8 @@ async function draftsSurviveReload() {
     }
 }
 
-// Bugs and ideas: a third lane, split into two at step 2.
+// Bugs and ideas: "Report something that's broken" asks first whether it's
+// really a page fix; ideas come from the quiet "Suggest an improvement" line.
 async function bugLane() {
     const ctx = await loadWizard({ submitOk: true });
     const { window, doc } = ctx;
@@ -1015,16 +1016,16 @@ async function bugLane() {
     await chooseSiteAndReachStepTwo(ctx);
     click(window, doc.querySelector('.lane-option[data-lane="issue"]'));
     await wait(40);
-    check('the issue lane asks bug or idea', !$('laneIssueChoice').classList.contains('hidden'));
-    check('the issue lane hides the page picker', $('lanePickerWrap').classList.contains('hidden'));
+    check('the broken option asks whether it is a page fix', !$('brokenCheck').classList.contains('hidden'));
+    check('the broken option hides the page picker', $('lanePickerWrap').classList.contains('hidden'));
 
     click(window, $('nextBtn'));
     await wait(60);
-    check('bug or idea must be chosen', visible(doc, 'page')
-        && errorsIn(doc.querySelector('[data-panel="page"]')).includes('Say whether something is broken or you have an idea'));
+    check('the page-fix question must be answered', visible(doc, 'page')
+        && errorsIn(doc.querySelector('[data-panel="page"]')).includes("Say whether it's the information on the page that's wrong"));
 
-    const bug = doc.querySelector('input[name="issue_kind"][value="bug"]');
-    bug.checked = true; fire(window, bug, 'change');
+    const fault = doc.querySelector('input[name="broken_check"][value="fault"]');
+    fault.checked = true; fire(window, fault, 'change');
     click(window, $('nextBtn'));
     await wait(60);
     check('the bug lane skips the governance gate', $('governanceGate').classList.contains('hidden'));
@@ -1097,10 +1098,11 @@ async function ideaLane() {
     const $ = (id) => doc.getElementById(id);
 
     await chooseSiteAndReachStepTwo(ctx);
-    click(window, doc.querySelector('.lane-option[data-lane="issue"]'));
+    click(window, doc.querySelector('.lane-option-quiet[data-lane="idea"]'));
     await wait(40);
-    const idea = doc.querySelector('input[name="issue_kind"][value="idea"]');
-    idea.checked = true; fire(window, idea, 'change');
+    check('an idea skips the page-fix question', $('brokenCheck').classList.contains('hidden'));
+    check('the idea line shows as chosen', doc.querySelector('.lane-option-quiet').classList.contains('border-primary')
+        && !doc.querySelector('.lane-option[data-lane="issue"]').classList.contains('border-primary'));
     click(window, $('nextBtn'));
     await wait(60);
     check('idea step 3 asks about the idea', visible(doc, 'issue') && /your idea/i.test($('issueHeading').textContent));
@@ -1138,16 +1140,41 @@ async function ideaLane() {
         && payload?.issue?.frequency === undefined);
 }
 
+// Wrong information on a page is a page fix, which goes through approval:
+// answering yes moves to "Fix or update a page" on the same site.
+async function brokenButReallyAPageFix() {
+    const ctx = await loadWizard();
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="issue"]'));
+    await wait(40);
+    const yes = doc.querySelector('input[name="broken_check"][value="content"]');
+    yes.checked = true; fire(window, yes, 'change');
+    await wait(40);
+    check('yes switches to fixing a page', doc.querySelector('.lane-option[data-lane="change"]').classList.contains('border-primary')
+        && !doc.querySelector('.lane-option[data-lane="issue"]').classList.contains('border-primary'));
+    check('yes shows the page picker', !$('lanePickerWrap').classList.contains('hidden') && $('brokenCheck').classList.contains('hidden'));
+    check('yes says why it switched', !$('switchedToFix').classList.contains('hidden') && /page fix/.test($('switchedToFix').textContent));
+    check('the site is kept', !!$('siteSelect').value);
+
+    click(window, doc.querySelector('.lane-option[data-lane="issue"]'));
+    await wait(40);
+    check('coming back to broken asks again', !doc.querySelector('input[name="broken_check"]:checked')
+        && !$('brokenCheck').classList.contains('hidden') && $('switchedToFix').classList.contains('hidden'));
+    if (ctx.errors.length) console.log('  errors:', JSON.stringify(ctx.errors.slice(0, 3)));
+    check('switching to a page fix raised no errors', ctx.errors.length === 0);
+}
+
 async function issueDraftSurvivesReload() {
     const a = await loadWizard();
     {
         const { window, doc } = a;
         const $ = (id) => doc.getElementById(id);
         await chooseSiteAndReachStepTwo(a);
-        click(window, doc.querySelector('.lane-option[data-lane="issue"]'));
+        click(window, doc.querySelector('.lane-option-quiet[data-lane="idea"]'));
         await wait(40);
-        const idea = doc.querySelector('input[name="issue_kind"][value="idea"]');
-        idea.checked = true; fire(window, idea, 'change');
         click(window, $('nextBtn'));
         await wait(60);
         setValue(window, $('issueSummary'), 'A map of clinics');
@@ -1183,6 +1210,7 @@ await selfService();
 await draftsSurviveReload();
 await bugLane();
 await ideaLane();
+await brokenButReallyAPageFix();
 await issueDraftSurvivesReload();
 await fileSectionChange();
 await newPageWithoutDesigner();

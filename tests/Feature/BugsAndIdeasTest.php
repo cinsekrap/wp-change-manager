@@ -110,7 +110,7 @@ class BugsAndIdeasTest extends TestCase
         $this->assertCount(0, $bug->items);
 
         Mail::assertSent(IssueReceived::class, fn ($mail) => $mail->hasTo('sam@example.com')
-            && str_contains($mail->render(), 'We have your bug report'));
+            && str_contains($mail->render(), 'We have your fault report'));
         Mail::assertNotSent(RequestSubmitted::class);
     }
 
@@ -356,7 +356,7 @@ class BugsAndIdeasTest extends TestCase
         $this->issue();
         $this->loginAsAdmin();
 
-        $this->get(route('admin.settings.mail.preview', 'bug-received'))->assertSuccessful()->assertSee('We have your bug report');
+        $this->get(route('admin.settings.mail.preview', 'bug-received'))->assertSuccessful()->assertSee('We have your fault report');
         $this->get(route('admin.settings.mail.preview', 'idea-received'))->assertSuccessful()->assertSee('We have your idea');
     }
 
