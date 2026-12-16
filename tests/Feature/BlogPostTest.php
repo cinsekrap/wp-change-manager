@@ -198,6 +198,62 @@ class BlogPostTest extends TestCase
             ->assertDontSee('What it&#039;s trying to achieve', false);
     }
 
+    public function test_a_blog_post_goes_live_without_clinical_sign_off(): void
+    {
+        $site = $this->site();
+        $this->postJson('/submit', $this->blogPost($site))->assertSuccessful();
+        $request = ChangeRequest::first();
+        $request->update(['status' => 'in_progress', 'draft_content' => 'The post, tidied up.']);
+
+        $this->loginAsAdmin();
+        $this->get(route('admin.requests.show', $request))
+            ->assertOk()
+            ->assertSee('Not needed')
+            ->assertDontSee('Awaiting Clinical Approval');
+
+        $this->patch(route('admin.requests.status', $request), ['status' => 'done'])->assertSessionHas('success');
+        $this->assertSame('done', $request->fresh()->status);
+    }
+
+    public function test_a_blog_post_sent_to_a_clinician_waits_for_their_answer(): void
+    {
+        $site = $this->site();
+        $this->postJson('/submit', $this->blogPost($site))->assertSuccessful();
+        $request = ChangeRequest::first();
+        $request->update(['status' => 'in_progress', 'draft_content' => 'The post, tidied up.']);
+        $request->approvers()->create([
+            'name' => 'Dr Helen Johal',
+            'email' => 'h.johal@example.com',
+            'token' => \App\Models\ChangeRequestApprover::generateToken(),
+            'requested_at' => now(),
+        ]);
+
+        $this->loginAsAdmin();
+        $this->patch(route('admin.requests.status', $request), ['status' => 'done'])->assertSessionHas('error');
+        $this->assertSame('in_progress', $request->fresh()->status);
+    }
+
+    public function test_other_content_still_needs_clinical_sign_off(): void
+    {
+        $site = $this->site();
+        $request = ChangeRequest::create([
+            'reference' => ChangeRequest::generateReference(),
+            'request_type' => 'content',
+            'content_type' => 'service_explainer',
+            'site_id' => $site->id,
+            'page_url' => 'new-content',
+            'cpt_slug' => 'content',
+            'status' => 'in_progress',
+            'draft_content' => 'Copy.',
+            'requester_name' => 'Jane Doe',
+            'requester_email' => 'jane@example.com',
+        ]);
+
+        $this->loginAsAdmin();
+        $this->patch(route('admin.requests.status', $request), ['status' => 'done'])->assertSessionHas('error');
+        $this->assertSame('in_progress', $request->fresh()->status);
+    }
+
     public function test_the_blog_post_email_has_a_preview(): void
     {
         $this->loginAsAdmin();

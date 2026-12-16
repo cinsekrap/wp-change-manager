@@ -435,6 +435,16 @@ class ChangeRequest extends Model
         return $this->isContentRequest() && $this->content_type === 'blog_post';
     }
 
+    /**
+     * A blog post needs no clinical sign-off to go live. If the content designer
+     * chooses to send one to a clinician anyway, it waits for their answer like
+     * any other content: asking would mean nothing otherwise.
+     */
+    public function skipsClinicalSignOff(): bool
+    {
+        return $this->isBlogPost() && ! $this->approvers()->exists();
+    }
+
     /** A bug report or an idea for one of the websites. */
     public function isIssue(): bool
     {
@@ -664,6 +674,11 @@ class ChangeRequest extends Model
         // email asking nothing.
         $excluded[] = 'awaiting_user';
 
+        // A blog post with no clinician asked has no sign-off to wait for or give.
+        if ($this->skipsClinicalSignOff()) {
+            array_push($excluded, 'awaiting_approval', 'approved');
+        }
+
         // Whatever it is on right now stays in the list even when excluded. A
         // request left in a status this lane no longer offers would otherwise
         // show a different option as selected, and Update would move it without
@@ -883,6 +898,10 @@ class ChangeRequest extends Model
     public function canMovePastReferred(): bool
     {
         if ($this->approval_overridden) {
+            return true;
+        }
+
+        if ($this->skipsClinicalSignOff()) {
             return true;
         }
 

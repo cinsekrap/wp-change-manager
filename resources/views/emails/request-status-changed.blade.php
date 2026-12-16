@@ -204,6 +204,10 @@
             // dot grey, so an email announcing progress showed none.
             // Named as the admin names them, so the two never disagree.
             $steps = ['suggested', 'scoped', 'in_progress', 'awaiting_approval', 'approved', 'done'];
+            // A blog post needs no clinical sign-off, so it has no approval steps to show.
+            if ($changeRequest->skipsClinicalSignOff() && ! in_array($rawStatus, ['awaiting_approval', 'approved', 'scheduled'], true)) {
+                $steps = ['suggested', 'scoped', 'in_progress', 'done'];
+            }
             $stepLabels = array_map(fn ($step) => \App\Models\ChangeRequest::statusLabel($step, 'content'), $steps);
         } elseif ($isIssue) {
             $steps = $isBug

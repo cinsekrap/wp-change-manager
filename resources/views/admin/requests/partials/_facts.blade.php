@@ -23,6 +23,7 @@
                     'sent '.$out->min('requested_at')->format('j M, H:i'),
                 ],
                 $unasked->isNotEmpty() => ['Not sent yet', $names($unasked).' chosen'],
+                $cr->skipsClinicalSignOff() => ['Not needed', 'a blog post'],
                 default => ['No clinician yet', null],
             };
             $facts[] = ['label' => 'Clinical sign-off', 'value' => $signOff[0], 'sub' => $signOff[1]];
