@@ -164,7 +164,7 @@ return [
     'bug_received' => [
         'name' => 'Bug Report Received',
         'description' => 'Sent to the person who reported a bug, when they send it.',
-        'subject' => 'Bug report received: {subject}',
+        'subject' => 'Fault report received: {subject}',
         'body' => 'Thanks for reporting this. We\'ll look into it and try to make it happen ourselves, and we\'ll email you when we know more. If we need anything else from you, we\'ll ask.',
         'placeholders' => ['subject', 'reference', 'site_name'],
     ],

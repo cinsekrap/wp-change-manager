@@ -147,7 +147,7 @@
             ],
             'confirmed' => [
                 'icon' => $tick, 'bg' => 'bg-orange-50 border-orange-200', 'iconColor' => 'text-orange-500',
-                'title' => 'Bug confirmed',
+                'title' => 'Fault confirmed',
                 'text' => "We've found the problem and it's on our list to fix. We'll email you when there's a fix.",
             ],
             'planned' => [
@@ -177,7 +177,7 @@
             ],
         ];
         if ($changeRequest->isIssue()) {
-            $statusExplainers['requested']['title'] = $changeRequest->isBug() ? 'We have your bug report' : 'We have your idea';
+            $statusExplainers['requested']['title'] = $changeRequest->isBug() ? 'We have your fault report' : 'We have your idea';
             $statusExplainers['requested']['text'] = $changeRequest->isBug()
                 ? "We'll look into it and email you when we know more."
                 : "We'll consider it alongside our other plans for the site and email you once we've decided.";

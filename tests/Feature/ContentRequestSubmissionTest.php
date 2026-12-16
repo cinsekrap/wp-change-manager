@@ -130,7 +130,7 @@ class ContentRequestSubmissionTest extends TestCase
 
         $this->get('/')
             ->assertSuccessful()
-            ->assertSee('What are you working on?')
+            ->assertSee('What do you need?')
             ->assertSee('Explains a service and how it works')
             ->assertSee('Governance')
             // The checkbox the content lane replaces is gone.

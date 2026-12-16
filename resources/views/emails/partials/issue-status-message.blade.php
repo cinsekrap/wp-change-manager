@@ -3,11 +3,11 @@
      things. --}}
 @php
     $banner = fn (string $bg, string $border, string $title, string $titleColor, string $sub) => compact('bg', 'border', 'title', 'titleColor', 'sub');
-    $thing = $isBug ? 'bug report' : 'idea';
+    $thing = $isBug ? 'fault report' : 'idea';
     $b = match ($rawStatus) {
         'done' => $banner('#ECFDF5', '#059669', $isBug ? "It's fixed" : "It's live", '#065F46', 'released.'),
         'investigating' => $banner('#F0F9FF', '#0284C7', "We're looking into it", '#075985', 'being investigated.'),
-        'confirmed' => $banner('#FFF7ED', '#EA580C', 'Bug confirmed', '#9A3412', 'on our list to fix.'),
+        'confirmed' => $banner('#FFF7ED', '#EA580C', 'Fault confirmed', '#9A3412', 'on our list to fix.'),
         'planned' => $banner('#EFF6FF', '#2563EB', "We're going to do this", '#1E40AF', 'planned.'),
         'in_development' => $banner('#EFF6FF', '#2563EB', 'Being worked on', '#1E40AF', 'in development.'),
         'scheduled' => $banner('#F5F3FF', '#7C3AED', 'Planned for an update', '#5B21B6', 'scheduled.'),

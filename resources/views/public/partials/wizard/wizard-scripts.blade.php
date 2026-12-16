@@ -1227,6 +1227,7 @@
     let siteLoading = false;
     let siteLoadSeq = 0; // the latest site load; older ones are dropped
     let lane = null; // 'change' | 'content' | 'issue', chosen at step 2
+    let issueKind = null; // 'bug' | 'idea' for the issue lane, from the option chosen at step 2
     // A new page on a site with no content designer: the change lane, for a page
     // that doesn't exist yet, chosen from the "Something new" card.
     let newPage = false;
@@ -1236,14 +1237,27 @@
         return !!opt && opt.dataset.contentDesigner === '1';
     }
 
-    // The card a lane is chosen from: a new page is chosen from "Something new".
+    // The option a lane is chosen from: a new page is chosen from "Add something
+    // new", and the issue lane from "Report something that's broken" (a bug) or
+    // "Suggest an improvement" (an idea).
     function laneCard() {
-        return newPage ? 'content' : lane;
+        if (newPage) return 'content';
+        if (lane === 'issue') return issueKind === 'idea' ? 'idea' : 'issue';
+        return lane;
     }
 
     function chooseLaneCard(card) {
         if (card === 'content' && !siteHasContentDesigner()) setLane('change', true);
+        else if (card === 'issue' || card === 'idea') chooseIssue(card === 'idea' ? 'idea' : 'bug');
         else setLane(card);
+    }
+
+    function chooseIssue(kind) {
+        // Coming to "broken" afresh asks the page-fix question again.
+        if (lane !== 'issue' || issueKind !== kind) setBrokenCheck(null);
+        issueKind = kind;
+        setLane('issue');
+        applyIssueKind(kind);
     }
 
     // The page types someone can start a new page as: the site's own, less any
@@ -1262,7 +1276,6 @@
         if (newPage) return laneTitles.newPage;
         return laneTitles[lane] || laneTitles.change;
     }
-    let issueKind = null; // 'bug' | 'idea', chosen at step 2 for the issue lane
     let problemsShownFor = null; // the step whose validation messages are on screen
     let problemSeq = 0;
     const INVALID_CLASS = 'aria-[invalid=true]:border-urgent';
@@ -1287,10 +1300,10 @@
     };
 
     const laneTitles = {
-        change:  ['Select site', "What you're working on", 'Describe changes', 'Check questions', 'Your details', 'Review & submit'],
-        content: ['Select site', "What you're working on", 'The brief', 'What it is and where it lives', 'Your details', 'Review & submit'],
-        issue:   ['Select site', "What you're working on", 'Tell us about it', 'Where it is', 'Your details', 'Review & submit'],
-        newPage: ['Select site', "What you're working on", 'Write the page', 'Check questions', 'Your details', 'Review & submit'],
+        change:  ['Select site', 'What you need', 'Describe changes', 'Check questions', 'Your details', 'Review & submit'],
+        content: ['Select site', 'What you need', 'The brief', 'What it is and where it lives', 'Your details', 'Review & submit'],
+        issue:   ['Select site', 'What you need', 'Tell us about it', 'Where it is', 'Your details', 'Review & submit'],
+        newPage: ['Select site', 'What you need', 'Write the page', 'Check questions', 'Your details', 'Review & submit'],
     };
 
     const stepTitles = laneTitles.change;
@@ -1676,11 +1689,21 @@
             const title = el.querySelector('.lane-title');
             if (title) title.classList.toggle('text-primary', on);
         });
+        // "Suggest an improvement" is a quiet line, not a card, until it's chosen.
+        document.querySelectorAll('.lane-option-quiet').forEach(el => {
+            const on = el.dataset.lane === laneCard();
+            el.classList.toggle('border-primary', on);
+            el.classList.toggle('bg-primary/5', on);
+            el.classList.toggle('border-transparent', !on);
+            const input = el.querySelector('input[name="wizard_lane"]');
+            if (input) input.checked = on;
+        });
+        document.getElementById('switchedToFix').classList.add('hidden');
         document.getElementById('lanePickerWrap').classList.toggle('hidden', next !== 'change' || newPage);
         document.getElementById('laneNewPage').classList.toggle('hidden', !newPage);
         if (newPage) renderNewPageTypes();
         document.getElementById('laneContentPreview').classList.toggle('hidden', next !== 'content');
-        document.getElementById('laneIssueChoice').classList.toggle('hidden', next !== 'issue');
+        document.getElementById('brokenCheck').classList.toggle('hidden', !(next === 'issue' && issueKind === 'bug'));
         if (next !== 'change' || newPage) {
             selectedPage = null;
             document.getElementById('pageUrlInput').value = '';
@@ -1699,18 +1722,49 @@
         return lane === 'issue';
     }
 
-    // The two kinds share steps 3 and 4; this shows the questions for one.
-    function applyIssueKind(kind) {
-        issueKind = kind;
-        const bug = kind !== 'idea';
-        document.querySelectorAll('input[name="issue_kind"]').forEach(r => {
-            r.checked = r.value === kind;
-            const card = r.closest('.issue-kind-option');
+    // "Is it the information on the page that's wrong?", asked before a bug
+    // report: wrong information is a page fix, which goes through approval.
+    function setBrokenCheck(value) {
+        document.querySelectorAll('input[name="broken_check"]').forEach(r => {
+            r.checked = r.value === value;
+            const card = r.closest('.broken-check-option');
             card.classList.toggle('border-primary', r.checked);
             card.classList.toggle('bg-primary/5', r.checked);
             card.classList.toggle('border-line', !r.checked);
             card.classList.toggle('bg-white', !r.checked);
         });
+    }
+
+    function switchToPageFix() {
+        setBrokenCheck(null);
+        chooseLaneCard('change');
+        const note = document.getElementById('switchedToFix');
+        note.classList.remove('hidden');
+        note.textContent = "That's a page fix, so we've switched you to \"Fix or update a page\". Choose the page below.";
+        // The radio that was answered is now hidden, so focus moves to the page list.
+        const target = document.getElementById('pageSearchWrap').classList.contains('hidden')
+            ? document.querySelector('#pageList input')
+            : document.getElementById('pageSearch');
+        target?.focus();
+    }
+
+    document.querySelectorAll('input[name="broken_check"]').forEach(r => {
+        r.addEventListener('change', function () {
+            if (!this.checked) return;
+            if (this.value === 'content') {
+                switchToPageFix();
+                return;
+            }
+            setBrokenCheck(this.value);
+            checkStepValid();
+            saveState();
+        });
+    });
+
+    // The two kinds share steps 3 and 4; this shows the questions for one.
+    function applyIssueKind(kind) {
+        issueKind = kind;
+        const bug = kind !== 'idea';
         document.getElementById('issueBugFields').classList.toggle('hidden', !bug);
         document.getElementById('issueIdeaFields').classList.toggle('hidden', bug);
         document.getElementById('issueBugExtras').classList.toggle('hidden', !bug);
@@ -1734,15 +1788,6 @@
             ? 'A picture of what you saw saves more back-and-forth than anything else.'
             : 'A sketch, a screenshot of something similar, or a document.';
     }
-
-    document.querySelectorAll('input[name="issue_kind"]').forEach(r => {
-        r.addEventListener('change', function () {
-            if (!this.checked) return;
-            applyIssueKind(this.value);
-            checkStepValid();
-            saveState();
-        });
-    });
 
     document.querySelectorAll('input[name="issue_where"]').forEach(r => {
         r.addEventListener('change', function () {
@@ -1857,7 +1902,7 @@
     }));
     issueDropzone.addEventListener('drop', e => uploadBriefFiles([...e.dataTransfer.files]));
 
-    document.querySelectorAll('.lane-option').forEach(el => {
+    document.querySelectorAll('.lane-option, .lane-option-quiet').forEach(el => {
         el.addEventListener('click', () => chooseLaneCard(el.dataset.lane));
         // Arrow keys move between the (visually hidden) radios without a click.
         el.querySelector('input[name="wizard_lane"]')?.addEventListener('change', function () {
@@ -2351,7 +2396,7 @@
     function laneProblems(add) {
         if (lane === null) {
             const first = document.querySelector('input[name="wizard_lane"]');
-            add(first, "Choose what you're working on", { anchor: first.closest('.grid') });
+            add(first, 'Choose what you need', { anchor: first.closest('.grid') });
         }
     }
 
@@ -2412,7 +2457,7 @@
                 break;
             case 2:
                 laneProblems(add);
-                if (lane === 'issue') choose('issue_kind', 'issueKindGroup', 'Say whether something is broken or you have an idea');
+                if (lane === 'issue' && issueKind === 'bug') choose('broken_check', 'brokenCheckGroup', "Say whether it's the information on the page that's wrong");
                 break;
             case 3:
                 need('issueSummary', issueKind === 'idea' ? 'Say what you would like, in a sentence' : "Say what's wrong, in a sentence");
@@ -3156,7 +3201,7 @@
         const pageCardLine = newPage
             ? `New page: ${esc(document.getElementById('newPageTitle').value.trim())} <span class="text-ink-3">(${esc(cptTabLabel(getCurrentCptSlug() || 'page'))})</span>`
             : lane === 'content' ? 'New content'
-            : lane === 'issue' ? (issueKind === 'idea' ? 'An idea to improve the site' : "Something's broken")
+            : lane === 'issue' ? (issueKind === 'idea' ? 'An idea to improve the site' : "Something that's broken")
             : null;
         const isStructured = lane === 'change' && hasRichContentAreas();
 
@@ -3568,6 +3613,7 @@
                 },
                 contentType: document.querySelector('input[name="content_type"]:checked')?.value || null,
                 issueKind,
+                brokenCheck: document.querySelector('input[name="broken_check"]:checked')?.value || null,
                 issue: {
                     summary: document.getElementById('issueSummary').value,
                     whatHappened: document.getElementById('bugWhatHappened').value,
@@ -3703,6 +3749,11 @@
     }
 
     function applyDraft(d) {
+        if (d.lane === 'issue') {
+            // Drafts from before the options were reworded may not say which kind.
+            issueKind = d.issueKind === 'idea' ? 'idea' : 'bug';
+            setBrokenCheck(issueKind === 'bug' && d.brokenCheck === 'fault' ? 'fault' : null);
+        }
         if (d.lane) setLane(d.lane, !!d.newPage);
 
         if (d.lane === 'change' && d.newPage) {
@@ -3750,7 +3801,7 @@
         }
 
         if (d.lane === 'issue') {
-            if (d.issueKind) setChecked(document.querySelector(`input[name="issue_kind"][value="${d.issueKind}"]`));
+            applyIssueKind(issueKind);
             const i = d.issue || {};
             setText(document.getElementById('issueSummary'), i.summary);
             setText(document.getElementById('bugWhatHappened'), i.whatHappened);

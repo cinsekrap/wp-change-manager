@@ -7,16 +7,17 @@
         <button type="button" id="step2ChangeSite" class="text-sm text-primary underline">Change</button>
     </div>
 
-    <h2 class="text-[22px] font-[680] tracking-[-0.015em] text-ink mb-2">What are you working on?</h2>
-    <p class="text-sm text-ink-3 mb-4">These ask you different things, so it's worth getting right. You can go back and switch.</p>
+    <h2 class="text-[22px] font-[680] tracking-[-0.015em] text-ink mb-4">What do you need?</h2>
 
+    {{-- Each option is worded so that something wrong on a page reads as a page
+         fix, never as something broken: a broken report skips approval. --}}
     <div class="grid grid-cols-1 gap-3 mb-6">
         <label class="lane-option flex items-center gap-4 p-5 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="change">
             <input type="radio" name="wizard_lane" value="change" class="sr-only">
             <span class="type-icon type-change size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4z"/></svg></span>
             <span class="min-w-0">
-            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">A page that already exists</span>
-            <span class="block text-sm text-ink-3">Wording, images, contact details or links that need updating.</span>
+            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Fix or update a page</span>
+            <span class="block text-sm text-ink-3">Something on a page is wrong, out of date or missing: a phone number, opening times, wording, a link or a picture.</span>
             </span>
         </label>
 
@@ -24,8 +25,8 @@
             <input type="radio" name="wizard_lane" value="content" class="sr-only">
             <span class="type-icon type-content size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 5v14M5 12h14"/></svg></span>
             <span class="min-w-0">
-            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Something new</span>
-            <span id="laneContentDesc" class="block text-sm text-ink-3">Content that doesn't exist yet (this might be for one website, or to be used across many).</span>
+            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Add something new</span>
+            <span id="laneContentDesc" class="block text-sm text-ink-3">A page or content that doesn't exist yet, for this website or to be used across several.</span>
             </span>
         </label>
 
@@ -33,32 +34,42 @@
             <input type="radio" name="wizard_lane" value="issue" class="sr-only">
             <span class="type-icon type-bug size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg></span>
             <span class="min-w-0">
-            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Something's not working, or an idea</span>
-            <span class="block text-sm text-ink-3">Report a problem with the website, or suggest a way to improve it.</span>
+            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Report something that's broken</span>
+            <span class="block text-sm text-ink-3">A form won't send, a page won't load, or a button or search doesn't work.</span>
             </span>
+        </label>
+
+        {{-- Ideas are rarer than the three above, so they get a quiet line rather than a card. --}}
+        <label class="lane-option-quiet flex items-center gap-2 px-5 py-3 border border-transparent rounded-2xl cursor-pointer text-sm text-ink-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="idea">
+            <input type="radio" name="wizard_lane" value="idea" class="sr-only">
+            <span>Have an idea to make the website better? <span class="lane-title text-primary underline decoration-primary/30 underline-offset-2">Suggest an improvement</span></span>
         </label>
     </div>
 
-    {{-- Bugs and ideas: which of the two, before anything else. --}}
-    <div id="laneIssueChoice" class="hidden">
-        <p id="issueKindLabel" class="field-label">Is something broken, or would you like something added or changed? <span class="text-urgent">*</span></p>
-        <div id="issueKindGroup" class="grid grid-cols-1 gap-3 mt-2" role="radiogroup" aria-labelledby="issueKindLabel">
-            <label class="issue-kind-option flex items-start gap-3 p-4 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40">
-                <input type="radio" name="issue_kind" value="bug" class="mt-1 h-4 w-4 text-primary border-line">
+    {{-- Something broken: one question first, because wrong information on a
+         page is a page fix that has to go through approval. --}}
+    <div id="brokenCheck" class="hidden mb-6">
+        <p id="brokenCheckLabel" class="field-label">Is it the information on the page that's wrong, like the words, a number or a picture? <span class="text-urgent">*</span></p>
+        <div id="brokenCheckGroup" class="grid grid-cols-1 gap-3 mt-2" role="radiogroup" aria-labelledby="brokenCheckLabel">
+            <label class="broken-check-option flex items-start gap-3 p-4 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40">
+                <input type="radio" name="broken_check" value="content" class="mt-1 h-4 w-4 text-primary border-line">
                 <span>
-                    <span class="block text-sm font-semibold text-ink">Something's broken</span>
-                    <span class="block text-xs text-ink-3 mt-1">A page, form, link or feature isn't working as it should.</span>
+                    <span class="block text-sm font-semibold text-ink">Yes, so it's a page fix</span>
+                    <span class="block text-xs text-ink-3 mt-1">We'll take you to choose the page.</span>
                 </span>
             </label>
-            <label class="issue-kind-option flex items-start gap-3 p-4 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40">
-                <input type="radio" name="issue_kind" value="idea" class="mt-1 h-4 w-4 text-primary border-line">
+            <label class="broken-check-option flex items-start gap-3 p-4 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40">
+                <input type="radio" name="broken_check" value="fault" class="mt-1 h-4 w-4 text-primary border-line">
                 <span>
-                    <span class="block text-sm font-semibold text-ink">An idea to improve the site</span>
-                    <span class="block text-xs text-ink-3 mt-1">Something added or changed that would help people using the site.</span>
+                    <span class="block text-sm font-semibold text-ink">No, something doesn't work</span>
+                    <span class="block text-xs text-ink-3 mt-1">A form, button, search or page that isn't working as it should.</span>
                 </span>
             </label>
         </div>
     </div>
+
+    {{-- Shown when the question above moves someone to a page fix. --}}
+    <p id="switchedToFix" class="hidden mb-4 p-4 bg-sunk rounded-2xl text-sm text-ink-2" role="status"></p>
 
     {{-- Change lane: the page picker --}}
     <div id="lanePickerWrap" class="hidden">
