@@ -7,6 +7,26 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 3.1.1
+
+This release fixes blog posts and includes everything from 3.1.0, so the list below is complete if you're updating from 3.0.
+
+### ⚙️ After updating (skip if you did these for 3.1.0)
+- **Tick the sites that have a blog.** Go to Configuration › Sites, edit each site with a blog, and tick "Has a blog". "Submit a blog post" only appears for those sites.
+- **Choose the content type your blog posts use.** Go to Configuration › Content types, edit the one your blogs use, and tick "A blog post" under "Used for new content". On sites without a content designer, blog posts are written into that type's fields. Until one is chosen, people are asked to pick a type themselves.
+
+### Features
+- **Submit a blog post.** Sites with a blog now offer "Submit a blog post". On sites with a content designer, people send the finished post (a title, the post, and any pictures or a document) and it goes straight into the content design queue. It needs no clinical sign-off: the content designer can publish it once it's ready, or send it to a clinician if they want a second opinion. On sites without a content designer, it's sent as a new page with the usual checks and approvers.
+- **"Blog post received" email.** People who send a blog post get their own confirmation email, which you can edit under Configuration › Notifications and SLA › Email templates.
+
+### Improvements
+- **A clearer choice after picking a website.** The options are now "Fix or update a page", "Add something new" and "Report something that's broken", each with examples. Wrong or out-of-date information on a page now goes through the usual checks and approval instead of being reported as a fault. Ideas have moved to a "Suggest an improvement" link below the options.
+- **A quick check before reporting a fault.** Choosing "Report something that's broken" first asks whether it's the information on the page that's wrong. If it is, you're taken to fixing the page instead.
+- People reporting a problem now see "fault report" rather than "bug report", on screen and in their emails.
+
+### Bug Fixes
+- Blog posts can now be published without clinical sign-off. In 3.1.0 they couldn't be marked Live unless approval was overridden.
+
 ## 3.1.0
 
 ### ⚙️ After updating
