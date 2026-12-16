@@ -260,6 +260,22 @@ class NormalizerFormatterTest extends \Monolog\Test\MonologTestCase
         $this->assertEquals('[null]', $res);
     }
 
+    public function testFormatEnumsWithoutBackingValue()
+    {
+        $formatter = new NormalizerFormatter('Y-m-d');
+        $formatted = $formatter->format($this->getRecord(
+            Level::Warning,
+            'foo',
+            channel: 'meh',
+            context: ['unit' => TestUnitEnumNorm::Foo, 'backed' => TestBackedEnumNorm::Bar],
+        ));
+
+        $this->assertSame([
+            'unit' => [TestUnitEnumNorm::class => 'Foo'],
+            'backed' => [TestBackedEnumNorm::class => 'bar'],
+        ], $formatted['context']);
+    }
+
     public function testNormalizeHandleLargeArraysWithExactly1000Items()
     {
         $formatter = new NormalizerFormatter();
@@ -644,6 +660,26 @@ class NormalizerFormatterTest extends \Monolog\Test\MonologTestCase
         ], $result['context']['object']);
     }
 
+    public function testNormalizingIncompleteObjectTriggersNoDeprecation(): void
+    {
+        $object = unserialize('O:17:"Monolog\\TestClass":0:{}');
+
+        $errors = [];
+        set_error_handler(static function (int $level, string $message) use (&$errors): bool {
+            $errors[] = $message;
+
+            return true;
+        });
+
+        try {
+            (new NormalizerFormatter())->format($this->getRecord(context: ['object' => $object]));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $errors);
+    }
+
     public function testMaxTraceLengthDefault()
     {
         $formatter = new NormalizerFormatter();
@@ -744,6 +780,16 @@ class NormalizerFormatterTest extends \Monolog\Test\MonologTestCase
     {
         throw new \RuntimeException('Thrown');
     }
+}
+
+enum TestUnitEnumNorm
+{
+    case Foo;
+}
+
+enum TestBackedEnumNorm: string
+{
+    case Bar = 'bar';
 }
 
 class TestFooNorm

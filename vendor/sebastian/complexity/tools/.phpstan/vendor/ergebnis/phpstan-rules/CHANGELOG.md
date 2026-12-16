@@ -6,7 +6,101 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## Unreleased
 
-For a full diff see [`2.13.1...main`][2.13.1...main].
+For a full diff see [`2.19.0...main`][2.19.0...main].
+
+## [`2.19.0`][2.19.0]
+
+For a full diff see [`2.18.0...2.19.0`][2.18.0...2.19.0].
+
+### Changed
+
+- Allowed installation on PHP 8.7 ([#1192]), by [@localheinz]
+
+## [`2.18.0`][2.18.0]
+
+For a full diff see [`2.17.1...2.18.0`][2.17.1...2.18.0].
+
+### Added
+
+- Added support for PHP 8.6 ([#1186]), by [@localheinz]
+
+## [`2.17.1`][2.17.1]
+
+For a full diff see [`2.17.0...2.17.1`][2.17.0...2.17.1].
+
+### Fixed
+
+- Adjusted `Classes\PHPUnit\Framework\TestCaseWithSuffixRule` to skip the lookup of `PHPUnit\Framework\TestCase` when `phpunit/phpunit` is not installed ([#1182]), by [@konradmichalik]
+
+## [`2.17.0`][2.17.0]
+
+For a full diff see [`2.16.0...2.17.0`][2.16.0...2.17.0].
+
+### Changed
+
+- Adjusted the rules to build their rule definitions once, when they are created, instead of once for every reported error ([#1164]), by [@localheinz]
+- Extracted value objects for the configuration key, description, rationale, tip, parameters, and code samples of rule definitions ([#1165]), by [@localheinz]
+- Extracted a value object for the reference used in links to the documentation of rules, falling back to `main` when no release is installed, which requires `ergebnis/version:^1.4.0` ([#1167]), by [@localheinz]
+- Extracted a value object for the names of parameters of rule definitions ([#1168]), by [@localheinz]
+- Extracted a value object for the examples of parameters of rule definitions ([#1169]), by [@localheinz]
+
+## [`2.16.0`][2.16.0]
+
+For a full diff see [`2.15.0...2.16.0`][2.15.0...2.16.0].
+
+### Added
+
+- Added `PropertyHooks\NoReturnByReferenceRule`, which reports an error when a property hook returns by reference ([#915]), by [@localheinz]
+- Added `PropertyHooks\NoParameterWithNullableTypeDeclarationRule`, which reports an error when a property hook has a parameter with a nullable type declaration ([#1154]), by [@localheinz]
+- Added documentation for every rule in `doc/rules/`, generated from the definitions of the rules ([#1156]), by [@localheinz]
+- Added a rationale to the documentation of every rule and a tip with a link to the documentation to every error reported by a rule, which requires `composer-runtime-api:^2.0.0` ([#1158]), by [@localheinz]
+- Added code samples to the documentation of every rule ([#1159]), by [@localheinz]
+- Added an `ignoreDoctrineEntities` parameter to `Classes\FinalRule` and `Methods\FinalInAbstractClassRule`, which allow requiring Doctrine entities to be `final` when using native lazy objects ([#1162]), by [@localheinz]
+
+### Fixed
+
+- Adjusted `CallLikes\NoNamedArgumentRule` to report named arguments instead of causing an internal error when the invoked method cannot be resolved ([#959]), by [@localheinz]
+- Adjusted the descriptions of rules for methods to match the descriptions of the corresponding rules for arrow functions, closures, and functions ([#1160]), by [@localheinz]
+- Adjusted `Methods\FinalInAbstractClassRule` to no longer ignore Doctrine embeddables, which Doctrine does not extend ([#1163]), by [@localheinz]
+
+## [`2.15.0`][2.15.0]
+
+For a full diff see [`2.14.2...2.15.0`][2.14.2...2.15.0].
+
+### Added
+
+- Added `ArrowFunctions\NoNullableReturnTypeDeclarationRule`, which reports an error when an arrow function has a nullable return type declaration ([#1146]), by [@localheinz]
+- Added `ArrowFunctions\NoParameterWithNullableTypeDeclarationRule`, which reports an error when an arrow function has a parameter with a nullable type declaration ([#1149]), by [@localheinz]
+- Added `ArrowFunctions\NoParameterWithNullDefaultValueRule`, which reports an error when an arrow function has a parameter with `null` as default value ([#1150]), by [@localheinz]
+- Added `ArrowFunctions\NoParameterPassedByReferenceRule`, which reports an error when an arrow function has a parameter that is passed by reference ([#1151]), by [@localheinz]
+
+## [`2.14.2`][2.14.2]
+
+For a full diff see [`2.14.1...2.14.2`][2.14.1...2.14.2].
+
+### Fixed
+
+- Adjusted `rules.neon` to register `Closures\NoParameterWithNullDefaultValueRule` ([#1140]), by [@alfredbez]
+
+## [`2.14.1`][2.14.1]
+
+For a full diff see [`2.14.0...2.14.1`][2.14.0...2.14.1].
+
+### Fixed
+
+- Adjusted `Methods\InvokeParentHookMethodRule` to detect the invocation of a parent hook method in a `finally` block ([#1139]), by [@localheinz]
+
+## [`2.14.0`][2.14.0]
+
+For a full diff see [`2.13.1...2.14.0`][2.13.1...2.14.0].
+
+### Changed
+
+- Allowed installation on PHP 8.6 ([#1101]), by [@localheinz]
+
+### Fixed
+
+- Adjusted `Functions\NoParameterPassedByReferenceRule` to use the appropriate error identifier ([#1036]), by [@Legend999]
 
 ## [`2.13.1`][2.13.1]
 
@@ -217,9 +311,9 @@ For a full diff see [`1.0.0...2.0.0`][1.0.0...2.0.0].
 
 ### Added
 
-- Added `methodsAllowedToUseContainerTypeDeclarations` parameter to allow configuring a list of method names that are allowed to have container parameter type declarations ([#541), by [@localheinz]
-- Allowed disabling rules ([#542), by [@localheinz]
-- Added support for nullable union types ([#543), by [@localheinz]
+- Added `methodsAllowedToUseContainerTypeDeclarations` parameter to allow configuring a list of method names that are allowed to have container parameter type declarations ([#541]), by [@localheinz]
+- Allowed disabling rules ([#542]), by [@localheinz]
+- Added support for nullable union types ([#543]), by [@localheinz]
 
 ### Changed
 
@@ -420,7 +514,7 @@ For a full diff see [`0.10.0...0.11.0`][0.10.0...0.11.0].
 
 ### Added
 
-- Added `Files\DeclareStrictTypesRule`, which reports an error when a PHP file does not have a `declare(strict_types=1)` declaration ([#79]
+- Added `Files\DeclareStrictTypesRule`, which reports an error when a PHP file does not have a `declare(strict_types=1)` declaration ([#79]), by [@dmecke]
 - Added `Expressions\NoEmptyRule`, which reports an error when the language construct `empty()` is used ([#110]), by [@localheinz]
 - Added `Expressions\NoEvalRule`, which reports an error when the language construct `eval()` is used ([#112]), by [@localheinz]
 - Added `Expressions\NoErrorSuppressionRule`, which reports an error when `@` is used to suppress errors ([#113]), by [@localheinz]
@@ -662,7 +756,25 @@ For a full diff see [`362c7ea...0.1.0`][362c7ea...0.1.0].
 [2.11.0...2.12.0]: https://github.com/ergebnis/phpstan-rules/compare/2.11.0...2.12.0
 [2.12.0...2.13.0]: https://github.com/ergebnis/phpstan-rules/compare/2.12.0...2.13.0
 [2.13.0...2.13.1]: https://github.com/ergebnis/phpstan-rules/compare/2.13.0...2.13.1
-[2.13.1...main]: https://github.com/ergebnis/phpstan-rules/compare/2.13.1...main
+[2.13.1...2.14.0]: https://github.com/ergebnis/phpstan-rules/compare/2.13.1...2.14.0
+[2.14.0]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.14.0
+[2.14.0...2.14.1]: https://github.com/ergebnis/phpstan-rules/compare/2.14.0...2.14.1
+[2.14.1]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.14.1
+[2.14.1...2.14.2]: https://github.com/ergebnis/phpstan-rules/compare/2.14.1...2.14.2
+[2.14.2]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.14.2
+[2.14.2...2.15.0]: https://github.com/ergebnis/phpstan-rules/compare/2.14.2...2.15.0
+[2.15.0]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.15.0
+[2.15.0...2.16.0]: https://github.com/ergebnis/phpstan-rules/compare/2.15.0...2.16.0
+[2.16.0]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.16.0
+[2.16.0...2.17.0]: https://github.com/ergebnis/phpstan-rules/compare/2.16.0...2.17.0
+[2.17.0]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.17.0
+[2.17.0...2.17.1]: https://github.com/ergebnis/phpstan-rules/compare/2.17.0...2.17.1
+[2.17.1]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.17.1
+[2.17.1...2.18.0]: https://github.com/ergebnis/phpstan-rules/compare/2.17.1...2.18.0
+[2.18.0]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.18.0
+[2.18.0...2.19.0]: https://github.com/ergebnis/phpstan-rules/compare/2.18.0...2.19.0
+[2.19.0]: https://github.com/ergebnis/phpstan-rules/releases/tag/2.19.0
+[2.19.0...main]: https://github.com/ergebnis/phpstan-rules/compare/2.19.0...main
 
 [#1]: https://github.com/ergebnis/phpstan-rules/pull/1
 [#4]: https://github.com/ergebnis/phpstan-rules/pull/4
@@ -720,13 +832,14 @@ For a full diff see [`362c7ea...0.1.0`][362c7ea...0.1.0].
 [#396]: https://github.com/ergebnis/phpstan-rules/pull/396
 [#496]: https://github.com/ergebnis/phpstan-rules/pull/496
 [#498]: https://github.com/ergebnis/phpstan-rules/pull/498
-[#499]: https://github.com/ergebnis/phpstan-rules/pull/498
+[#499]: https://github.com/ergebnis/phpstan-rules/pull/499
 [#525]: https://github.com/ergebnis/phpstan-rules/pull/525
 [#540]: https://github.com/ergebnis/phpstan-rules/pull/540
 [#541]: https://github.com/ergebnis/phpstan-rules/pull/541
 [#542]: https://github.com/ergebnis/phpstan-rules/pull/542
 [#543]: https://github.com/ergebnis/phpstan-rules/pull/543
 [#567]: https://github.com/ergebnis/phpstan-rules/pull/567
+[#604]: https://github.com/ergebnis/phpstan-rules/pull/604
 [#735]: https://github.com/ergebnis/phpstan-rules/pull/735
 [#862]: https://github.com/ergebnis/phpstan-rules/pull/862
 [#863]: https://github.com/ergebnis/phpstan-rules/pull/863
@@ -747,6 +860,7 @@ For a full diff see [`362c7ea...0.1.0`][362c7ea...0.1.0].
 [#912]: https://github.com/ergebnis/phpstan-rules/pull/912
 [#913]: https://github.com/ergebnis/phpstan-rules/pull/913
 [#914]: https://github.com/ergebnis/phpstan-rules/pull/914
+[#915]: https://github.com/ergebnis/phpstan-rules/pull/915
 [#938]: https://github.com/ergebnis/phpstan-rules/pull/938
 [#939]: https://github.com/ergebnis/phpstan-rules/pull/939
 [#940]: https://github.com/ergebnis/phpstan-rules/pull/940
@@ -758,16 +872,44 @@ For a full diff see [`362c7ea...0.1.0`][362c7ea...0.1.0].
 [#951]: https://github.com/ergebnis/phpstan-rules/pull/951
 [#957]: https://github.com/ergebnis/phpstan-rules/pull/957
 [#958]: https://github.com/ergebnis/phpstan-rules/pull/958
+[#959]: https://github.com/ergebnis/phpstan-rules/pull/959
 [#972]: https://github.com/ergebnis/phpstan-rules/pull/972
 [#977]: https://github.com/ergebnis/phpstan-rules/pull/977
 [#1009]: https://github.com/ergebnis/phpstan-rules/pull/1009
 [#1010]: https://github.com/ergebnis/phpstan-rules/pull/1010
 [#1011]: https://github.com/ergebnis/phpstan-rules/pull/1011
+[#1036]: https://github.com/ergebnis/phpstan-rules/pull/1036
+[#1101]: https://github.com/ergebnis/phpstan-rules/pull/1101
+[#1139]: https://github.com/ergebnis/phpstan-rules/pull/1139
+[#1140]: https://github.com/ergebnis/phpstan-rules/pull/1140
+[#1146]: https://github.com/ergebnis/phpstan-rules/pull/1146
+[#1149]: https://github.com/ergebnis/phpstan-rules/pull/1149
+[#1150]: https://github.com/ergebnis/phpstan-rules/pull/1150
+[#1151]: https://github.com/ergebnis/phpstan-rules/pull/1151
+[#1154]: https://github.com/ergebnis/phpstan-rules/pull/1154
+[#1156]: https://github.com/ergebnis/phpstan-rules/pull/1156
+[#1158]: https://github.com/ergebnis/phpstan-rules/pull/1158
+[#1159]: https://github.com/ergebnis/phpstan-rules/pull/1159
+[#1160]: https://github.com/ergebnis/phpstan-rules/pull/1160
+[#1162]: https://github.com/ergebnis/phpstan-rules/pull/1162
+[#1163]: https://github.com/ergebnis/phpstan-rules/pull/1163
+[#1164]: https://github.com/ergebnis/phpstan-rules/pull/1164
+[#1165]: https://github.com/ergebnis/phpstan-rules/pull/1165
+[#1167]: https://github.com/ergebnis/phpstan-rules/pull/1167
+[#1168]: https://github.com/ergebnis/phpstan-rules/pull/1168
+[#1169]: https://github.com/ergebnis/phpstan-rules/pull/1169
+[#1182]: https://github.com/ergebnis/phpstan-rules/pull/1182
+[#1186]: https://github.com/ergebnis/phpstan-rules/pull/1186
+[#1192]: https://github.com/ergebnis/phpstan-rules/pull/1192
 
+[@alfredbez]: https://github.com/alfredbez
 [@cosmastech]: https://github.com/cosmastech
+[@dmecke]: https://github.com/dmecke
 [@enumag]: https://github.com/enumag
 [@ergebnis]: https://github.com/ergebnis
 [@Great-Antique]: https://github.com/Great-Antique
+[@konradmichalik]: https://github.com/konradmichalik
+[@Legend999]: https://github.com/Legend999
 [@localheinz]: https://github.com/localheinz
 [@manuelkiessling]: https://github.com/manuelkiessling
 [@nunomaduro]: https://github.com/nunomaduro
