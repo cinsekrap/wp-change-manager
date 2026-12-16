@@ -30,6 +30,16 @@
             </span>
         </label>
 
+        {{-- Only for a site with a blog. --}}
+        <label id="laneBlogCard" class="lane-option hidden flex items-center gap-4 p-5 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="blog">
+            <input type="radio" name="wizard_lane" value="blog" class="sr-only">
+            <span class="type-icon type-content size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg></span>
+            <span class="min-w-0">
+            <span class="block text-[17px] font-[650] text-ink lane-title mb-0.5">Submit a blog post</span>
+            <span class="block text-sm text-ink-3">You've written a post for this website's blog.</span>
+            </span>
+        </label>
+
         <label class="lane-option flex items-center gap-4 p-5 border border-line rounded-2xl bg-white cursor-pointer transition-colors hover:border-primary/40 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2" data-lane="issue">
             <input type="radio" name="wizard_lane" value="issue" class="sr-only">
             <span class="type-icon type-bug size-11 shrink-0 rounded-xl"><svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg></span>
@@ -173,16 +183,18 @@
     {{-- A new page on a site with no content designer: the requester writes the
          copy, so it goes as a change request for a page that doesn't exist yet. --}}
     <div id="laneNewPage" class="hidden space-y-4">
+        {{-- A blog post on such a site is the same thing: a new page of the blog's
+             type, whose words the requester has written. The script swaps the wording. --}}
         <div class="rounded-2xl bg-sunk p-5 text-sm text-ink-2">
-            <p class="font-semibold text-ink">A new page, in your words</p>
-            <p class="mt-1">This website doesn't have a content designer, so you write the copy. Say what kind of page it is and give it a title; next, you'll add the copy for each part of the page.</p>
+            <p id="newPageIntroTitle" class="font-semibold text-ink">A new page, in your words</p>
+            <p id="newPageIntroText" class="mt-1">This website doesn't have a content designer, so you write the copy. Say what kind of page it is and give it a title; next, you'll add the copy for each part of the page.</p>
         </div>
-        <div>
+        <div id="newPageCptWrap">
             <label for="newPageCpt" class="field-label">What kind of page is it? <span class="text-urgent">*</span></label>
             <select id="newPageCpt" class="field-input"><option value="">Choose…</option></select>
         </div>
         <div>
-            <label for="newPageTitle" class="field-label">Page title <span class="text-urgent">*</span></label>
+            <label for="newPageTitle" id="newPageTitleLabel" class="field-label">Page title <span class="text-urgent">*</span></label>
             <input type="text" id="newPageTitle" maxlength="200" autocomplete="off" placeholder="For example, Our podiatry clinic" class="field-input">
         </div>
     </div>

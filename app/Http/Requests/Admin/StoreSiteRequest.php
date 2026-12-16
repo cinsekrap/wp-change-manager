@@ -24,6 +24,7 @@ class StoreSiteRequest extends FormRequest
             'default_assignee_id' => 'nullable|exists:users,id',
             'requires_approval' => 'boolean',
             'has_content_designer' => 'boolean',
+            'has_blog' => 'boolean',
             'is_active' => 'boolean',
         ];
     }
@@ -52,6 +53,9 @@ class StoreSiteRequest extends FormRequest
         // site's content designer away.
         if ($this->has('has_content_designer')) {
             $data['has_content_designer'] = $this->boolean('has_content_designer');
+        }
+        if ($this->has('has_blog')) {
+            $data['has_blog'] = $this->boolean('has_blog');
         }
 
         return $data;

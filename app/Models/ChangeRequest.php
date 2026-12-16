@@ -429,6 +429,12 @@ class ChangeRequest extends Model
         return $this->request_type === 'access';
     }
 
+    /** A finished blog post, sent for the content designer to publish. */
+    public function isBlogPost(): bool
+    {
+        return $this->isContentRequest() && $this->content_type === 'blog_post';
+    }
+
     /** A bug report or an idea for one of the websites. */
     public function isIssue(): bool
     {

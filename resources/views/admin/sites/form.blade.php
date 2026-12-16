@@ -85,6 +85,18 @@
                 </div>
                 <p class="text-xs text-gray-500 mt-1 ml-6">When ticked, new content for this site starts as a brief for the content designer. When not, people asking for a new page write its copy themselves, and it's sent as a change request with the usual turnaround and approvers.</p>
             </div>
+
+            {{-- Offers "Submit a blog post" in the wizard. A sitemap can't tell us:
+                 WordPress posts often sit at the top level, like pages. --}}
+            <div class="pt-3 border-t border-gray-100">
+                <div class="flex items-center">
+                    <input type="hidden" name="has_blog" value="0">
+                    <input type="checkbox" name="has_blog" id="has_blog" value="1" {{ old('has_blog', $site->has_blog ?? false) ? 'checked' : '' }}
+                        class="h-4 w-4 text-primary border-gray-300 rounded">
+                    <label for="has_blog" class="ml-2 text-sm text-gray-700">Has a blog</label>
+                </div>
+                <p class="text-xs text-gray-500 mt-1 ml-6">When ticked, people can submit a finished blog post for this site. With a content designer, it goes straight into the content design queue with no approval. Without one, it's sent as a new page with the usual approvers, using the page type set for blog posts under Page types.</p>
+            </div>
         </x-admin.form-section>
 
         {{-- Default Assignee --}}
