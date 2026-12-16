@@ -1015,33 +1015,25 @@ class AuthMiddlewareTest extends TestCase
         }
     }
 
-    public function testDigestTemporarySinkUsesConfiguredStreamFactory(): void
+    public function testDigestPreemptiveRejectionDoesNotWriteChallengeBodyToUserSink(): void
     {
-        $sink = \tempnam(\sys_get_temp_dir(), 'guzzle-auth-sink');
-        self::assertIsString($sink);
+        $sink = Psr7\Utils::streamFor('');
 
-        try {
-            $factory = new Psr17SpyFactory();
-            $mock = new MockHandler([
-                new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
-                new Response(200, [], 'ok'),
-            ]);
-            $client = new Client(['handler' => self::handlerWithAuth($mock)]);
+        $mock = new MockHandler([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="one", qop="auth"']),
+            new Response(200),
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="two", qop="auth"'], 'challenge'),
+            new Response(200, [], 'ok'),
+        ]);
+        $client = new Client(['handler' => self::handlerWithAuth($mock)]);
 
-            $response = $client->get('http://example.com', [
-                'auth' => ['a', 'b', 'digest'],
-                'sink' => $sink,
-                'stream_factory' => $factory,
-            ]);
+        $client->get('http://example.com', ['auth' => ['a', 'b', 'digest']]);
+        $client->get('http://example.com', [
+            'auth' => ['a', 'b', 'digest'],
+            'sink' => $sink,
+        ]);
 
-            self::assertSame(200, $response->getStatusCode());
-            self::assertSame(2, $factory->createStreamFromResourceCalls);
-            self::assertSame('ok', \file_get_contents($sink));
-        } finally {
-            if (\file_exists($sink)) {
-                \unlink($sink);
-            }
-        }
+        self::assertSame('ok', (string) $sink);
     }
 
     public function testDigestRestoredResourceSinkDetachesOnClose(): void
@@ -1152,6 +1144,35 @@ class AuthMiddlewareTest extends TestCase
                 \fclose($sink);
             }
         }
+    }
+
+    public function testDigestWritesSinkOnceWhenHandlerForwardsToClientWithDigestAuth(): void
+    {
+        $sink = Psr7\Utils::streamFor('');
+
+        $mock = new MockHandler([
+            new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
+            new Response(200, [], 'ok'),
+        ]);
+        $inner = new Client([
+            'handler' => self::handlerWithAuth($mock),
+            'auth' => ['a', 'b', 'digest'],
+        ]);
+        $handler = static function (RequestInterface $request, array $options) use ($inner) {
+            unset($options['handler']);
+
+            return $inner->sendAsync($request, $options);
+        };
+        $stack = new HandlerStack($handler);
+        $stack->push(Middleware::auth(), 'auth');
+        $client = new Client(['handler' => $stack]);
+
+        $client->get('http://example.com', [
+            'auth' => ['a', 'b', 'digest'],
+            'sink' => $sink,
+        ]);
+
+        self::assertSame('ok', (string) $sink);
     }
 
     public function testDigestRetriesDoNotReapplyDelay(): void
@@ -1347,6 +1368,127 @@ class AuthMiddlewareTest extends TestCase
             if (\file_exists($sink)) {
                 \unlink($sink);
             }
+        }
+    }
+
+    public function testDigestKeepsSinkOnResponseExceptionWithoutBody(): void
+    {
+        $sink = \tempnam(\sys_get_temp_dir(), 'guzzle-auth-sink');
+        self::assertIsString($sink);
+        \file_put_contents($sink, 'earlier');
+
+        try {
+            $mock = new MockHandler([
+                new Response(401, ['WWW-Authenticate' => 'Digest realm="test", nonce="abc", qop="auth"'], 'challenge'),
+                static function (RequestInterface $request): ResponseException {
+                    return new ResponseException(
+                        'response failed',
+                        $request,
+                        new Response(200)
+                    );
+                },
+            ]);
+            $client = new Client(['handler' => self::handlerWithAuth($mock)]);
+
+            try {
+                $client->get('http://example.com', [
+                    'auth' => ['a', 'b', 'digest'],
+                    'sink' => $sink,
+                ]);
+
+                self::fail('Expected ResponseException.');
+            } catch (ResponseException $e) {
+                self::assertSame('response failed', $e->getMessage());
+                self::assertSame('earlier', \file_get_contents($sink));
+            }
+        } finally {
+            if (\file_exists($sink)) {
+                \unlink($sink);
+            }
+        }
+    }
+
+    public function testDigestSinkFailureDoesNotReplaceResponseExceptionWithoutBody(): void
+    {
+        $sink = \sys_get_temp_dir().'/guzzle-auth-missing-'.\bin2hex(\random_bytes(4)).'/error.txt';
+        $mock = new MockHandler([
+            static function (RequestInterface $request): ResponseTimeoutException {
+                return new ResponseTimeoutException(
+                    'response timed out',
+                    $request,
+                    new Response(200)
+                );
+            },
+        ]);
+        $client = new Client(['handler' => self::handlerWithAuth($mock)]);
+
+        try {
+            $client->get('http://example.com', [
+                'auth' => ['a', 'b', 'digest'],
+                'sink' => $sink,
+            ]);
+
+            self::fail('Expected ResponseTimeoutException.');
+        } catch (ResponseTimeoutException $e) {
+            self::assertSame('response timed out', $e->getMessage());
+        }
+    }
+
+    public function testDigestUnreadableBodyDoesNotReplaceResponseException(): void
+    {
+        $body = Psr7\Utils::streamFor('partial');
+        $body->close();
+        $mock = new MockHandler([
+            static function (RequestInterface $request) use ($body): ResponseTimeoutException {
+                return new ResponseTimeoutException(
+                    'response timed out',
+                    $request,
+                    new Response(200, [], $body)
+                );
+            },
+        ]);
+        $client = new Client(['handler' => self::handlerWithAuth($mock)]);
+
+        try {
+            $client->get('http://example.com', [
+                'auth' => ['a', 'b', 'digest'],
+                'sink' => Psr7\Utils::streamFor(''),
+            ]);
+
+            self::fail('Expected ResponseTimeoutException.');
+        } catch (ResponseTimeoutException $e) {
+            self::assertSame('response timed out', $e->getMessage());
+        }
+    }
+
+    public function testDigestBodySizeErrorPropagates(): void
+    {
+        $previous = new \Error('size bug');
+        $body = Psr7\FnStream::decorate(Psr7\Utils::streamFor('partial'), [
+            'getSize' => static function () use ($previous): ?int {
+                throw $previous;
+            },
+        ]);
+        $mock = new MockHandler([
+            static function (RequestInterface $request) use ($body): ResponseTimeoutException {
+                return new ResponseTimeoutException(
+                    'response timed out',
+                    $request,
+                    new Response(200, [], $body)
+                );
+            },
+        ]);
+        $client = new Client(['handler' => self::handlerWithAuth($mock)]);
+
+        try {
+            $client->get('http://example.com', [
+                'auth' => ['a', 'b', 'digest'],
+                'sink' => Psr7\Utils::streamFor(''),
+            ]);
+
+            self::fail('Expected Error.');
+        } catch (\Error $e) {
+            self::assertSame($previous, $e);
         }
     }
 

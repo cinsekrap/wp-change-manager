@@ -48,6 +48,28 @@ class JsonFormatterTest extends MonologTestCase
         $this->assertEquals('{"message":"test","context":{},"level":300,"level_name":"WARNING","channel":"test","datetime":"'.$record->datetime->format('Y-m-d\TH:i:s.uP').'","extra":{}}', $formatter->format($record));
     }
 
+    public function testFormatUsesRfc5424LevelWhenOptedIn()
+    {
+        $formatter = new JsonFormatter(JsonFormatter::BATCH_MODE_JSON, false);
+        $formatter->useRfc5424Level();
+        $record = $this->getRecord(Level::Warning);
+
+        $decoded = json_decode($formatter->format($record), true);
+        $this->assertSame(4, $decoded['level']);
+        $this->assertSame('WARNING', $decoded['level_name']);
+
+        $batch = json_decode($formatter->formatBatch([
+            $this->getRecord(Level::Debug),
+            $this->getRecord(Level::Emergency),
+        ]), true);
+        $this->assertSame(7, $batch[0]['level']);
+        $this->assertSame(0, $batch[1]['level']);
+
+        $formatter->useRfc5424Level(false);
+        $decoded = json_decode($formatter->format($record), true);
+        $this->assertSame(300, $decoded['level']);
+    }
+
     /**
      * @covers Monolog\Formatter\JsonFormatter::format
      */
@@ -371,6 +393,26 @@ class JsonFormatterTest extends MonologTestCase
         self::assertSame('{"message":"test","context":{"object":{"__PHP_Incomplete_Class_Name":"Monolog\\\\TestClass"}},"level":300,"level_name":"WARNING","channel":"test","datetime":"2022-02-22T00:00:00+00:00","extra":{}}'."\n", $result);
     }
 
+    public function testNormalizingIncompleteObjectTriggersNoDeprecation(): void
+    {
+        $object = unserialize('O:17:"Monolog\\TestClass":0:{}');
+
+        $errors = [];
+        set_error_handler(static function (int $level, string $message) use (&$errors): bool {
+            $errors[] = $message;
+
+            return true;
+        });
+
+        try {
+            (new JsonFormatter())->format($this->getRecord(context: ['object' => $object]));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $errors);
+    }
+
     public function testEmptyContextAndExtraFieldsCanBeIgnored()
     {
         $formatter = new JsonFormatter(JsonFormatter::BATCH_MODE_JSON, true, true);
@@ -407,6 +449,24 @@ class JsonFormatterTest extends MonologTestCase
 
         $this->assertSame(
             '{"message":"Testing","context":{"public":{"foo":"fooValue"},"private":{},"withToStringAndJson":["json serialized"],"withToString":"stringified"},"level":100,"level_name":"DEBUG","channel":"test","datetime":"2022-02-22T00:00:00+00:00","extra":{}}'."\n",
+            $record
+        );
+    }
+
+    public function testFormatEnumsWithoutBackingValue()
+    {
+        $formatter = new JsonFormatter();
+
+        $record = $formatter->format($this->getRecord(
+            Level::Debug,
+            'Testing',
+            channel: 'test',
+            datetime: new \DateTimeImmutable('2022-02-22 00:00:00'),
+            context: ['unit' => TestJsonUnitEnum::Foo, 'backed' => TestJsonBackedEnum::Bar],
+        ));
+
+        $this->assertSame(
+            '{"message":"Testing","context":{"unit":"Foo","backed":"bar"},"level":100,"level_name":"DEBUG","channel":"test","datetime":"2022-02-22T00:00:00+00:00","extra":{}}'."\n",
             $record
         );
     }
@@ -467,4 +527,14 @@ class TestJsonNormWithFailingToString
     {
         throw new Exception('Whatever');
     }
+}
+
+enum TestJsonUnitEnum
+{
+    case Foo;
+}
+
+enum TestJsonBackedEnum: string
+{
+    case Bar = 'bar';
 }
