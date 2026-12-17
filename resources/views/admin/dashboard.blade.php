@@ -293,7 +293,7 @@
                 <dd class="page-title mt-1">{{ $approvals['responded'] }}</dd>
             </div>
             <div>
-                <dt class="text-xs font-semibold text-ink-3">Rejected or changes asked</dt>
+                <dt class="text-xs font-semibold text-ink-3">Declined or changes asked</dt>
                 <dd class="text-2xl font-semibold {{ $approvals['rejected'] ? 'text-you' : 'text-ink' }} mt-1">{{ $approvals['rejected'] }}</dd>
             </div>
         </dl>

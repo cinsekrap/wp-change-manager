@@ -212,17 +212,17 @@ class ContentLaneWorkflowTest extends TestCase
             ->assertSee('Your notes have gone to the person writing this copy');
     }
 
-    public function test_a_change_request_is_still_declined_when_an_approver_rejects_it(): void
+    public function test_a_change_request_is_declined_when_an_approver_declines_it(): void
     {
         $request = $this->contentAwaitingApproval();
         $request->updateQuietly(['request_type' => 'change', 'status' => 'referred', 'page_url' => '/a-page']);
 
         $this->post(route('approval.respond', $request->approvers->first()->token), [
-            'status' => 'rejected',
+            'status' => 'declined',
             'notes' => 'No.',
         ]);
 
-        // The change lane is unchanged: a rejection there ends the request.
+        // Declining a change request ends it.
         $this->assertSame('declined', $request->fresh()->status);
         $this->assertNotNull($request->fresh()->rejection_reason);
         Mail::assertNotSent(ContentRevisionNeeded::class);

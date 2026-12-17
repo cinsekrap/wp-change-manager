@@ -146,7 +146,7 @@ class DashboardController extends Controller
                 ? round($decisions->map(fn ($d) => max(0, Carbon::parse($d->asked_at ?? $d->responded_at)->diffInHours($d->responded_at, false)) / 24)->avg(), 1)
                 : null,
             'responded' => $decisions->count(),
-            'rejected' => $decisions->where('status', 'rejected')->count(),
+            'rejected' => $decisions->whereIn('status', ['rejected', 'declined'])->count(),
         ];
 
         // Access requests: training turnaround (approved -> trained)

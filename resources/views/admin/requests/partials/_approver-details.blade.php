@@ -76,11 +76,17 @@
                     : 'Recorded against this approver only.';
                 $rejectConfirm = $rejectionMoves ? 'Send the copy back to '.$designer.' to revise?' : '';
             } else {
-                $rejectLabel = $rejectionMoves ? 'Record rejection and decline request' : 'Record rejection';
+                $who = $requester ?: 'the requester';
+                $rejectLabel = $rejectionMoves ? 'Record and send back to '.$who : 'Record changes asked for';
                 $rejectHelp = $rejectionMoves
+                    ? 'Emails '.$who.' these notes so they can update the request. Every approver is asked again once they have.'
+                    : 'Recorded against this approver only.';
+                $rejectConfirm = $rejectionMoves ? 'Send '.$changeRequest->reference.' back to '.$who.' for changes?' : '';
+                $declineLabel = $rejectionMoves ? 'Record and decline request' : 'Record decline';
+                $declineHelp = $rejectionMoves
                     ? 'This declines the whole request'.($requester ? ' and emails '.$requester.'.' : '. There is no requester to email.')
                     : 'Recorded against this approver only.';
-                $rejectConfirm = $rejectionMoves ? 'Decline '.$changeRequest->reference.($requester ? ' and email '.$requester : '').'?' : '';
+                $declineConfirm = $rejectionMoves ? 'Decline '.$changeRequest->reference.($requester ? ' and email '.$requester : '').'?' : '';
             }
         @endphp
         <details class="mt-2" @if($errors->has('responded_at')) open @endif>
@@ -89,13 +95,21 @@
               data-decision-form
               data-reject-label="{{ $rejectLabel }}"
               data-reject-help="{{ $rejectHelp }}"
-              data-reject-confirm="{{ $rejectConfirm }}">
+              data-reject-confirm="{{ $rejectConfirm }}"
+              @unless($isContent)
+              data-decline-label="{{ $declineLabel }}"
+              data-decline-help="{{ $declineHelp }}"
+              data-decline-confirm="{{ $declineConfirm }}"
+              @endunless>
             @csrf @method('PATCH')
             <div class="flex gap-2">
                 <select name="status" required aria-label="Decision" class="flex-1 px-2 py-1 border border-gray-300 rounded text-xs focus:ring-2 focus:ring-primary/15 focus:border-primary">
                     <option value="">Decision...</option>
                     <option value="approved">Approved</option>
-                    <option value="rejected">{{ $isContent ? 'Asked for changes' : 'Rejected' }}</option>
+                    <option value="rejected">Asked for changes</option>
+                    @unless($isContent)
+                    <option value="declined">Declined</option>
+                    @endunless
                 </select>
                 <input type="datetime-local" name="responded_at" aria-label="Response date" value="{{ now()->format('Y-m-d\TH:i') }}" required
                     min="{{ $approver->created_at->format('Y-m-d\TH:i') }}" max="{{ now()->format('Y-m-d\TH:i') }}"
@@ -106,7 +120,7 @@
             @unless($isContent)
                 <label class="flex items-center space-x-1.5 cursor-pointer">
                     <input type="checkbox" name="share_details" value="1" class="h-3 w-3 text-primary border-gray-300 rounded">
-                    <span class="text-[10px] text-gray-500">Share approver name with requester</span>
+                    <span class="text-[10px] text-gray-500">Share approver name with the requester</span>
                 </label>
             @endunless
             <p class="text-xs text-gray-600 hidden" data-decision-help></p>

@@ -84,18 +84,32 @@ class ApprovalTokenPageTest extends TestCase
             ->assertDontSee('Reason for rejection');
     }
 
-    public function test_change_requests_keep_their_decline_wording(): void
+    public function test_change_requests_offer_approve_ask_for_changes_and_decline(): void
     {
         $request = $this->changeAwaitingApproval();
         $approver = $this->approverFor($request);
 
         $this->get(route('approval.show', $approver->token))
             ->assertSuccessful()
-            ->assertSee('Reject')
-            ->assertSee('Rejecting this request will decline it.')
+            ->assertSee('id="declineBtn"', false)
+            ->assertSee('Ask for changes')
+            ->assertSee('Declining ends this request.')
+            ->assertSee('who can update their request', false)
+            ->assertSee('value="declined"', false)
             ->assertSee('Share my name with the requester', false)
-            ->assertDontSee('Ask for changes')
             ->assertDontSee('name="content_hash"', false);
+    }
+
+    public function test_content_offers_no_decline(): void
+    {
+        $request = $this->contentAwaitingApproval();
+        $approver = $this->approverFor($request);
+
+        $this->get(route('approval.show', $approver->token))
+            ->assertSuccessful()
+            ->assertSee('Ask for changes')
+            ->assertDontSee('id="declineBtn"', false)
+            ->assertDontSee('value="declined"', false);
     }
 
     public function test_the_content_form_carries_a_fingerprint_of_the_copy_it_shows(): void
