@@ -39,7 +39,7 @@
     <div id="govExistingChecks" class="mt-3 space-y-2">
         <label class="flex items-start space-x-2 cursor-pointer">
             <input type="checkbox" class="gov-check mt-0.5 h-4 w-4 text-primary border-line rounded accent-primary">
-            <span class="text-sm text-ink-2">This is the page I want to change. If it wasn't in the list, I pasted its address rather than picking another page.</span>
+            <span class="text-sm text-ink-2">This is the page I want to change.</span>
         </label>
         <label class="flex items-start space-x-2 cursor-pointer">
             <input type="checkbox" class="gov-check mt-0.5 h-4 w-4 text-primary border-line rounded accent-primary">

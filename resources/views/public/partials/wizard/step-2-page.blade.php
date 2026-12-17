@@ -94,23 +94,6 @@
         <div id="pageList" role="radiogroup" aria-label="Choose the page to change" class="max-h-64 overflow-y-auto border border-line rounded-lg divide-y divide-line-soft"></div>
         <p id="pageListStatus" class="sr-only" role="status"></p>
 
-        {{-- The sitemap can miss pages. Rather than pick the nearest one, paste its address. --}}
-        <div id="pageNotListed" class="mt-3">
-            <button type="button" id="pageUrlToggle" aria-expanded="false" aria-controls="pageUrlWrap"
-                class="text-sm text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-current">Can't find it? Paste the page address</button>
-            <div id="pageUrlWrap" class="hidden mt-3 p-4 bg-sunk border border-line rounded-lg">
-                <label for="pageUrlInput" class="field-label">Page address</label>
-                <p id="pageUrlHelp" class="field-help">Open the page in your browser and copy the address from the top of the window. It must be a page on <span class="page-url-domain font-medium"></span>.</p>
-                <input type="url" id="pageUrlInput" inputmode="url" autocomplete="off" placeholder="https://" aria-describedby="pageUrlHelp"
-                    class="field-input bg-white">
-                <p class="mt-3 text-sm text-ink-2">
-                    {{-- No address here: the alert inbox is internal and was never
-                         chosen to be published on a public page. --}}
-                    Still stuck? Contact the web team.
-                </p>
-            </div>
-        </div>
-
         <div id="blockedCptMessage" class="hidden mt-4 p-5 bg-you-soft border-2 border-you/30 rounded-xl">
             <div class="flex items-start space-x-3">
                 <svg class="w-6 h-6 text-you flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>

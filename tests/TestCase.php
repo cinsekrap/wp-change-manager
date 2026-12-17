@@ -26,4 +26,16 @@ abstract class TestCase extends BaseTestCase
 
         return $user;
     }
+
+    /**
+     * Put a page in a site's page list: a change request can only be for a
+     * listed page.
+     */
+    protected function listPage(int $siteId, string $url, ?string $title = null, string $cpt = 'page'): \App\Models\SitemapPage
+    {
+        return \App\Models\SitemapPage::firstOrCreate(
+            ['site_id' => $siteId, 'url' => $url],
+            ['page_title' => $title, 'cpt_slug' => $cpt],
+        );
+    }
 }
