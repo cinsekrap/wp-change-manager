@@ -63,17 +63,20 @@ class ApprovalPanelTest extends TestCase
             ->assertSee('id="approvalsBody" class="hidden', false);
     }
 
-    public function test_a_rejection_on_a_change_says_it_declines_and_emails_the_requester(): void
+    public function test_a_change_offers_asking_for_changes_and_declining_separately(): void
     {
         $request = $this->request();
         $request->approvers()->create(['name' => 'Sam Lee', 'email' => 'sam@example.com', 'token' => 'tok']);
         $this->loginAsAdmin();
 
         $this->get(route('admin.requests.show', $request))
-            ->assertSee('data-reject-label="Record rejection and decline request"', false)
+            ->assertSee('<option value="rejected">Asked for changes</option>', false)
+            ->assertSee('<option value="declined">Declined</option>', false)
+            ->assertSee('data-reject-label="Record and send back to Tom Wright"', false)
+            ->assertSee('data-decline-label="Record and decline request"', false)
             ->assertSee('declines the whole request and emails Tom Wright', false)
-            ->assertSee('data-reject-confirm="Decline '.$request->reference, false)
-            ->assertSee('Share approver name with requester');
+            ->assertSee('data-decline-confirm="Decline '.$request->reference, false)
+            ->assertSee('Share approver name with the requester');
     }
 
     public function test_content_asks_for_changes_rather_than_rejecting(): void
@@ -86,8 +89,9 @@ class ApprovalPanelTest extends TestCase
             ->assertSee('<option value="rejected">Asked for changes</option>', false)
             ->assertSee('Record and return to the content designer')
             ->assertSee('It is not declined.')
-            ->assertDontSee('Record rejection and decline request')
-            ->assertDontSee('Share approver name with requester');
+            ->assertDontSee('<option value="declined">', false)
+            ->assertDontSee('Record and decline request')
+            ->assertDontSee('Share approver name with the requester');
     }
 
     public function test_content_that_was_sent_back_reads_asked_for_changes(): void

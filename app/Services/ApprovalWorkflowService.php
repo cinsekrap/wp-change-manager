@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\AccessGranted;
 use App\Mail\ApprovalDeclined;
 use App\Mail\ApprovalRequested;
+use App\Mail\ClarificationRequested;
 use App\Mail\ContentChangesAsked;
 use App\Mail\ContentRevisionNeeded;
 use App\Mail\GroupApprovalSatisfied;
@@ -80,10 +81,10 @@ class ApprovalWorkflowService
         ChangeRequestApprover $approver,
         ?string $previousStatus = null,
     ): void {
-        $said = match (true) {
-            $approver->status === 'approved' => 'approved',
-            $changeRequest->isContentRequest() => 'asked for changes to',
-            default => 'rejected',
+        $said = match ($approver->status) {
+            'approved' => 'approved',
+            'declined' => 'declined',
+            default => 'asked for changes to',
         };
         $recordedBy = $approver->recorded_by ? auth()->user()?->name : null;
 
@@ -252,13 +253,17 @@ class ApprovalWorkflowService
     }
 
     /**
-     * Handle rejection of a change request by an approver.
+     * An approver asked for changes.
      *
-     * Builds the rejection reason, declines the request, logs the status
-     * change, and sends notifications to both the requester and any
-     * remaining pending approvers.
+     * Content goes back to the designer who wrote it, keeping the brief and the
+     * work already done: a clinician turning down copy is saying it is not
+     * safe as written, not that the page should not exist.
      *
-     * @param  int|null  $userId  The admin user ID who recorded the rejection (null for public responses)
+     * Any other request goes back to the requester, with the approver's notes,
+     * to update on the clarification page. Once they reply, every approver is
+     * asked again about the updated request (see reaskApprovers).
+     *
+     * @param  int|null  $userId  The admin user ID who recorded it (null for public responses)
      */
     public static function handleRejection(
         ChangeRequest $changeRequest,
@@ -267,75 +272,177 @@ class ApprovalWorkflowService
         bool $shareDetails,
         ?int $userId = null,
     ): void {
-        $rejectionReason = $shareDetails
-            ? "Declined by {$approver->name}: {$notes}"
-            : ($notes ?: 'Rejected by approver.');
+        if (! $changeRequest->isContentRequest()) {
+            static::askRequesterForChanges($changeRequest, $approver, $notes, $shareDetails, $userId);
 
-        // Record where it actually came from — content requests are declined from
-        // awaiting_approval, not referred.
+            return;
+        }
+
         $oldStatus = $changeRequest->status;
 
-        // A clinician turning down copy is saying it is not safe as written, not
-        // that the page should not exist. Content goes back to the designer who
-        // wrote it, keeping the brief and the work already done.
-        // Declining outright stays available as a deliberate status change.
-        $newStatus = $changeRequest->isContentRequest() ? 'in_progress' : 'declined';
-
         $changeRequest->update([
-            'status' => $newStatus,
-            // Only a decline carries a reason; revision feedback lives on the
-            // approver's row and in the note below.
-            'rejection_reason' => $newStatus === 'declined' ? $rejectionReason : null,
+            'status' => 'in_progress',
+            // Revision feedback lives on the approver's row and in history.
+            'rejection_reason' => null,
         ]);
 
         ChangeRequestStatusLog::create([
             'change_request_id' => $changeRequest->id,
             'user_id' => $userId,
             'old_status' => $oldStatus,
-            'new_status' => $newStatus,
+            'new_status' => 'in_progress',
         ]);
 
-        // History shows the request for changes from recordDecision(), so it
-        // is not written down a second time here.
-        if ($changeRequest->isContentRequest()) {
-            // The designer wrote the copy and is the only person who can act on
-            // the feedback. Nobody was telling them.
-            EmailLog::dispatch(
-                $changeRequest->assignee?->email,
-                new ContentRevisionNeeded($changeRequest, $approver),
-                $changeRequest,
-            );
-        }
+        // The designer wrote the copy and is the only person who can act on
+        // the feedback. History shows the request for changes from
+        // recordDecision(), so it is not written down a second time here.
+        EmailLog::dispatch(
+            $changeRequest->assignee?->email,
+            new ContentRevisionNeeded($changeRequest, $approver),
+            $changeRequest,
+        );
 
         // Whoever asked for it, if anyone did — content the team started itself
         // has no requester.
         EmailLog::dispatch(
             $changeRequest->requester_email,
-            new RequestStatusChanged($changeRequest, $oldStatus, $newStatus),
+            new RequestStatusChanged($changeRequest, $oldStatus, 'in_progress'),
             $changeRequest,
         );
 
-        // Clear the other pending approvers' tokens so stale links can't be
-        // used and the request leaves their queues. On a change request their
-        // approval is no longer needed at all. On content it is still needed,
-        // for the revised copy: whoever had this version is told a colleague
-        // asked for changes and that the new version will come to them. Anyone
-        // never sent it has nothing to be told about.
+        // Whoever had this version is told a colleague asked for changes and
+        // that the new version will come to them; their link is withdrawn.
+        // Anyone never sent it has nothing to be told about.
         $pendingApprovers = $changeRequest->approvers()
             ->where('status', 'pending')
             ->where('id', '!=', $approver->id)
             ->get();
 
         foreach ($pendingApprovers as $pending) {
-            if ($changeRequest->isContentRequest()) {
-                if ($pending->isOutForDecision() && $pending->email) {
-                    EmailLog::dispatch(
-                        $pending->email,
-                        new ContentChangesAsked($changeRequest, $pending, $approver),
-                        $changeRequest,
-                    );
-                }
-            } elseif ($pending->email) {
+            if ($pending->isOutForDecision() && $pending->email) {
+                EmailLog::dispatch(
+                    $pending->email,
+                    new ContentChangesAsked($changeRequest, $pending, $approver),
+                    $changeRequest,
+                );
+            }
+
+            $pending->update(['token' => null]);
+        }
+    }
+
+    /**
+     * Send a change or access request back to its requester with the
+     * approver's notes. It waits at awaiting_user, so the SLA clock stops,
+     * and resumes where it was once they reply. The other approvers keep
+     * their links, but the approval page tells them it is being updated
+     * until it comes back to them.
+     */
+    private static function askRequesterForChanges(
+        ChangeRequest $changeRequest,
+        ChangeRequestApprover $approver,
+        ?string $notes,
+        bool $shareDetails,
+        ?int $userId,
+    ): void {
+        $who = $shareDetails ? $approver->name : 'An approver';
+        $message = trim("{$who} asked for changes before approving this:\n\n".($notes ?: 'No notes given.'));
+        $oldStatus = $changeRequest->status;
+
+        $changeRequest->update([
+            'status' => 'awaiting_user',
+            'clarification_message' => $message,
+            'clarification_requested_at' => now(),
+        ]);
+
+        ChangeRequestStatusLog::create([
+            'change_request_id' => $changeRequest->id,
+            'user_id' => $userId,
+            'old_status' => $oldStatus,
+            'new_status' => 'awaiting_user',
+        ]);
+
+        EmailLog::dispatch(
+            $changeRequest->requester_email,
+            new ClarificationRequested($changeRequest),
+            $changeRequest,
+        );
+    }
+
+    /**
+     * A requester has updated their request after an approver asked for
+     * changes. Everyone's earlier answer was about the old version, so every
+     * approver is asked again about this one. Returns how many were emailed.
+     */
+    public static function reaskApprovers(ChangeRequest $changeRequest): int
+    {
+        $emailed = 0;
+
+        foreach ($changeRequest->approvers()->get() as $approver) {
+            if (! $approver->isPending()) {
+                $approver->update([
+                    'status' => 'pending',
+                    'notes' => null,
+                    'responded_at' => null,
+                    'requested_at' => null,
+                    'recorded_by' => null,
+                    'token' => ChangeRequestApprover::generateToken(),
+                ]);
+            }
+
+            if (static::emailApprover($changeRequest, $approver->fresh())) {
+                $emailed++;
+            }
+        }
+
+        return $emailed;
+    }
+
+    /**
+     * An approver declined a change or access request outright. It is closed
+     * with their reason, the requester is told, and the other approvers are
+     * told their answer is no longer needed.
+     *
+     * @param  int|null  $userId  The admin user ID who recorded it (null for public responses)
+     */
+    public static function handleDecline(
+        ChangeRequest $changeRequest,
+        ChangeRequestApprover $approver,
+        ?string $notes,
+        bool $shareDetails,
+        ?int $userId = null,
+    ): void {
+        $oldStatus = $changeRequest->status;
+
+        $changeRequest->update([
+            'status' => 'declined',
+            'rejection_reason' => $shareDetails
+                ? "Declined by {$approver->name}: {$notes}"
+                : ($notes ?: 'Declined by an approver.'),
+        ]);
+
+        ChangeRequestStatusLog::create([
+            'change_request_id' => $changeRequest->id,
+            'user_id' => $userId,
+            'old_status' => $oldStatus,
+            'new_status' => 'declined',
+        ]);
+
+        EmailLog::dispatch(
+            $changeRequest->requester_email,
+            new RequestStatusChanged($changeRequest, $oldStatus, 'declined'),
+            $changeRequest,
+        );
+
+        // Clear the other pending approvers' tokens so stale links can't be
+        // used and the request leaves their queues.
+        $pendingApprovers = $changeRequest->approvers()
+            ->where('status', 'pending')
+            ->where('id', '!=', $approver->id)
+            ->get();
+
+        foreach ($pendingApprovers as $pending) {
+            if ($pending->email) {
                 EmailLog::dispatch(
                     $pending->email,
                     new ApprovalDeclined($changeRequest, $pending),
