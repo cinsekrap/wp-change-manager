@@ -164,6 +164,7 @@ class ContentRequestController extends Controller
             // The copy itself is kept and offered for moving into the new fields.
             if ($changeRequest->contentCptType()?->id !== $oldPageType) {
                 $changeRequest->draft_fields = null;
+                $changeRequest->draft_field_config = null;
             }
 
             $changeRequest->save();

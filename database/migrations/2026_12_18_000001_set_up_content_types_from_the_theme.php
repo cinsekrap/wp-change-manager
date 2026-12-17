@@ -6,9 +6,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Every content type the websites' theme defines, with the sections people can
- * ask to change, replacing sections set up by hand. A section a saved content
- * draft still holds copy in is kept as it was. Types the theme doesn't define
- * are left alone.
+ * ask to change, replacing sections set up by hand. Content drafts already
+ * written into the old sections keep them as their own version. Types the
+ * theme doesn't define are left alone.
  *
  * A new install has no types yet; its seeder sets these up instead.
  */

@@ -12,9 +12,9 @@ use Illuminate\Support\Facades\DB;
  * from the first part of its address. Settings, layout switches, filters and
  * video-host details are left out: requesters never change those.
  *
- * Applying it replaces each type's sections with these, except a section a
- * saved content draft still holds copy in. That one stays exactly as it was,
- * so no draft loses anything or changes shape.
+ * Applying it replaces each type's sections with these. A content draft
+ * already written into the old ones keeps them as its own version, so it opens
+ * exactly as before (see DraftSections).
  */
 class ThemeContentTypes
 {
@@ -41,98 +41,19 @@ class ThemeContentTypes
                 continue;
             }
 
-            $old = json_decode($existing->form_config ?? 'null', true)['content_areas'] ?? [];
-            $areas = self::keepingDrafts($type['areas'], $old, self::sectionsInUse($existing));
+            DraftSections::keepFor(
+                json_decode($existing->content_kinds ?? 'null', true) ?: [],
+                json_decode($existing->form_config ?? 'null', true)['content_areas'] ?? [],
+            );
 
             DB::table('cpt_types')->where('id', $existing->id)->update([
-                'form_config' => json_encode(['content_areas' => $areas]),
+                'form_config' => json_encode(['content_areas' => $type['areas']]),
                 'sort_order' => $order++,
                 'updated_at' => now(),
             ]);
         }
 
         self::sortListedPages();
-    }
-
-    /**
-     * Names of the sections that hold copy in a content draft written into
-     * this type.
-     */
-    private static function sectionsInUse(object $type): array
-    {
-        $kinds = json_decode($type->content_kinds ?? 'null', true) ?: [];
-        if (! $kinds) {
-            return [];
-        }
-
-        $names = [];
-        DB::table('change_requests')
-            ->whereIn('content_type', $kinds)
-            ->whereNotNull('draft_fields')
-            ->orderBy('id')
-            ->select(['id', 'draft_fields'])
-            ->chunkById(200, function ($rows) use (&$names) {
-                foreach ($rows as $row) {
-                    foreach (json_decode($row->draft_fields, true) ?: [] as $name => $value) {
-                        if (self::holdsCopy($value)) {
-                            $names[$name] = true;
-                        }
-                    }
-                }
-            });
-
-        return array_keys($names);
-    }
-
-    private static function holdsCopy(mixed $value): bool
-    {
-        if (is_array($value)) {
-            foreach ($value as $part) {
-                if (self::holdsCopy($part)) {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        return is_string($value) ? trim($value) !== '' : $value !== null;
-    }
-
-    /**
-     * The theme's sections, with any old section a draft still uses kept as it
-     * was: in place of a theme section of the same name but another shape, or
-     * added at the end when the theme has no section by that name.
-     */
-    public static function keepingDrafts(array $new, array $old, array $inUse): array
-    {
-        $oldByName = collect($old)->keyBy('name');
-
-        foreach ($inUse as $name) {
-            $before = $oldByName->get($name);
-            if (! $before) {
-                continue;
-            }
-
-            $index = collect($new)->search(fn ($area) => $area['name'] === $name);
-            if ($index === false) {
-                $new[] = $before;
-            } elseif (self::shape($new[$index]) !== self::shape($before)) {
-                $new[$index] = $before;
-            }
-        }
-
-        return array_values($new);
-    }
-
-    /** What decides how a section's saved copy is stored. */
-    private static function shape(array $area): array
-    {
-        return [
-            $area['type'] ?? 'text',
-            ! empty($area['repeatable']),
-            array_column($area['sub_fields'] ?? [], 'name'),
-        ];
     }
 
     /**

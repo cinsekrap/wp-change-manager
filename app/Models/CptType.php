@@ -25,6 +25,29 @@ class CptType extends Model
             ->first(fn (self $type) => in_array($kind, $type->content_kinds ?? [], true));
     }
 
+    /**
+     * Drafts already written into this type's sections keep them when they
+     * change, or when the type stops being the one their kind is written into.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (self $type) {
+            if ($type->isDirty('form_config') || $type->isDirty('content_kinds')) {
+                $type->keepDraftSections();
+            }
+        });
+
+        static::deleting(fn (self $type) => $type->keepDraftSections());
+    }
+
+    private function keepDraftSections(): void
+    {
+        $before = json_decode((string) $this->getRawOriginal('form_config'), true)['content_areas'] ?? [];
+        $kinds = json_decode((string) $this->getRawOriginal('content_kinds'), true) ?: [];
+
+        \App\Support\DraftSections::keepFor($kinds, $before);
+    }
+
     protected function casts(): array
     {
         return [
