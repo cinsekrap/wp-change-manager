@@ -10,8 +10,9 @@ use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
- * When the page isn't in the site's list, the requester pastes its address.
- * It must be on the chosen site, and has no title of its own.
+ * A change is to a page in the site's list, and nothing else. Pasting an
+ * address for a page the list missed was removed: people used it to send the
+ * wrong page, or a document of changes in place of the request.
  */
 class WizardPageNotListedTest extends TestCase
 {
@@ -32,7 +33,6 @@ class WizardPageNotListedTest extends TestCase
             'site_id' => $site->id,
             'page_url' => $url,
             'page_title' => 'Something the browser made up',
-            'page_entered' => true,
             'cpt_slug' => 'page',
             'requester_name' => 'Sam Carer',
             'requester_email' => 'sam@example.com',
@@ -40,33 +40,13 @@ class WizardPageNotListedTest extends TestCase
         ], $overrides);
     }
 
-    public function test_a_pasted_address_on_the_site_is_stored_as_the_page_without_a_title(): void
-    {
-        $site = $this->site();
-
-        $this->postJson('/submit', $this->payload($site, 'https://community.example/clinics/saturday'))->assertSuccessful();
-
-        $request = ChangeRequest::firstOrFail();
-        $this->assertSame('https://community.example/clinics/saturday', $request->page_url);
-        $this->assertNull($request->page_title);
-    }
-
-    public function test_a_subdomain_of_the_site_is_accepted(): void
-    {
-        $site = $this->site();
-
-        $this->postJson('/submit', $this->payload($site, 'http://www.community.example/a-page'))->assertSuccessful();
-    }
-
-    public function test_an_address_on_another_site_is_refused(): void
+    public function test_a_page_that_is_not_in_the_list_is_refused(): void
     {
         $site = $this->site();
 
         foreach ([
+            'https://community.example/clinics/saturday',
             'https://elsewhere.example/page',
-            'https://community.example.evil.test/page',
-            'https://notcommunity.example/page',
-            'ftp://community.example/page',
         ] as $url) {
             $this->postJson('/submit', $this->payload($site, $url))
                 ->assertStatus(422)
@@ -76,6 +56,39 @@ class WizardPageNotListedTest extends TestCase
         $this->assertSame(0, ChangeRequest::count());
     }
 
+    public function test_the_old_pasted_flag_gets_nothing_through(): void
+    {
+        $site = $this->site();
+
+        $this->postJson('/submit', $this->payload($site, 'https://community.example/clinics/saturday', ['page_entered' => true]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('page_url');
+    }
+
+    public function test_a_page_listed_for_another_site_is_refused(): void
+    {
+        $site = $this->site();
+        $other = $this->site('other.example');
+        $this->listPage($other->id, 'https://other.example/page', 'Other page');
+
+        $this->postJson('/submit', $this->payload($site, 'https://other.example/page'))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('page_url');
+    }
+
+    public function test_a_listed_page_takes_its_title_and_type_from_the_list(): void
+    {
+        $site = $this->site();
+        $this->listPage($site->id, 'https://community.example/opening-times', 'Opening times', 'services');
+
+        $this->postJson('/submit', $this->payload($site, 'https://community.example/opening-times'))->assertSuccessful();
+
+        $request = ChangeRequest::firstOrFail();
+        $this->assertSame('Opening times', $request->page_title);
+        $this->assertSame('services', $request->cpt_slug);
+    }
+
+    /** Still how a fault report or idea checks the page it names. */
     public function test_the_domain_check_matches_how_sites_are_recorded(): void
     {
         $this->assertTrue(SubmissionController::isOnSite('https://example.org/x', 'www.example.org'));
@@ -86,24 +99,13 @@ class WizardPageNotListedTest extends TestCase
         $this->assertFalse(SubmissionController::isOnSite('javascript:alert(1)', 'example.org'));
     }
 
-    public function test_pages_chosen_from_the_list_are_unaffected(): void
-    {
-        $site = $this->site();
-
-        $this->postJson('/submit', $this->payload($site, '/opening-times', ['page_entered' => false, 'page_title' => 'Opening times']))
-            ->assertSuccessful();
-
-        $this->assertSame('Opening times', ChangeRequest::firstOrFail()->page_title);
-    }
-
-    public function test_the_wizard_offers_the_paste_route_and_says_who_to_contact(): void
+    public function test_the_wizard_has_no_paste_route(): void
     {
         $this->site();
 
         $this->get('/')->assertSuccessful()
-            ->assertSee("Can't find it? Paste the page address", false)
-            ->assertSee('id="pageUrlInput"', false)
-            ->assertSee('Contact the web team.');
+            ->assertDontSee('Paste the page address')
+            ->assertDontSee('id="pageUrlInput"', false);
     }
 
     public function test_the_internal_alert_inbox_is_never_published(): void

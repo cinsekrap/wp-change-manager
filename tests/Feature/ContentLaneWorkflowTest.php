@@ -77,6 +77,7 @@ class ContentLaneWorkflowTest extends TestCase
     public function test_a_change_request_still_auto_refers(): void
     {
         $site = $this->siteWithApprovers();
+        $this->listPage($site->id, '/contact-us', 'Contact us', 'pages');
 
         $this->postJson('/submit', [
             'site_id' => $site->id,

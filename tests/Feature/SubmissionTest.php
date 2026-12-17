@@ -25,7 +25,7 @@ class SubmissionTest extends TestCase
             'is_active' => true,
         ]);
 
-        return array_merge([
+        $data = array_merge([
             'site_id' => $site->id,
             'page_url' => 'https://example.com/about',
             'page_title' => 'About Us',
@@ -45,6 +45,9 @@ class SubmissionTest extends TestCase
                 ],
             ],
         ], $overrides);
+        $this->listPage($site->id, $data['page_url'], $data['page_title'] ?? null, $data['cpt_slug'] ?? 'page');
+
+        return $data;
     }
 
     public function test_can_submit_change_request(): void
@@ -204,6 +207,7 @@ class SubmissionTest extends TestCase
             ],
         ]);
 
+        $this->listPage($site->id, 'https://approval.com/page');
         $data = [
             'site_id' => $site->id,
             'page_url' => 'https://approval.com/page',
@@ -240,6 +244,7 @@ class SubmissionTest extends TestCase
             ],
         ]);
 
+        $this->listPage($site->id, 'https://approval.com/page');
         $data = [
             'site_id' => $site->id,
             'page_url' => 'https://approval.com/page',

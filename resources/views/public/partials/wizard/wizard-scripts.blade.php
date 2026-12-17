@@ -188,7 +188,6 @@
         const selfService = mode === 'self_service';
         document.getElementById('pageSearchWrap').classList.toggle('hidden', selfService);
         document.getElementById('pageList').classList.toggle('hidden', selfService);
-        document.getElementById('pageNotListed').classList.toggle('hidden', selfService);
 
         syncNavForAccessForm();
         checkStepValid();
@@ -1463,7 +1462,7 @@
         const href = pageHref(page.url);
         link.classList.toggle('hidden', !href);
         if (href) link.href = href;
-        link.textContent = page.title ? 'Open the page in a new tab' : 'Open the address you pasted in a new tab';
+        link.textContent = 'Open the page in a new tab';
 
         const remembered = !!selectedPage && govAckFor === selectedPage.url;
         govChecks.forEach(c => { c.checked = remembered; });
@@ -1635,7 +1634,6 @@
         // A page from the previous site would otherwise ride along unseen.
         if (changed) {
             selectedPage = null;
-            document.getElementById('pageUrlInput').value = '';
             // The content's main home follows the new site until it's chosen again.
             delete document.getElementById('contentHomeSite').dataset.chosen;
         }
@@ -1741,7 +1739,6 @@
         document.getElementById('brokenCheck').classList.toggle('hidden', !(next === 'issue' && issueKind === 'bug'));
         if (next !== 'change' || newPage) {
             selectedPage = null;
-            document.getElementById('pageUrlInput').value = '';
             markSelectedPage();
         }
         governancePassed = false;
@@ -2222,16 +2219,9 @@
 
     document.getElementById('pageSearch').addEventListener('input', filterPages);
 
-    // ---- "Can't find it? Paste the page address" ----
-    const pageUrlInput = document.getElementById('pageUrlInput');
-    const pageUrlToggle = document.getElementById('pageUrlToggle');
-    const pageUrlWrap = document.getElementById('pageUrlWrap');
-
-    function showPageUrlField(show) {
-        pageUrlWrap.classList.toggle('hidden', !show);
-        pageUrlToggle.setAttribute('aria-expanded', show ? 'true' : 'false');
-        document.querySelectorAll('.page-url-domain').forEach(el => { el.textContent = selectedSiteDomain(); });
-    }
+    // ---- Addresses typed for a fault report or an idea ----
+    // A change is only ever to a page from the site's list; there is no
+    // pasting an address for one.
 
     // A bare "www.example.org/page" is what people often copy; read it as https.
     function normalisePastedUrl(value) {
@@ -2256,32 +2246,6 @@
         }
         return null;
     }
-
-    // Typing an address replaces any page picked from the list.
-    function applyPastedUrl() {
-        const raw = pageUrlInput.value.trim();
-        if (raw && !pastedUrlProblem(raw)) {
-            selectedPage = {
-                id: null,
-                url: new URL(normalisePastedUrl(raw)).href,
-                title: '',
-                cpt_slug: selectedCpt || 'page',
-                entered: true,
-            };
-        } else if (raw || (selectedPage && selectedPage.entered)) {
-            selectedPage = null;
-        }
-        markSelectedPage();
-        refreshAllContentAreaFields();
-        updateBlockedState();
-    }
-
-    pageUrlToggle.addEventListener('click', () => {
-        const open = pageUrlWrap.classList.contains('hidden');
-        showPageUrlField(open);
-        if (open) pageUrlInput.focus();
-    });
-    pageUrlInput.addEventListener('input', applyPastedUrl);
 
     // Step 5 inputs
     ['requesterName', 'requesterEmail'].forEach(id => {
@@ -2626,13 +2590,8 @@
                 } else if (isCurrentCptSelfService()) {
                     add(document.getElementById('ssReason'), "This type of page isn't changed through requests. Use the access form instead.", { inline: false });
                 } else if (selectedPage === null) {
-                    const pasted = pageUrlInput.value.trim();
-                    if (pasted) {
-                        add(pageUrlInput, pastedUrlProblem(pasted) || 'Check the page address');
-                    } else {
-                        const first = list.querySelector('input[name="wizard_page"]') || document.getElementById('pageSearch');
-                        add(first, "Choose the page you want to change, or paste its address if it isn't listed", { anchor: list });
-                    }
+                    const first = list.querySelector('input[name="wizard_page"]') || document.getElementById('pageSearch');
+                    add(first, 'Choose the page you want to change', { anchor: list });
                 }
                 break;
             }
@@ -3178,11 +3137,7 @@
         selectedCpt = cpt;
         // A page picked under another tab would otherwise keep deciding the
         // request mode via getCurrentCptSlug — drop it when it no longer fits.
-        if (selectedPage && selectedPage.entered) {
-            // A pasted address has no type of its own; it takes the tab's.
-            selectedPage.cpt_slug = cpt || 'page';
-            refreshAllContentAreaFields();
-        } else if (selectedPage && cpt && selectedPage.cpt_slug !== cpt) {
+        if (selectedPage && cpt && selectedPage.cpt_slug !== cpt) {
             selectedPage = null;
             refreshAllContentAreaFields();
         }
@@ -3222,7 +3177,7 @@
         if (selectedCpt) pages = pages.filter(p => p.cpt_slug === selectedCpt);
         if (search) pages = pages.filter(p => (p.page_title || '').toLowerCase().includes(search) || (p.url || '').toLowerCase().includes(search));
 
-        const none = "No pages match. If the page isn't listed, paste its address below.";
+        const none = "No pages match. Try another word, or check you've chosen the right website.";
         if (status) status.textContent = pages.length === 0 ? none : `${pages.length} ${pages.length === 1 ? 'page' : 'pages'} listed.`;
 
         if (pages.length === 0) {
@@ -3249,9 +3204,6 @@
                     title: el.dataset.title,
                     cpt_slug: el.dataset.cpt,
                 };
-                // A page from the list replaces any address that was pasted.
-                pageUrlInput.value = '';
-                showPageUrlField(false);
                 markSelectedPage();
                 refreshAllContentAreaFields();
                 updateBlockedState();
@@ -3311,7 +3263,7 @@
 
         const pageLine = !selectedPage ? ''
             : selectedPage.title ? esc(selectedPage.title) + ' — ' + esc(selectedPage.url)
-            : esc(selectedPage.url) + ' <span class="text-ink-3">(address you pasted)</span>';
+            : esc(selectedPage.url);
         let html = reviewCard('Website and page', 'page', `
                 <p class="text-sm text-ink">${esc(siteName)}</p>
                 <p class="text-sm text-ink-2 break-words">${pageCardLine || pageLine}</p>`);
@@ -3527,7 +3479,6 @@
             site_id: parseInt(isNew ? contentHomeId() : document.getElementById('siteSelect').value),
             page_url: isNew ? 'new-content' : newPage ? 'new-page' : (selectedPage ? selectedPage.url : ''),
             page_title: isNew ? null : newPage ? document.getElementById('newPageTitle').value.trim() : (selectedPage ? (selectedPage.title || null) : null),
-            page_entered: !isNew && !newPage && !!(selectedPage && selectedPage.entered),
             cpt_slug: isNew ? 'content' : newPage ? getCurrentCptSlug() : (selectedPage ? selectedPage.cpt_slug : (getCurrentCptSlug() || 'page')),
             is_new_page: isNew || newPage,
             request_type: isNew ? 'content' : 'change',
@@ -3562,7 +3513,6 @@
             Object.assign(payload, {
                 page_url: issuePageUrl(),
                 page_title: null,
-                page_entered: false,
                 cpt_slug: 'issue',
                 is_new_page: false,
                 request_type: issueKind,
@@ -3896,12 +3846,10 @@
             }
         } else if (d.lane === 'change') {
             if (d.selectedCpt && (siteData.cpts || []).includes(d.selectedCpt)) selectCpt(d.selectedCpt);
+            // A draft from before pasted addresses were removed may hold one;
+            // it isn't in the list, so it isn't brought back.
             const page = d.selectedPage;
-            if (page && page.entered) {
-                showPageUrlField(true);
-                pageUrlInput.value = page.url;
-                applyPastedUrl();
-            } else if (page) {
+            if (page && !page.entered) {
                 const found = (siteData.pages || []).find(p => p.url === page.url);
                 if (found) {
                     selectedPage = { id: found.id, url: found.url, title: found.page_title || '', cpt_slug: found.cpt_slug };
