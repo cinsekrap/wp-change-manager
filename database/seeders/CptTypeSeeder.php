@@ -20,5 +20,8 @@ class CptTypeSeeder extends Seeder
         foreach ($types as $type) {
             CptType::updateOrCreate(['slug' => $type['slug']], $type);
         }
+
+        // The theme's own types, with the sections people can ask to change.
+        \App\Support\ThemeContentTypes::apply();
     }
 }
