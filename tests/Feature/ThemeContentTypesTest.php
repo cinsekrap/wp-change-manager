@@ -66,38 +66,33 @@ class ThemeContentTypesTest extends TestCase
         $this->assertSame(['Salary'], $this->areaNames('vacancies'), 'a type the theme does not define is left alone');
     }
 
-    public function test_sections_a_draft_holds_copy_in_are_kept_as_they_were(): void
+    public function test_drafts_keep_the_sections_they_were_written_in_and_the_type_shows_only_the_themes(): void
     {
-        $oldQuestions = $this->area('Questions and answers', 'textarea', ['help' => 'Old help']);
-        CptType::create(['slug' => 'services', 'name' => 'Services', 'content_kinds' => ['service_explainer'], 'form_config' => ['content_areas' => [
+        $old = [
             $this->area('Intro'),
-            $oldQuestions,
-            $this->area('Introduction', 'textarea', ['help' => 'Old intro help']),
-            $this->area('Unused'),
-        ]]]);
-        $fields = ['Intro' => 'Some copy.', 'Questions and answers' => 'Q? A.', 'Introduction' => 'Hello.', 'Unused' => '  '];
+            $this->area('Questions and answers', 'textarea', ['help' => 'Old help']),
+        ];
+        CptType::create(['slug' => 'services', 'name' => 'Services', 'content_kinds' => ['service_explainer'], 'form_config' => ['content_areas' => $old]]);
+        $fields = ['Intro' => 'Some copy.', 'Questions and answers' => 'Q? A.'];
         $draft = $this->contentDraft('service_explainer', $fields);
+        $empty = $this->contentDraft('service_explainer', ['Intro' => '  ']);
 
         $this->runMigration();
 
-        $areas = collect(CptType::where('slug', 'services')->first()->form_config['content_areas'])->keyBy('name');
+        // The type has the theme's sections and nothing left over.
+        $this->assertSame(
+            array_column(ThemeContentTypes::definitions()['services']['areas'], 'name'),
+            $this->areaNames('services'),
+        );
 
-        // Not in the theme, but holds copy: kept.
-        $this->assertTrue($areas->has('Intro'));
-        // In the theme as a repeating group; the draft holds one box of text: the old one stays.
-        $this->assertSame($oldQuestions, $areas['Questions and answers']);
-        // Same shape in the theme: the theme's version is used.
-        $this->assertNotSame('Old intro help', $areas['Introduction']['help']);
-        // Holds nothing: gone.
-        $this->assertFalse($areas->has('Unused'));
-
-        // The draft itself is untouched, and every value has a section to show in.
+        // The draft opens in the sections it was written in, untouched.
         $draft->refresh();
+        $this->assertSame($old, $draft->contentFields());
         $this->assertSame($fields, $draft->draft_fields);
         $this->assertSame('The copy so far.', $draft->draft_content);
-        foreach (['Intro', 'Questions and answers', 'Introduction'] as $name) {
-            $this->assertContains($name, array_column($draft->contentFields(), 'name'));
-        }
+
+        // A draft with nothing in it yet uses the new sections.
+        $this->assertContains('Getting help from the service', array_column($empty->fresh()->contentFields(), 'name'));
     }
 
     public function test_listed_pages_move_to_the_new_types(): void

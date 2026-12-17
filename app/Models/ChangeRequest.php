@@ -11,7 +11,7 @@ class ChangeRequest extends Model
 {
     protected $fillable = [
         'reference', 'request_type', 'site_id', 'page_url', 'page_title', 'cpt_slug',
-        'content_type', 'content_brief', 'issue_details', 'duplicate_of_id', 'public_title', 'draft_content', 'draft_fields',
+        'content_type', 'content_brief', 'issue_details', 'duplicate_of_id', 'public_title', 'draft_content', 'draft_fields', 'draft_field_config',
         'published_url', 'published_title',
         'is_new_page', 'status', 'previous_status', 'priority', 'rejection_reason', 'hold_reason',
         'clarification_message', 'clarification_requested_at',
@@ -29,6 +29,7 @@ class ChangeRequest extends Model
             'is_new_page' => 'boolean',
             'check_answers' => 'array',
             'draft_fields' => 'array',
+            'draft_field_config' => 'array',
             'content_brief' => 'array',
             'issue_details' => 'array',
             'deadline_date' => 'date',
@@ -529,9 +530,15 @@ class ChangeRequest extends Model
      *
      * Empty when the kind has no page type, or the page type has no fields
      * configured — in which case the copy is one box of text, as it was before.
+     * A draft written before its page type's sections changed keeps the
+     * sections it was written in.
      */
     public function contentFields(): array
     {
+        if ($this->draft_field_config) {
+            return $this->draft_field_config;
+        }
+
         return $this->contentCptType()?->form_config['content_areas'] ?? [];
     }
 
