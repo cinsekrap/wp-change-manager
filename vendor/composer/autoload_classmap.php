@@ -7879,6 +7879,7 @@ return array(
     'Tests\\Feature\\ApprovalTest' => $baseDir . '/tests/Feature/ApprovalTest.php',
     'Tests\\Feature\\ApprovalTokenPageTest' => $baseDir . '/tests/Feature/ApprovalTokenPageTest.php',
     'Tests\\Feature\\BackfillApprovalDecisionsTest' => $baseDir . '/tests/Feature/BackfillApprovalDecisionsTest.php',
+    'Tests\\Feature\\BlogPostTest' => $baseDir . '/tests/Feature/BlogPostTest.php',
     'Tests\\Feature\\BugsAndIdeasTest' => $baseDir . '/tests/Feature/BugsAndIdeasTest.php',
     'Tests\\Feature\\BulkStatusRulesTest' => $baseDir . '/tests/Feature/BulkStatusRulesTest.php',
     'Tests\\Feature\\ChaseStaleRequestsTest' => $baseDir . '/tests/Feature/ChaseStaleRequestsTest.php',

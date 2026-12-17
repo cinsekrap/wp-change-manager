@@ -117,7 +117,7 @@ class RouteCompilerTest extends TestCase
             [
                 'Route with only optional variables',
                 ['/{foo}/{bar}', ['foo' => 'foo', 'bar' => 'bar']],
-                '', '{^/(?P<foo>[^/]++)?(?:/(?P<bar>[^/]++))?$}sD', ['foo', 'bar'], [
+                '', '{^/(?:(?P<foo>[^/]++)(?:/(?P<bar>[^/]++))?)?$}sD', ['foo', 'bar'], [
                     ['variable', '/', '[^/]++', 'bar'],
                     ['variable', '/', '[^/]++', 'foo'],
                 ],
@@ -243,6 +243,24 @@ class RouteCompilerTest extends TestCase
         ];
     }
 
+    #[DataProvider('provideLocalePlaceholders')]
+    public function testLocaleOfLocalizedRouteIsInlined(string $path)
+    {
+        $route = new Route($path, ['_locale' => 'en', '_canonical_route' => 'admin'], ['_locale' => 'en']);
+        $compiled = $route->compile();
+
+        $this->assertSame('{^/en/admin$}sD', $compiled->getRegex());
+        $this->assertSame([], $compiled->getVariables());
+        $this->assertSame('/en/admin', $route->getPath());
+    }
+
+    public static function provideLocalePlaceholders(): iterable
+    {
+        yield ['/{_locale}/admin'];
+        yield ['/{!_locale}/admin'];
+        yield ['/{!_locale<en|fr>}/admin'];
+    }
+
     public function testRouteWithSameVariableTwice()
     {
         $this->expectException(\LogicException::class);
@@ -333,6 +351,29 @@ class RouteCompilerTest extends TestCase
         $route = new Route('/switch/{name:user}', ['_firewall' => 'main'], [], ['mapping' => ['name' => 'user']]);
 
         $this->assertSame(['name'], $route->compile()->getVariables());
+    }
+
+    #[DataProvider('provideControllerAndFirewallAsParameter')]
+    public function testRouteWithControllerOrFirewallAsParameter(string $path, string $host, string $message)
+    {
+        $route = new Route($path, ['_controller' => 'App\Controller\PageController::show'], [], [], $host);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($message);
+
+        $route->compile();
+    }
+
+    public static function provideControllerAndFirewallAsParameter(): iterable
+    {
+        yield ['/page/{_controller}', '', 'Route pattern "/page/{_controller}" cannot contain "_controller" as a path parameter.'];
+        yield ['/page.{a<.*>}{_controller<passthru>}', '', 'cannot contain "_controller" as a path parameter'];
+        yield ['/page/{_firewall_context}', '', 'Route pattern "/page/{_firewall_context}" cannot contain "_firewall_context" as a path parameter.'];
+        yield ['/page', '{_controller}.example.com', 'Route host "{_controller}.example.com" cannot contain "_controller" as a host parameter.'];
+        yield ['/page', '{_firewall_context}.example.com', 'Route host "{_firewall_context}.example.com" cannot contain "_firewall_context" as a host parameter.'];
+        yield ['/page/{name:_controller}', '', 'Route pattern "/page/{name}" cannot map the "name" path parameter to "_controller".'];
+        yield ['/page/{name:_controller.0}', '', 'Route pattern "/page/{name}" cannot map the "name" path parameter to "_controller".'];
+        yield ['/page', '{name:_firewall_context}.example.com', 'Route host "{name}.example.com" cannot map the "name" host parameter to "_firewall_context".'];
     }
 
     #[DataProvider('getRedirectionsWithTargetAsParameter')]

@@ -454,6 +454,16 @@ b'])]
         $this->assertSame($expected, $request->server->get('REQUEST_URI'), 'Normalize the request URI.');
     }
 
+    public function testCreateWithHtmlEntitiesInQueryString()
+    {
+        $request = Request::create('http://test.com/foo?a=1&amp;b=2&amp;c=%26amp%3B');
+
+        $this->assertSame(['a' => '1', 'b' => '2', 'c' => '&amp;'], $request->query->all());
+        $this->assertSame('a=1&b=2&c=%26amp%3B', $request->server->get('QUERY_STRING'));
+        $this->assertSame('/foo?a=1&b=2&c=%26amp%3B', $request->getRequestUri());
+        $this->assertSame(Request::create('http://test.com/foo?a=1&b=2&c=%26amp%3B')->getUri(), $request->getUri());
+    }
+
     public function testCreateCheckPrecedence()
     {
         // server is used by default
@@ -1005,6 +1015,31 @@ b'])]
         ];
     }
 
+    #[DataProvider('provideQueriesWithMorePairsThanMaxInputVars')]
+    public function testGetUriDescribesTheParametersPhpReads(string $pair, string $expectedQuery)
+    {
+        $query = 'lang=xx'.str_repeat('&'.$pair, (int) \ini_get('max_input_vars') - 1).'&lang=fr';
+
+        @parse_str($query, $parameters);
+        $request = new Request($parameters, [], [], [], [], ['HTTP_HOST' => 'localhost', 'QUERY_STRING' => $query]);
+
+        $this->assertSame($expectedQuery, http_build_query($parameters));
+        $this->assertSame($expectedQuery, @Request::normalizeQueryString($query));
+        $this->assertSame($expectedQuery, @$request->getQueryString());
+        $this->assertSame('http://localhost/?'.$expectedQuery, @$request->getUri());
+    }
+
+    public static function provideQueriesWithMorePairsThanMaxInputVars()
+    {
+        return [
+            'space' => ['+', 'lang=xx'],
+            'encoded space' => ['%20', 'lang=xx'],
+            'name after a NUL byte' => ['%00x', 'lang=xx'],
+            'spaces with a value' => ['+=x', 'lang=xx'],
+            'parameter' => ['x=1', 'lang=xx&x=1'],
+        ];
+    }
+
     public function testGetQueryStringReturnsNull()
     {
         $request = new Request();
@@ -1168,6 +1203,37 @@ b'])]
         $this->assertSame('POST', $request->getMethod());
     }
 
+    #[TestWith([''])]
+    #[TestWith(['PUT '])]
+    public function testInvalidMethodOverrideHeader(string $method)
+    {
+        $request = new Request();
+        $request->setMethod('POST');
+        $request->headers->set('X-HTTP-METHOD-OVERRIDE', $method);
+
+        $this->expectException(SuspiciousOperationException::class);
+        $this->expectExceptionMessage('Invalid HTTP method override.');
+
+        $request->getMethod();
+    }
+
+    public function testEmptyMethodOverrideParameter()
+    {
+        $request = new Request();
+        $request->setMethod('POST');
+        $request->request->set('_method', '');
+        Request::enableHttpMethodParameterOverride();
+
+        $this->expectException(SuspiciousOperationException::class);
+        $this->expectExceptionMessage('Invalid HTTP method override.');
+
+        try {
+            $request->getMethod();
+        } finally {
+            $this->disableHttpMethodParameterOverride();
+        }
+    }
+
     #[DataProvider('getClientIpsProvider')]
     public function testGetClientIp($expected, $remoteAddr, $httpForwardedFor, $trustedProxies)
     {
@@ -1198,15 +1264,79 @@ b'])]
         return [
             [['127.0.0.1'],                              '127.0.0.1', 'for="_gazonk"',                                      null],
             [['127.0.0.1'],                              '127.0.0.1', 'for="_gazonk"',                                      ['127.0.0.1']],
+            [['127.0.0.1'],                              '127.0.0.1', 'for=10.1.2.3, for=unknown',                          ['127.0.0.1']],
+            [['127.0.0.1'],                              '127.0.0.1', 'for=10.1.2.3, for="_hidden"',                        ['127.0.0.1']],
             [['88.88.88.88'],                            '127.0.0.1', 'for="88.88.88.88:80"',                               ['127.0.0.1']],
             [['192.0.2.60'],                             '::1',       'for=192.0.2.60;proto=http;by=203.0.113.43',          ['::1']],
             [['2620:0:1cfe:face:b00c::3', '192.0.2.43'], '::1',       'for=192.0.2.43, for="[2620:0:1cfe:face:b00c::3]"',   ['::1']],
-            [['2001:db8:cafe::17'],                      '::1',       'for="[2001:db8:cafe::17]:4711',                      ['::1']],
+            [['2001:db8:cafe::17'],                      '::1',       'for="[2001:db8:cafe::17]:4711"',                     ['::1']],
             [['::ffff:8.8.8.8', '192.0.2.43'],           '::1',       'for=192.0.2.43, for="[::ffff:8.8.8.8]"',             ['::1']],
             [['::ffff:8.8.8.8', '192.0.2.43'],           '::1',       'for=192.0.2.43, for="[::ffff:8.8.8.8]:4711"',        ['::1']],
             [['::ffff:8.8.8.8'],                         '::1',       'for="[::ffff:8.8.8.8]"',                             ['::1']],
             [['::ffff:8.8.8.8'],                         '::1',       'for="[::ffff:8.8.8.8]:4711"',                        ['::1']],
         ];
+    }
+
+    #[DataProvider('provideForwardedHeadersWithAnUnterminatedQuotedString')]
+    public function testGetClientIpsRejectsForwardedHeadersWithAnUnterminatedQuotedString(string $httpForwarded)
+    {
+        $request = $this->getRequestInstanceForClientIpsForwardedTests('10.0.0.1', $httpForwarded, ['10.0.0.1']);
+
+        try {
+            $request->getClientIps();
+            $this->fail('A header that cannot be parsed must be rejected.');
+        } catch (ConflictingHeadersException $e) {
+            $this->assertSame('The request has a trusted "FORWARDED" header that cannot be parsed.', $e->getMessage());
+        }
+
+        $this->assertSame(['0.0.0.0', '10.0.0.1'], $request->getClientIps());
+        $this->assertSame('0.0.0.0', $request->getClientIp());
+    }
+
+    #[DataProvider('provideGettersOfForwardedValues')]
+    public function testForwardedHeadersWithAnUnterminatedQuotedStringAreRejectedForAllValues(string $getter, $fallback)
+    {
+        $request = $this->getRequestInstanceForClientIpsForwardedTests('10.0.0.1', 'for=1.2.3.4;host=foo.example;proto=https;by=", for=5.6.7.8', ['10.0.0.1']);
+        $request->headers->set('Host', 'example.com');
+
+        try {
+            $request->$getter();
+            $this->fail('A header that cannot be parsed must be rejected.');
+        } catch (ConflictingHeadersException $e) {
+            $this->assertSame('The request has a trusted "FORWARDED" header that cannot be parsed.', $e->getMessage());
+        }
+
+        $this->assertSame($fallback, $request->$getter());
+    }
+
+    public static function provideGettersOfForwardedValues(): iterable
+    {
+        yield ['getHost', 'example.com'];
+        yield ['isSecure', false];
+        yield ['getPort', 80];
+    }
+
+    public static function provideForwardedHeadersWithAnUnterminatedQuotedString(): iterable
+    {
+        yield ['for=6.6.6.6, for=", for=1.2.3.4'];
+        yield ['for=6.6.6.6, for="x, for="[2001:db8::1]"'];
+        yield ['for=6.6.6.6, for="x\", for=1.2.3.4'];
+        yield ['for=6.6.6.6;by="x, for=1.2.3.4'];
+        yield ['for=", for=1.2.3.4'];
+    }
+
+    public function testGetClientIpsKeepsForwardedHeadersWithClosedQuotedStrings()
+    {
+        $request = $this->getRequestInstanceForClientIpsForwardedTests('10.0.0.1', 'for="6.6.6.6, \"x", for="[2001:db8::1]"', ['10.0.0.1']);
+
+        $this->assertSame(['2001:db8::1'], $request->getClientIps());
+    }
+
+    public function testGetClientIpsKeepsTheLastHopAfterALongQuotedString()
+    {
+        $request = $this->getRequestInstanceForClientIpsForwardedTests('10.0.0.1', 'for=6.6.6.6, for="_'.str_repeat('a', 10000).'", for=1.2.3.4', ['10.0.0.1']);
+
+        $this->assertSame('1.2.3.4', $request->getClientIp());
     }
 
     public static function getClientIpsProvider()
@@ -1275,6 +1405,14 @@ b'])]
             // invalid forwarded IP is ignored
             [['88.88.88.88'], '127.0.0.1', 'unknown,88.88.88.88', ['127.0.0.1']],
             [['88.88.88.88'], '127.0.0.1', '}__test|O:21:&quot;JDatabaseDriverMysqli&quot;:3:{s:2,88.88.88.88', ['127.0.0.1']],
+
+            // a hop that isn't an IP hides the client, so the values on its left are ignored
+            [['127.0.0.1'], '127.0.0.1', '10.1.2.3, unknown', ['127.0.0.1']],
+            [['127.0.0.1'], '127.0.0.1', '10.1.2.3, _hidden', ['127.0.0.1']],
+            [['127.0.0.1'], '127.0.0.1', '10.1.2.3, unix:', ['127.0.0.1']],
+            [['127.0.0.1'], '127.0.0.1', '123.45.67.89, unknown', ['127.0.0.1', '123.45.67.89']],
+            [['123.45.67.89'], '127.0.0.1', '10.1.2.3, unknown, 123.45.67.89', ['127.0.0.1', '123.45.67.89']],
+            [['88.88.88.88', '10.1.2.3'], '127.0.0.1', '10.1.2.3, unknown, 88.88.88.88', ['127.0.0.1']],
         ];
     }
 
@@ -1324,6 +1462,8 @@ b'])]
             ['for=192.0.2.60',                  '192.0.2.60,87.65.43.21'],
             ['for="::face", for=192.0.2.60',    '192.0.2.60,192.0.2.43'],
             ['for=87.65.43.21, for=192.0.2.60', '192.0.2.60,87.65.43.21'],
+            ['for=", for=192.0.2.60',          '87.65.43.21'],
+            ['by=", for=192.0.2.60',           '87.65.43.21'],
         ];
     }
 
@@ -1358,6 +1498,28 @@ b'])]
             ['for=192.0.2.60;proto=http;by=203.0.113.43', '192.0.2.60',             ['192.0.2.60']],
             ['for="[2001:db8:cafe::17]:4711"',            '2001:db8:cafe::17',      ['2001:db8:cafe::17']],
         ];
+    }
+
+    #[DataProvider('getClientIpsWithSeveralHeaderLinesProvider')]
+    public function testGetClientIpsWithSeveralHeaderLines(string $name, int $trustedHeaderSet, array $lines)
+    {
+        Request::setTrustedProxies(['10.0.0.2'], $trustedHeaderSet);
+
+        $request = Request::create('/', 'GET', [], [], [], ['REMOTE_ADDR' => '10.0.0.2']);
+        $request->headers->set($name, $lines);
+
+        $this->assertSame(['203.0.113.9', '192.168.1.10'], $request->getClientIps());
+
+        $lines[1] = str_replace('203.0.113.9', '203.0.113.10', $lines[1]);
+        $request->headers->set($name, $lines);
+
+        $this->assertSame(['203.0.113.10', '192.168.1.10'], $request->getClientIps());
+    }
+
+    public static function getClientIpsWithSeveralHeaderLinesProvider(): iterable
+    {
+        yield ['X-Forwarded-For', Request::HEADER_X_FORWARDED_FOR, ['192.168.1.10', '203.0.113.9']];
+        yield ['Forwarded', Request::HEADER_FORWARDED, ['for=192.168.1.10', 'for=203.0.113.9']];
     }
 
     public function testGetContentWorksTwiceInDefaultMode()
