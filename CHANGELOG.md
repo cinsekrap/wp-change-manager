@@ -7,6 +7,19 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 3.2.0
+
+### ⚙️ After updating
+- **Check your content types.** Go to Configuration › Content types. Each type now has the sections from your websites' theme, replacing any set up by hand.
+- **Switch off types you don't use.** Types the theme doesn't have, such as News Articles and Vacancies, haven't been changed. Switch them off if your websites don't use them, and make sure "A blog post" is ticked on the type your blog posts use.
+
+### Features
+- **Content types from your websites' theme.** Pages, Services, Professional Services, Needs, Self-Help Guides, Case Studies, Latest, Stories, Locations, Events, People and Webinars are all set up, each with the sections its pages actually have. People describe their changes section by section, instead of in one block of text. Pages already in a website's list are sorted into the right type straight away.
+
+### Improvements
+- **Drafts keep their sections.** A content draft already underway keeps the sections it was started in, even when its content type's sections change, so nothing in it moves. New drafts use the current sections.
+- **Changes can only be made to pages in the website's list.** The "Can't find it? Paste the page address" option has gone, so every change is to a page from the list. If a page is missing, press "Refresh Sitemap" for that website under Configuration › Sites.
+
 ## 3.1.2
 
 This update includes a security-related dependency update, so we recommend installing it promptly.
