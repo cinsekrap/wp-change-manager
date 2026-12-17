@@ -242,8 +242,8 @@ class ProcessTest extends TestCase
     public function testIteratorEndsAfterWaitUntilTimedOut()
     {
         $p = $this->getProcessForCode('sleep(5);');
-        $p->setTimeout(0.5);
         $p->start();
+        $p->setTimeout(0.5);
 
         try {
             $p->waitUntil(static fn (): bool => false);
@@ -1524,7 +1524,14 @@ class ProcessTest extends TestCase
         $process->run();
 
         $this->assertCount(20, $writes);
-        $this->assertLessThan(1, end($writes) - $writes[0]);
+
+        $waits = 0;
+        for ($i = 1; $i < 20; ++$i) {
+            if ($writes[$i] - $writes[$i - 1] >= 0.75 * Process::TIMEOUT_PRECISION) {
+                ++$waits;
+            }
+        }
+        $this->assertLessThan(4, $waits);
     }
 
     public function testSimpleInputStream()
@@ -1610,6 +1617,42 @@ class ProcessTest extends TestCase
 
         $this->assertSame(0, $i, 'InputStream->onEmpty callback should be called only when the input *becomes* empty');
         $this->assertSame('123456', $process->getOutput());
+    }
+
+    #[DataProvider('provideOnEmptyResultsWithoutInput')]
+    public function testTimeoutWhenInputStreamOnEmptyProvidesNoInput(\Closure $onEmpty)
+    {
+        $calls = 0;
+        $input = new InputStream();
+        $input->onEmpty(static function () use (&$calls, $onEmpty) {
+            if (++$calls > 1000) {
+                throw new \LogicException('The onEmpty callback is called in a busy loop.');
+            }
+
+            return $onEmpty();
+        });
+        $input->write('ping');
+
+        $process = $this->getProcessForCode('echo fread(STDIN, 4); fread(STDIN, 1);');
+        $process->setInput($input);
+        $process->setTimeout(0.5);
+        $process->start();
+
+        try {
+            $process->wait();
+            $this->fail('A ProcessTimedOutException should have been thrown.');
+        } catch (ProcessTimedOutException) {
+        }
+
+        $this->assertSame('ping', $process->getOutput());
+    }
+
+    public static function provideOnEmptyResultsWithoutInput(): iterable
+    {
+        yield 'empty iterator' => [static fn () => new \ArrayIterator([])];
+        yield 'empty generator' => [static fn () => yield from []];
+        yield 'empty string' => [static fn () => ''];
+        yield 'null' => [static fn () => null];
     }
 
     public function testIteratorOutput()
@@ -2088,6 +2131,35 @@ class ProcessTest extends TestCase
         $process->stop(0.2);
 
         $this->assertSame(\SIGTERM, $process->getTermSignal());
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    #[RequiresPhpExtension('posix')]
+    public function testErrorHandlerIsRestoredWhenWaitIsInterruptedByException()
+    {
+        $process = $this->getProcessForCode(\sprintf('usleep(100000); posix_kill(%d, SIGUSR1); sleep(5);', getmypid()));
+
+        $expectedHandler = static fn () => false;
+        set_error_handler($expectedHandler);
+        $previousSignalHandler = pcntl_signal_get_handler(\SIGUSR1);
+        $previousAsync = pcntl_async_signals(true);
+        pcntl_signal(\SIGUSR1, static function () {
+            throw new \RuntimeException('Signal interrupted wait.');
+        });
+
+        try {
+            $process->run();
+            $this->fail('Expected RuntimeException from signal handler.');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('Signal interrupted wait.', $e->getMessage());
+            $activeHandler = set_error_handler(null);
+            restore_error_handler();
+            $this->assertSame($expectedHandler, $activeHandler);
+        } finally {
+            pcntl_async_signals($previousAsync);
+            pcntl_signal(\SIGUSR1, $previousSignalHandler);
+            restore_error_handler();
+        }
     }
 
     public function testPathResolutionOnWindows()

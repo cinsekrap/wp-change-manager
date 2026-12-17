@@ -8470,6 +8470,7 @@ class ComposerStaticInit38042cd6b7ad7a6620c63b8ba35ba6e3
         'Tests\\Feature\\ApprovalTest' => __DIR__ . '/../..' . '/tests/Feature/ApprovalTest.php',
         'Tests\\Feature\\ApprovalTokenPageTest' => __DIR__ . '/../..' . '/tests/Feature/ApprovalTokenPageTest.php',
         'Tests\\Feature\\BackfillApprovalDecisionsTest' => __DIR__ . '/../..' . '/tests/Feature/BackfillApprovalDecisionsTest.php',
+        'Tests\\Feature\\BlogPostTest' => __DIR__ . '/../..' . '/tests/Feature/BlogPostTest.php',
         'Tests\\Feature\\BugsAndIdeasTest' => __DIR__ . '/../..' . '/tests/Feature/BugsAndIdeasTest.php',
         'Tests\\Feature\\BulkStatusRulesTest' => __DIR__ . '/../..' . '/tests/Feature/BulkStatusRulesTest.php',
         'Tests\\Feature\\ChaseStaleRequestsTest' => __DIR__ . '/../..' . '/tests/Feature/ChaseStaleRequestsTest.php',
