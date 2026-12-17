@@ -37,6 +37,8 @@ class CheckQuestionLaneTest extends TestCase
 
     private function changePayload(Site $site, array $answers): array
     {
+        $this->listPage($site->id, 'https://community.example/opening-times', 'Opening times');
+
         return [
             'site_id' => $site->id,
             'page_url' => 'https://community.example/opening-times',

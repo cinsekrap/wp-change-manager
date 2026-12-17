@@ -307,7 +307,7 @@ async function changeLane() {
     click(window, $('nextBtn'));
     await wait(40);
     check('next without a page asks for one', $('governanceGate').classList.contains('hidden')
-        && errorsIn(doc.querySelector('[data-panel="page"]')).includes("Choose the page you want to change, or paste its address if it isn't listed"));
+        && errorsIn(doc.querySelector('[data-panel="page"]')).includes('Choose the page you want to change'));
 
     // Arrow keys on a radio fire change without a click; that must select too.
     const second = doc.querySelectorAll('#pageList input[name="wizard_page"]')[1];
@@ -555,7 +555,8 @@ async function questionsByLane() {
     check('a passing answer clears the note', groups[0].querySelector('.check-note').classList.contains('hidden'));
 }
 
-// #37 and #34: a page that isn't listed, and the gate that confirms the page.
+// #34: the gate that confirms the page; and no pasting an address for a page
+// that isn't listed.
 async function pastedAddressAndGate() {
     const ctx = await loadWizard();
     const { window, doc } = ctx;
@@ -586,30 +587,17 @@ async function pastedAddressAndGate() {
     await wait(20);
     check('Back returns when the gate closes', !$('prevBtn').classList.contains('hidden'));
 
-    // Can't find it? Paste the address.
-    check('a page that is not listed can be pasted', /Can't find it\? Paste the page address/.test($('pageUrlToggle').textContent));
-    click(window, $('pageUrlToggle'));
+    // A change is only to a page from the list: there is no pasting an address.
+    check('there is no paste route', !$('pageUrlToggle') && !$('pageUrlInput') && !/Paste the page address/.test(doc.body.textContent));
+    setValue(window, $('pageSearch'), 'zzz-no-such-page');
     await wait(20);
-    check('the paste field opens', !$('pageUrlWrap').classList.contains('hidden') && $('pageUrlToggle').getAttribute('aria-expanded') === 'true');
-    check('the paste field names the site to use', $('pageUrlWrap').textContent.includes(domain));
-    check('a contact route is given if still stuck', /Contact the web team/.test($('pageUrlWrap').textContent));
-
-    setValue(window, $('pageUrlInput'), 'https://elsewhere.example/page');
+    check('no matches suggests another word, not pasting', /Try another word/.test($('pageList').textContent) && !/paste/i.test($('pageList').textContent));
+    setValue(window, $('pageSearch'), '');
+    await wait(20);
+    doc.querySelectorAll('#pageList input[name="wizard_page"]')[1].checked = true;
+    fire(window, doc.querySelectorAll('#pageList input[name="wizard_page"]')[1], 'change');
     click(window, $('nextBtn'));
     await wait(40);
-    check('an address on another site is refused', visible(doc, 'page')
-        && errorsIn(doc.querySelector('[data-panel="page"]')).some((e) => e.includes(`isn't on ${domain}`)));
-    check('typing an address unpicks the listed page', !doc.querySelector('#pageList .page-option.selected'));
-
-    setValue(window, $('pageUrlInput'), `${domain}/missing-page`);
-    await wait(20);
-    check('the message goes once the address is on the site', errorsIn(doc.querySelector('[data-panel="page"]')).length === 0);
-    click(window, $('nextBtn'));
-    await wait(40);
-    check('the gate shows the pasted address', $('govPageTitle').textContent === `https://${domain}/missing-page`
-        && $('govPageLink').getAttribute('href') === `https://${domain}/missing-page`);
-    check('a different page needs the ticks again', $('govContinue').disabled);
-    doc.querySelectorAll('#govExistingChecks .gov-check').forEach((c) => { c.checked = true; fire(window, c, 'change'); });
     click(window, $('govContinue'));
     await wait(60);
 
@@ -619,7 +607,7 @@ async function pastedAddressAndGate() {
     change.checked = true; fire(window, change, 'change');
     const link = item.querySelector('.open-page-link');
     check('change items link to the page in a new tab', !link.classList.contains('hidden')
-        && link.getAttribute('href') === `https://${domain}/missing-page` && link.target === '_blank');
+        && link.getAttribute('href') === `https://${domain}/opening-times` && link.target === '_blank');
     check('the action type is a labelled group', !!doc.getElementById(item.querySelector('.action-type-group').getAttribute('aria-labelledby')));
     setValue(window, item.querySelector('.item-current'), 'Open Monday to Friday.');
     setValue(window, item.querySelector('.item-description'), 'Open Monday to Saturday.');
@@ -627,16 +615,16 @@ async function pastedAddressAndGate() {
     await wait(60);
     if (!$('readingAgeWarning').classList.contains('hidden')) { click(window, $('readingAgeSubmitAnyway')); await wait(40); }
     await finishChangeLane(ctx);
-    check('review says the address was pasted', /address you pasted/.test($('reviewContent').textContent));
+    check('review names the page from the list', /Opening times/.test($('reviewContent').textContent));
 
     click(window, $('submitBtn'));
     await wait(200);
     const payload = ctx.getSubmitted();
-    check('a pasted address is sent as the page', payload?.page_url === `https://${domain}/missing-page` && payload?.page_entered === true);
-    check('a pasted address has no page title', payload?.page_title === null);
+    check('the listed page is sent', payload?.page_url === '/opening-times' && payload?.page_title === 'Opening times'
+        && !('page_entered' in (payload || {})));
     check('check answers name their question', (payload?.check_answers || []).every((a) => a.question_id));
     if (ctx.errors.length) console.log('  errors:', JSON.stringify(ctx.errors.slice(0, 3)));
-    check('the pasted-address flow raised no errors', ctx.errors.length === 0);
+    check('the listed-page flow raised no errors', ctx.errors.length === 0);
 }
 
 // #38 and the duplicate check (#35).

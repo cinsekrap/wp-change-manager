@@ -45,9 +45,6 @@ class SubmissionController extends Controller
             'site_id' => ['required', \Illuminate\Validation\Rule::exists('sites', 'id')->where('is_active', true)],
             'page_url' => ['required', 'string', 'max:2048', new \App\Rules\WebUrl],
             'page_title' => 'nullable|string|max:512',
-            // Set when the requester pasted the page's address because it wasn't
-            // in the site's page list.
-            'page_entered' => 'nullable|boolean',
             'cpt_slug' => 'required|string|max:100',
             'is_new_page' => 'boolean',
             'request_type' => 'nullable|in:change,access,content,bug,idea',
@@ -169,14 +166,20 @@ class SubmissionController extends Controller
 
         $lane = $validated['request_type'] ?? 'change';
 
-        // A pasted address has no sitemap entry behind it, so check it belongs
-        // to the chosen site. It has no title either: the admin shows the URL.
-        if (! empty($validated['page_entered']) && $lane === 'change') {
-            $site = Site::find($validated['site_id']);
-            if (! $site || ! self::isOnSite($validated['page_url'], $site->domain)) {
-                $validator->errors()->add('page_url', 'The page address must be a page on '.($site->domain ?? 'the chosen website').'.');
+        // A change is to a page in the site's list, and nothing else. Pasted
+        // addresses used to be allowed for pages the list missed; people used
+        // them to send the wrong page, or a document of changes in place of the
+        // request itself. A page that isn't listed can't be changed this way.
+        if ($lane === 'change' && empty($validated['is_new_page'])) {
+            $listed = \App\Models\SitemapPage::where('site_id', $validated['site_id'])
+                ->where('url', $validated['page_url'])
+                ->first();
+            if (! $listed) {
+                $validator->errors()->add('page_url', 'Choose the page from the list for this website.');
+            } else {
+                $validated['page_title'] = $listed->page_title;
+                $validated['cpt_slug'] = $listed->cpt_slug ?: $validated['cpt_slug'];
             }
-            $validated['page_title'] = null;
         }
 
         // A bug or idea is about one page of the chosen site, or the whole site.
