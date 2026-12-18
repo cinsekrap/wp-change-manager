@@ -17,11 +17,13 @@
                 @endif
             </div>
             <div class="flex shrink-0 items-center gap-2">
-                <form method="POST" action="{{ route('admin.requests.group-websites', $changeRequest) }}">
+                {{-- Unticking only changes ACME Change's record: the website keeps the change. --}}
+                <form method="POST" action="{{ route('admin.requests.group-websites', $changeRequest) }}"
+                    @if($row['applied_at']) data-confirm="Mark {{ $row['site']?->name }} as not done yet? This only changes ACME Change's record. It doesn't undo the change on the website: do that in WordPress if it needs undoing." @endif>
                     @csrf @method('PATCH')
                     <input type="hidden" name="site_id" value="{{ $row['site']?->id }}">
                     <input type="hidden" name="action" value="{{ $row['applied_at'] ? 'not_applied' : 'applied' }}">
-                    <button type="submit" class="btn btn-sm {{ $row['applied_at'] ? 'btn-secondary' : 'btn-primary' }}">{{ $row['applied_at'] ? 'Undo' : 'Mark done' }}</button>
+                    <button type="submit" class="btn btn-sm {{ $row['applied_at'] ? 'btn-secondary' : 'btn-primary' }}">{{ $row['applied_at'] ? 'Mark not done' : 'Mark done' }}</button>
                 </form>
                 @if(! $loop->first && ! $row['applied_at'])
                 <form method="POST" action="{{ route('admin.requests.group-websites', $changeRequest) }}" data-confirm="Take {{ $row['site']?->name }} off this request? Only do this if that website doesn't need the change.">
