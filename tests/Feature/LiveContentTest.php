@@ -73,6 +73,22 @@ class LiveContentTest extends TestCase
         $this->content()->assertOk()->assertExactJson(['sections' => null]);
     }
 
+    public function test_other_types_read_their_own_post_type_and_fields_inside_groups(): void
+    {
+        $this->listPage($this->site->id, 'https://lancs.test/professional-services/slt/', 'SLT', 'professional-services');
+        $this->listPage($this->site->id, 'https://lancs.test/people/sam/', 'Sam', 'people');
+        foreach ([
+            ['/professional-services/slt/', 'pro-services', ['field_6a2a751432012' => 'For professionals.']],
+            ['/people/sam/', 'people', ['field_65575818201ed' => ['field_655758c3201ee' => 'sam@example.com', 'field_655758f0201f0' => '']]],
+        ] as [$path, $type, $fields]) {
+            WordpressPageValue::create(['site_id' => $this->site->id, 'path' => $path, 'path_hash' => WordpressPageValue::hashOf($path),
+                'post_id' => 1, 'post_type' => $type, 'fields' => $fields]);
+        }
+
+        $this->assertSame(['Introduction' => 'For professionals.'], $this->content('https://lancs.test/professional-services/slt/')->json('sections'));
+        $this->assertSame(['Email' => 'sam@example.com'], $this->content('https://lancs.test/people/sam/')->json('sections'));
+    }
+
     public function test_an_inactive_website_is_not_found(): void
     {
         $this->site->update(['is_active' => false]);

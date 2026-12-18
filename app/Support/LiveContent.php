@@ -24,7 +24,7 @@ class LiveContent
         $stored = WordpressPageValue::where('site_id', $site->id)->where('path_hash', WordpressPageValue::hashOf($path))->first();
         $map = AcfMap::all()[$cptSlug] ?? null;
 
-        if (! $stored || ! $map || $stored->post_type !== $cptSlug) {
+        if (! $stored || ! $map || $stored->post_type !== AcfMap::postType($cptSlug)) {
             return null;
         }
 

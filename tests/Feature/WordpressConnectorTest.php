@@ -173,7 +173,7 @@ class WordpressConnectorTest extends TestCase
         $this->assertSame(['field_6981dafec618c' => 'Intro now.'], $stored->fields);
 
         $this->postJson('/connector/v1/pages', ['pages' => [[
-            'path' => '/x/', 'post_id' => 1, 'post_type' => 'page', 'fields' => [],
+            'path' => '/x/', 'post_id' => 1, 'post_type' => 'post', 'fields' => [],
         ]]], ['Authorization' => 'Bearer '.$this->key($this->lancs)])->assertUnprocessable();
     }
 
