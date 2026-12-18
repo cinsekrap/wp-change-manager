@@ -27,4 +27,10 @@ class ChangeRequestItem extends Model
     {
         return $this->hasMany(ChangeRequestItemFile::class);
     }
+
+    /** How this change went on each website it's made on. */
+    public function siteResults()
+    {
+        return $this->hasMany(ChangeRequestItemSite::class);
+    }
 }

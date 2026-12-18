@@ -1,0 +1,113 @@
+<?php
+/**
+ * Talks to ACME Change: fetches this website's waiting changes, reports how
+ * they went, and sends page field values. Every answer must carry ACME
+ * Change's signature, checked against the public key in the connection code.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class Acme_Connector_Client {
+
+	const OPTION = 'acme_connector_connection';
+
+	/** @return array{url:string,key:string,public_key:string,site:string}|null */
+	public static function connection() {
+		$c = get_option( self::OPTION );
+		return ( is_array( $c ) && ! empty( $c['url'] ) && ! empty( $c['key'] ) && ! empty( $c['public_key'] ) ) ? $c : null;
+	}
+
+	/**
+	 * Reads a connection code from ACME Change.
+	 *
+	 * @return array|WP_Error
+	 */
+	public static function parse_code( $code ) {
+		$code = trim( (string) $code );
+		$json = base64_decode( strtr( $code, '-_', '+/' ) . str_repeat( '=', ( 4 - strlen( $code ) % 4 ) % 4 ), true );
+		$data = $json ? json_decode( $json, true ) : null;
+
+		if ( ! is_array( $data ) || 1 !== ( $data['v'] ?? null ) || empty( $data['url'] ) || empty( $data['key'] ) || empty( $data['public_key'] ) ) {
+			return new WP_Error( 'acme_code', __( "That isn't a connection code. Copy it again from the website's page in ACME Change.", 'acme-change-connector' ) );
+		}
+		if ( 'https' !== wp_parse_url( $data['url'], PHP_URL_SCHEME ) && ! ( defined( 'WP_ENVIRONMENT_TYPE' ) && 'local' === WP_ENVIRONMENT_TYPE ) ) {
+			return new WP_Error( 'acme_code', __( 'ACME Change must be on https.', 'acme-change-connector' ) );
+		}
+		$public_key = base64_decode( $data['public_key'], true );
+		if ( ! $public_key || SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES !== strlen( $public_key ) ) {
+			return new WP_Error( 'acme_code', __( "That connection code's signing key is damaged. Copy it again.", 'acme-change-connector' ) );
+		}
+
+		return array(
+			'url'        => untrailingslashit( esc_url_raw( $data['url'] ) ),
+			'key'        => sanitize_text_field( $data['key'] ),
+			'public_key' => $data['public_key'],
+			'site'       => sanitize_text_field( $data['site'] ?? '' ),
+		);
+	}
+
+	/** @return array|WP_Error */
+	public static function changes() {
+		return self::request( 'GET', '/connector/v1/changes' );
+	}
+
+	/** @return array|WP_Error */
+	public static function report( array $results ) {
+		$user = wp_get_current_user();
+		return self::request( 'POST', '/connector/v1/results', array(
+			'by'      => $user && $user->exists() ? $user->display_name : 'WordPress',
+			'results' => array_values( $results ),
+		) );
+	}
+
+	/** @return array|WP_Error */
+	public static function send_pages( array $pages ) {
+		return self::request( 'POST', '/connector/v1/pages', array( 'pages' => array_values( $pages ) ) );
+	}
+
+	/** @return array|WP_Error */
+	private static function request( $method, $path, $body = null ) {
+		$c = self::connection();
+		if ( ! $c ) {
+			return new WP_Error( 'acme_not_connected', __( 'Not connected to ACME Change yet. Paste a connection code under Settings › ACME Change.', 'acme-change-connector' ) );
+		}
+
+		$args = array(
+			'method'  => $method,
+			'timeout' => 15,
+			'headers' => array(
+				'Authorization' => 'Bearer ' . $c['key'],
+				'Accept'        => 'application/json',
+				'User-Agent'    => 'ACME Change Connector/' . ACME_CONNECTOR_VERSION,
+			),
+		);
+		if ( null !== $body ) {
+			$args['headers']['Content-Type'] = 'application/json';
+			$args['body']                    = wp_json_encode( $body );
+		}
+
+		$response = wp_remote_request( $c['url'] . $path, $args );
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'acme_unreachable', sprintf( __( "Couldn't reach ACME Change: %s", 'acme-change-connector' ), $response->get_error_message() ) );
+		}
+
+		$code = wp_remote_retrieve_response_code( $response );
+		$raw  = wp_remote_retrieve_body( $response );
+		if ( 401 === $code ) {
+			return new WP_Error( 'acme_key', __( 'ACME Change no longer recognises this website’s connection code. Make a new one on the website’s page in ACME Change and paste it in.', 'acme-change-connector' ) );
+		}
+		if ( 200 !== $code ) {
+			return new WP_Error( 'acme_http', sprintf( __( 'ACME Change answered with an error (%d). Try again shortly.', 'acme-change-connector' ), $code ) );
+		}
+
+		// Only believe answers ACME Change signed.
+		$signature = base64_decode( (string) wp_remote_retrieve_header( $response, 'x-acme-signature' ), true );
+		$public    = base64_decode( $c['public_key'], true );
+		if ( ! $signature || ! $public || ! sodium_crypto_sign_verify_detached( $signature, $raw, $public ) ) {
+			return new WP_Error( 'acme_signature', __( "ACME Change's answer wasn't signed with its key, so it was ignored. If ACME Change has moved, make a new connection code.", 'acme-change-connector' ) );
+		}
+
+		$data = json_decode( $raw, true );
+		return is_array( $data ) ? $data : new WP_Error( 'acme_json', __( "ACME Change's answer couldn't be read.", 'acme-change-connector' ) );
+	}
+}

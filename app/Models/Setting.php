@@ -16,6 +16,8 @@ class Setting extends Model
         'mail_password',
         'entra_client_secret',
         'github_token',
+        // Signs what the WordPress connector fetches. Never exported.
+        'connector_signing_key',
     ];
 
     /**
