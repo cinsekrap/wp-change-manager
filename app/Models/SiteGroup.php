@@ -14,7 +14,7 @@ class SiteGroup extends Model
     /** Each website's own version of these Needs sections (Nic, 2026-12-18). */
     public const DEFAULT_LOCAL_SECTIONS = ['Local useful links', 'Services that can help', 'Areas covered'];
 
-    protected $fillable = ['name', 'shared_cpt_slug', 'local_sections', 'default_approvers', 'default_assignee_id'];
+    protected $fillable = ['name', 'shared_cpt_slug', 'local_sections', 'default_approvers', 'default_assignee_id', 'drift_checked_at'];
 
     /** Needs only, for now (Nic, 2026-12-18). Matches the column's default. */
     protected $attributes = ['shared_cpt_slug' => 'needs'];
@@ -24,6 +24,7 @@ class SiteGroup extends Model
         return [
             'local_sections' => 'array',
             'default_approvers' => 'array',
+            'drift_checked_at' => 'datetime',
         ];
     }
 
