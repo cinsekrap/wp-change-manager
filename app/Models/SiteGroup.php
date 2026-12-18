@@ -63,8 +63,13 @@ class SiteGroup extends Model
         return $this->local_sections ?? self::DEFAULT_LOCAL_SECTIONS;
     }
 
+    /**
+     * Whether a request item's section is this website's own. Each entry of a
+     * repeating section arrives numbered ("Local useful links #2"), so the
+     * number is ignored.
+     */
     public function isLocalSection(?string $section): bool
     {
-        return $section !== null && in_array($section, $this->localSections(), true);
+        return $section !== null && in_array(preg_replace('/ #\d+$/', '', $section), $this->localSections(), true);
     }
 }

@@ -96,6 +96,14 @@ class SharedNeedRequestTest extends TestCase
         $this->assertSame(['Surrey approver'], $request->approvers->pluck('name')->all());
     }
 
+    public function test_an_entry_in_a_repeating_local_section_is_still_local(): void
+    {
+        $request = $this->submit('Local useful links #2', $this->surrey);
+
+        $this->assertFalse($request->isAcrossGroup());
+        $this->assertSame(['Surrey approver'], $request->approvers->pluck('name')->all());
+    }
+
     public function test_a_need_only_one_website_has_is_its_own(): void
     {
         $this->listPage($this->lancs->id, 'https://lancs.test/needs/only-here/', 'Only here', 'needs');
