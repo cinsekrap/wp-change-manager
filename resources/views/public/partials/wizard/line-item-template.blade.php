@@ -50,9 +50,10 @@
                 <p class="block text-xs font-medium text-ink-3 mb-1">Preview of your changes</p>
                 <div class="diff-preview text-sm text-ink whitespace-pre-wrap leading-relaxed p-3 bg-sunk border border-line rounded-lg min-h-[2.5rem]"></div>
             </div>
-            <div>
-                <label class="block text-xs font-medium text-ink-3 mb-1">Attachments <span class="text-ink-3 font-normal">(max 5 files, 128MB each)</span></label>
-                <input type="file" class="file-input text-sm file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" multiple accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.mp4,.mov,.webm,.avi">
+            {{-- Switched off under Configuration › File uploads: hidden, not removed, so the form's script still finds it. --}}
+            <div @unless(\App\Support\UploadRules::allowsUploads('changes')) class="hidden" @endunless>
+                <label class="block text-xs font-medium text-ink-3 mb-1">Attachments <span class="text-ink-3 font-normal">({{ \App\Support\UploadRules::summary('changes') }}, 5 files max)</span></label>
+                <input type="file" class="file-input text-sm file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" multiple accept="{{ \App\Support\UploadRules::accept('changes') }}">
                 <div class="file-list mt-2 space-y-1" aria-live="polite"></div>
             </div>
         </div>

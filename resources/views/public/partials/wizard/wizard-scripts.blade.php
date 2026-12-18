@@ -8,6 +8,10 @@
         return 'Contact the web team.';
     }
 
+    // What each uploader takes, set under Configuration › File uploads. The
+    // server checks again; this just saves a wasted upload.
+    const uploadRules = @json(\App\Support\UploadRules::forScript());
+
     function esc(str) {
         const d = document.createElement('div');
         d.textContent = str || '';
@@ -839,7 +843,8 @@
                 html += `<input type="date" class="sf-input ${inputClass}${bgClass}">`;
                 break;
             case 'file':
-                html += `<input type="file" class="sf-file-input text-sm file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" multiple accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.mp4,.mov,.webm,.avi">`;
+                html += `<input type="file" class="sf-file-input text-sm file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" multiple accept="${esc(uploadRules.sections.accept)}">`;
+                html += `<p class="text-xs text-ink-3 mt-1">${esc(uploadRules.sections.summary)}, 5 files max.</p>`;
                 html += `<div class="sf-file-list mt-3 space-y-3" aria-live="polite"></div>`;
                 break;
         }
@@ -916,9 +921,10 @@
 
     // Accept JSON so a validation failure comes back as a 422 with a reason,
     // rather than an HTML redirect we can only call "failed".
-    async function postUpload(file) {
+    async function postUpload(file, context) {
         const formData = new FormData();
         formData.append('file', file);
+        formData.append('context', context);
         try {
             const res = await fetch('{{ route("api.upload") }}', {
                 method: 'POST',
@@ -953,14 +959,14 @@
                 break;
             }
 
-            if (file.size > 128 * 1024 * 1024) {
-                showFileError(input, `${file.name} exceeds the 128MB limit.`);
+            if (file.size > uploadRules.sections.max_bytes) {
+                showFileError(input, `${file.name} is larger than ${uploadRules.sections.max_mb}MB.`);
                 continue;
             }
 
             const pendingRow = addUploadingRow(fileList, file.name);
             checkStepValid();
-            const { data, error } = await postUpload(file);
+            const { data, error } = await postUpload(file, 'sections');
             pendingRow.remove();
 
             // The section was unticked or redrawn while this was uploading.
@@ -2118,12 +2124,13 @@
         briefFileError('');
         for (const file of files) {
             if (briefFiles.length >= 5) { briefFileError('Five files is the maximum.'); return; }
-            if (file.size > 128 * 1024 * 1024) { briefFileError(`${file.name} exceeds the 128MB limit.`); continue; }
+            const rules = uploadRules[fileSlot()];
+            if (file.size > rules.max_bytes) { briefFileError(`${file.name} is larger than ${rules.max_mb}MB.`); continue; }
 
             const pending = { name: file.name };
             briefUploading.push(pending);
             renderBriefFiles();
-            const { data, error } = await postUpload(file);
+            const { data, error } = await postUpload(file, fileSlot());
             if (data) briefFiles.push(data);
             else briefFileError(error);
             briefUploading = briefUploading.filter(u => u !== pending);
@@ -2952,14 +2959,14 @@
                 break;
             }
 
-            if (file.size > 128 * 1024 * 1024) {
-                showFileError(input, `${file.name} exceeds the 128MB limit.`);
+            if (file.size > uploadRules.changes.max_bytes) {
+                showFileError(input, `${file.name} is larger than ${uploadRules.changes.max_mb}MB.`);
                 continue;
             }
 
             const pendingRow = addUploadingRow(fileList, file.name);
             checkStepValid();
-            const { data, error } = await postUpload(file);
+            const { data, error } = await postUpload(file, 'changes');
             pendingRow.remove();
 
             // The item was removed while this was uploading.
