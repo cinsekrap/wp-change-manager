@@ -239,7 +239,7 @@ class Acme_Connector_Changes_Page {
 
 			echo '<td style="white-space:nowrap">';
 			if ( 'by_hand' !== $a['state'] ) {
-				echo '<button type="submit" name="act" value="apply:' . esc_attr( $id ) . '" class="button button-primary">' . esc_html__( 'Make it', 'acme-change-connector' ) . '</button> ';
+				echo '<button type="submit" name="act" value="apply:' . esc_attr( $id ) . '" class="button button-primary">' . esc_html__( 'Make the change', 'acme-change-connector' ) . '</button> ';
 			}
 			echo '<button type="submit" name="act" value="done:' . esc_attr( $id ) . '" class="button">' . esc_html__( 'Mark done', 'acme-change-connector' ) . '</button>';
 			echo '<details style="margin-top:6px"><summary>' . esc_html__( 'Skip', 'acme-change-connector' ) . '</summary>';
