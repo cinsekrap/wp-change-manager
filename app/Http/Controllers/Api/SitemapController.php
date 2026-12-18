@@ -98,4 +98,21 @@ class SitemapController extends Controller
             ] : null,
         ]);
     }
+
+    /**
+     * What a listed page says now, section by section, when its website's
+     * connector has sent it. Published wording only.
+     */
+    public function content(Request $request, Site $site)
+    {
+        abort_unless($site->is_active, 404);
+        $url = (string) $request->query('url', '');
+        $page = $site->sitemapPages()->where('url', $url)->first();
+
+        if (! $page) {
+            return response()->json(['sections' => null]);
+        }
+
+        return response()->json(\App\Support\LiveContent::for($site, $page->url, $page->cpt_slug) ?? ['sections' => null]);
+    }
 }

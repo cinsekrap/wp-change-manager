@@ -91,6 +91,7 @@ Route::prefix('api')->middleware('throttle:public-api')->group(function () {
     Route::post('/sitemap/refresh/{site}', [SitemapController::class, 'refresh'])->name('api.sitemap.refresh');
     Route::get('/sitemap/status/{site}', [SitemapController::class, 'status'])->name('api.sitemap.status');
     Route::get('/pages/{site}', [SitemapController::class, 'pages'])->name('api.pages');
+    Route::get('/page-content/{site}', [SitemapController::class, 'content'])->name('api.page-content');
     Route::post('/upload', [UploadController::class, 'store'])->name('api.upload')->middleware('throttle:public-upload');
     Route::delete('/upload/{filename}', [UploadController::class, 'destroy'])->name('api.upload.destroy');
 });
