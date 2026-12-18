@@ -10,6 +10,7 @@ use App\Models\Site;
 use App\Support\AcfMap;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
 /**
@@ -38,6 +39,48 @@ class WordpressConnector
             'public_key' => base64_encode($this->publicKey()),
             'site' => $site->name,
         ])), '+/', '-_'), '=');
+    }
+
+    /**
+     * A one-time pass for the plugin's "Connect to ACME Change" button: a
+     * super admin approves here, the browser carries this back to WordPress,
+     * and the plugin swaps it for a connection code. It works once, for ten
+     * minutes, so it doesn't matter that it travels in a web address.
+     */
+    public function grantFor(Site $site): string
+    {
+        $grant = 'acmeg_'.Str::random(48);
+        Cache::put(self::grantKey($grant), $site->id, now()->addMinutes(10));
+
+        return $grant;
+    }
+
+    /** The website a grant was made for, using it up. */
+    public function claim(?string $grant): ?Site
+    {
+        if (! $grant || ! str_starts_with($grant, 'acmeg_')) {
+            return null;
+        }
+        $siteId = Cache::pull(self::grantKey($grant));
+
+        return $siteId ? Site::where('id', $siteId)->where('is_active', true)->first() : null;
+    }
+
+    private static function grantKey(string $grant): string
+    {
+        return 'connector-grant:'.hash('sha256', $grant);
+    }
+
+    /** Whether an address is on this website, so its connection goes nowhere else. */
+    public static function isOnSite(?string $url, Site $site): bool
+    {
+        $host = strtolower((string) parse_url((string) $url, PHP_URL_HOST));
+        $scheme = strtolower((string) parse_url((string) $url, PHP_URL_SCHEME));
+        $bare = fn (string $h) => preg_replace('/^www\./', '', $h);
+
+        return $host !== ''
+            && ($scheme === 'https' || ($scheme === 'http' && app()->environment('local', 'testing')))
+            && $bare($host) === $bare(strtolower($site->domain));
     }
 
     public function siteForKey(?string $key): ?Site
