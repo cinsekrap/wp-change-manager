@@ -156,6 +156,7 @@ class WordpressConnectorTest extends TestCase
         $this->postJson('/connector/v1/results', ['results' => [['id' => $local->id, 'status' => 'by_hand']]], ['Authorization' => 'Bearer '.$lancsKey]);
         $this->assertNotNull($request->fresh()->applied_at);
         $this->assertSame(3, ChangeRequestItemSite::count());
+        $this->assertSame('done', $request->fresh()->status, 'made on every website, so done');
 
         // Nothing left waiting for either.
         $this->assertSame([], $this->getJson('/connector/v1/changes', ['Authorization' => 'Bearer '.$lancsKey])->json('changes'));

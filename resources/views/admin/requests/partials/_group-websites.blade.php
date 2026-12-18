@@ -4,7 +4,7 @@
 <div id="group-websites" class="card card-body space-y-3 text-[13px]">
     <div>
         <p class="group-label">Websites</p>
-        <p class="mt-1 text-ink-3">This need is shared{{ $group ? ' across '.$group->name : '' }}, so the change is made on each website below. Tick each one once it's done there.</p>
+        <p class="mt-1 text-ink-3">This need is shared{{ $group ? ' across '.$group->name : '' }}, so the change is made on each website below. WordPress ticks each one off as the change is made there, or tick it here. The request is done once every website has it.</p>
     </div>
     <ul class="space-y-2">
         @foreach($rows as $row)
