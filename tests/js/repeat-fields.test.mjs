@@ -21,6 +21,9 @@ function row(i, q = '', a = '') {
     return `<div data-repeat-row>
         <input name="fields[Questions and Answers][${i}][Question]" value="${q}">
         <textarea name="fields[Questions and Answers][${i}][Answer]">${a}</textarea>
+        <span data-repeat-position></span>
+        <button type="button" data-repeat-move="-1">Move up</button>
+        <button type="button" data-repeat-move="1">Move down</button>
         <button type="button" data-repeat-remove>Remove</button>
     </div>`;
 }
@@ -41,6 +44,10 @@ async function build(rows = 1) {
         document,
         add: () => document.querySelector('[data-repeat-add]').click(),
         removeAt: (i) => document.querySelectorAll('[data-repeat-remove]')[i].click(),
+        move: (i, dir) => document.querySelectorAll(`[data-repeat-move="${dir}"]`)[i].click(),
+        questions: () => Array.from(document.querySelectorAll('input[name]')).map((i) => i.value).join(),
+        disabled: (i, dir) => document.querySelectorAll(`[data-repeat-move="${dir}"]`)[i].disabled,
+        positions: () => Array.from(document.querySelectorAll('[data-repeat-position]')).map((p) => p.textContent).join(),
         rows: () => document.querySelectorAll('[data-repeat-row]').length,
         // What the browser would actually send.
         sent: () => {
@@ -67,6 +74,23 @@ await (async () => {
     check('removing takes that row out', p.rows() === 2);
     check('and closes the gap in the numbering', p.indexes().join() === '0,1');
     check('keeping the rows either side', p.sent().join(' ').includes('Q0') && p.sent().join(' ').includes('Q2'));
+})();
+
+await (async () => {
+    // Moving entries: the order sent is the order shown.
+    const p = await build(3);
+    check('the first entry can only move down', p.disabled(0, '-1') && !p.disabled(0, '1'));
+    check('the last entry can only move up', p.disabled(2, '1') && !p.disabled(2, '-1'));
+    check('entries are numbered', p.positions() === '1,2,3');
+    p.move(2, '-1');
+    check('Move up swaps it with the one above', p.questions() === 'Q0,Q2,Q1');
+    check('and the numbering follows the new order', p.indexes().join() === '0,1,2' && p.positions() === '1,2,3');
+    check('so the answer is sent with its own question',
+        p.sent().includes('fields[Questions and Answers][1][Question]=Q2') && p.sent().includes('fields[Questions and Answers][1][Answer]=A2'));
+    p.move(0, '1');
+    check('Move down swaps it with the one below', p.questions() === 'Q2,Q0,Q1');
+    p.move(0, '-1');
+    check('Move up on the first entry does nothing', p.questions() === 'Q2,Q0,Q1');
 })();
 
 await (async () => {
