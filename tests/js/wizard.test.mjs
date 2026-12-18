@@ -80,6 +80,9 @@ async function loadWizard(opts = {}) {
                 cpts: ['pages'],
             }) };
         }
+        if (u.includes('/api/page-content/')) {
+            return { ok: true, json: async () => (opts.content || { sections: null }) };
+        }
         if (u.includes('/api/suggestions/search')) {
             searches.push(new URL(u, BASE).searchParams.get('q'));
             return { ok: true, json: async () => ({ results: opts.search || [] }) };
@@ -822,6 +825,99 @@ async function newPageWithoutDesigner() {
         && doc.getElementById('laneNewPage').classList.contains('hidden'));
 }
 
+// A need several websites in a group share: the form says which websites a
+// change reaches, and marks the sections that are this website's own.
+async function sharedNeed() {
+    const reach = async (sharedWith) => {
+        const ctx = await loadWizard({
+            cptTypes: { pages: {
+                slug: 'pages', name: 'Needs', request_mode: 'normal',
+                form_config: { content_areas: [
+                    { name: 'Introduction', type: 'textarea', required: false },
+                    { name: 'Local useful links', type: 'textarea', required: false },
+                ] },
+            } },
+            pages: {
+                pages: [{ id: 1, url: '/needs/sleep/', title: 'Sleep', page_title: 'Sleep', cpt_slug: 'pages', ...(sharedWith ? { shared_with: sharedWith } : {}) }],
+                cpts: ['pages'],
+                group: { name: 'Child and family', local_sections: ['Local useful links'] },
+            },
+        });
+        const { window, doc } = ctx;
+        await chooseSiteAndReachStepTwo(ctx);
+        click(window, doc.querySelector('.lane-option[data-lane="change"]'));
+        await wait(40);
+        click(window, doc.querySelector('.page-option'));
+        await wait(40);
+        await passGovernance(ctx, 'govExistingChecks');
+        return doc;
+    };
+
+    let doc = await reach(['Surrey', 'Warwickshire']);
+    const notice = doc.getElementById('sharedNotice');
+    check('a shared need says which other websites it is on', !notice.classList.contains('hidden')
+        && notice.textContent.includes('Surrey and Warwickshire'));
+    const chips = [...doc.querySelectorAll('#areaAccordion .area-reach')].map((c) => c.textContent);
+    check('a shared need marks shared and local sections', chips[0] === 'Every website' && chips[1] === 'This website only');
+
+    doc = await reach(null);
+    check('a need on one website says nothing about others', doc.getElementById('sharedNotice').classList.contains('hidden')
+        && [...doc.querySelectorAll('#areaAccordion .area-reach')].every((c) => c.classList.contains('hidden')));
+}
+
+// A page whose website sends its current wording: a change starts from it,
+// locked unless they say it's wrong, and a repeating section asks which
+// entry, then fills in that entry's words.
+async function liveWording() {
+    const ctx = await loadWizard({
+        cptTypes: { needs: {
+            slug: 'needs', name: 'Needs', request_mode: 'normal',
+            form_config: { content_areas: [
+                { name: 'Introduction', type: 'textarea', required: false },
+                { name: 'Questions and answers', type: 'group', repeatable: true, required: false,
+                  sub_fields: [{ name: 'Question', type: 'text' }, { name: 'Answer', type: 'textarea' }] },
+            ] },
+        } },
+        pages: { pages: [{ id: 1, url: '/needs/sleep/', title: 'Sleep', page_title: 'Sleep', cpt_slug: 'needs' }], cpts: ['needs'] },
+        content: { sections: {
+            'Introduction': 'Sleep matters.',
+            'Questions and answers': [
+                { Question: 'How much sleep?', Answer: 'About 10 hours.' },
+                { Question: 'Is napping OK?', Answer: 'Yes, until about 3.' },
+            ],
+        } },
+    });
+    const { window, doc } = ctx;
+    await chooseSiteAndReachStepTwo(ctx);
+    click(window, doc.querySelector('.lane-option[data-lane="change"]'));
+    await wait(40);
+    click(window, doc.querySelector('.page-option'));
+    await wait(40);
+    await passGovernance(ctx, 'govExistingChecks');
+
+    const [introBox, qaBox] = doc.querySelectorAll('.area-checkbox');
+    introBox.checked = true; fire(window, introBox, 'change');
+    qaBox.checked = true; fire(window, qaBox, 'change');
+    await wait(20);
+    const field = (i) => doc.querySelector(`.structured-field[data-area-index="${i}"]`);
+    click(window, field(0).querySelector('.area-action-btn[data-action="change"]'));
+    click(window, field(1).querySelector('.area-action-btn[data-action="change"]'));
+    await wait(20);
+
+    const current = field(0).querySelector('.sf-current');
+    check('the current wording is filled in from the live page', current.value === 'Sleep matters.' && current.readOnly);
+    check('and the new wording starts from it', field(0).querySelector('.sf-input').value === 'Sleep matters.');
+    click(window, field(0).querySelector('.sf-live-edit'));
+    check('"Not right?" lets them correct it', !current.readOnly && !field(0).querySelector('.sf-live-note'));
+
+    const pick = field(1).querySelector('.sf-entry-select');
+    check('a repeating section asks which entry', !!pick && pick.options.length === 3 && pick.options[2].textContent === 'Is napping OK?');
+    pick.value = '1'; fire(window, pick, 'change');
+    const inputs = [...field(1).querySelectorAll('.sf-group-input')].map((i) => i.value);
+    check('picking one fills in its words', field(1).querySelector('.sf-current').value === 'Question: Is napping OK?\nAnswer: Yes, until about 3.'
+        && inputs[0] === 'Is napping OK?' && inputs[1] === 'Yes, until about 3.');
+}
+
 // A documents section changed by uploading a new file: the file is the change,
 // so what's there now is optional, but sent when given. Regression: it was
 // dropped, and the server then refused the request at the final submit.
@@ -1345,6 +1441,8 @@ await ideaLane();
 await brokenButReallyAPageFix();
 await issueDraftSurvivesReload();
 await fileSectionChange();
+await sharedNeed();
+await liveWording();
 await newPageWithoutDesigner();
 await blogPostWithDesigner();
 await blogPostWithoutDesigner();

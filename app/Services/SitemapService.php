@@ -75,6 +75,11 @@ class SitemapService
 
             $site->update(['sitemap_refreshed_at' => now()]);
 
+            // New or renamed needs on a grouped website are linked straight away.
+            if ($site->group) {
+                app(SharedPageMatcher::class)->match($site->group);
+            }
+
             return ['success' => true, 'message' => "Refreshed {$count} pages.", 'count' => $count];
         } catch (\Exception $e) {
             Log::error("Sitemap refresh failed for site {$site->id}: {$e->getMessage()}");

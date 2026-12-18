@@ -73,6 +73,10 @@
     <aside class="space-y-4">
         @include('admin.requests.partials._sidebar-people')
 
+        @if($changeRequest->isAcrossGroup())
+            @include('admin.requests.partials._group-websites')
+        @endif
+
         @if($changeRequest->isAccessRequest())
             @include('admin.requests.partials._sidebar-training')
         @endif

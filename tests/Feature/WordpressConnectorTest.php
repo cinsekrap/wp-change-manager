@@ -1,0 +1,201 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ChangeRequest;
+use App\Models\ChangeRequestItemSite;
+use App\Models\SharedPage;
+use App\Models\Site;
+use App\Models\SiteGroup;
+use App\Models\WordpressPageValue;
+use App\Services\SharedPageMatcher;
+use App\Services\WordpressConnector;
+use App\Support\ThemeContentTypes;
+use Tests\TestCase;
+
+/**
+ * The ACME Change end of the WordPress connector. A website's plugin, with
+ * its key, fetches the approved changes waiting for it and says how each
+ * went. Nothing here ever connects to WordPress.
+ */
+class WordpressConnectorTest extends TestCase
+{
+    private Site $lancs;
+
+    private Site $warks;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        ThemeContentTypes::apply(['needs']);
+
+        $group = SiteGroup::create(['name' => 'Child and family']);
+        $this->lancs = Site::create(['name' => 'Lancashire', 'domain' => 'lancs.test', 'is_active' => true, 'site_group_id' => $group->id]);
+        $this->warks = Site::create(['name' => 'Warwickshire', 'domain' => 'warks.test', 'is_active' => true, 'site_group_id' => $group->id]);
+        $this->listPage($this->lancs->id, 'https://lancs.test/needs/sleep/', 'Sleep', 'needs');
+        $this->listPage($this->warks->id, 'https://warks.test/needs/sleep/', 'Sleep', 'needs');
+        app(SharedPageMatcher::class)->match($group);
+    }
+
+    private function key(Site $site): string
+    {
+        $code = app(WordpressConnector::class)->newKey($site);
+
+        return json_decode(base64_decode(strtr($code, '-_', '+/')), true)['key'];
+    }
+
+    private function approvedRequest(array $items, string $status = 'approved'): ChangeRequest
+    {
+        $request = ChangeRequest::create([
+            'reference' => ChangeRequest::generateReference(), 'request_type' => 'change',
+            'site_id' => $this->lancs->id, 'page_url' => 'https://lancs.test/needs/sleep/', 'page_title' => 'Sleep',
+            'cpt_slug' => 'needs', 'status' => $status, 'priority' => 'normal',
+            'requester_name' => 'Jane Doe', 'requester_email' => 'jane@example.com',
+        ]);
+        foreach ($items as $i => $item) {
+            $request->items()->create($item + ['sort_order' => $i, 'action_type' => 'change']);
+        }
+        $request->additionalSites()->attach($this->warks->id, ['page_url' => 'https://warks.test/needs/sleep/']);
+
+        return $request->fresh();
+    }
+
+    public function test_the_connection_code_carries_the_address_key_and_signing_key_and_only_a_hash_is_kept(): void
+    {
+        $code = app(WordpressConnector::class)->newKey($this->lancs);
+        $data = json_decode(base64_decode(strtr($code, '-_', '+/')), true);
+
+        $this->assertSame(1, $data['v']);
+        $this->assertStringStartsWith('acme_', $data['key']);
+        $this->assertSame(SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES, strlen(base64_decode($data['public_key'])));
+        $this->assertSame(hash('sha256', $data['key']), $this->lancs->fresh()->plugin_key_hash);
+        $this->assertStringNotContainsString($data['key'], json_encode($this->lancs->fresh()));
+    }
+
+    public function test_a_wrong_or_missing_key_is_refused(): void
+    {
+        $this->getJson('/connector/v1/changes')->assertUnauthorized();
+        $this->getJson('/connector/v1/changes', ['Authorization' => 'Bearer acme_nope'])->assertUnauthorized();
+    }
+
+    public function test_the_list_is_signed_and_maps_sections_to_the_themes_fields(): void
+    {
+        $this->approvedRequest([
+            ['content_area' => 'Introduction', 'description' => 'New intro.', 'current_content' => 'Old intro.'],
+            ['content_area' => 'Questions and answers #2', 'action_type' => 'add', 'description' => "**Question:** Is it normal?\n**Answer:** Yes.\nIt often is."],
+            ['content_area' => 'Useful links', 'action_type' => 'add', 'description' => "**Title:** NHS\n**Link:** https://www.nhs.uk/"],
+            ['content_area' => 'Downloads', 'description' => 'leaflet.pdf'],
+        ]);
+        $this->approvedRequest([['content_area' => 'Introduction', 'description' => 'x', 'current_content' => 'y']], 'referred');
+
+        $response = $this->getJson('/connector/v1/changes', ['Authorization' => 'Bearer '.$this->key($this->lancs)])->assertOk();
+
+        $body = $response->getContent();
+        $public = app(WordpressConnector::class)->publicKey();
+        $this->assertTrue(sodium_crypto_sign_verify_detached(base64_decode($response->headers->get('X-Acme-Signature')), $body, $public));
+
+        $changes = collect($response->json('changes'))->keyBy('section');
+        $this->assertCount(4, $changes, 'only approved requests');
+        $this->assertSame('/needs/sleep/', $changes['Introduction']['page']['path']);
+        $this->assertSame(['type' => 'text', 'key' => 'field_6981dafec618c', 'parent' => null, 'value' => 'New intro.', 'was' => 'Old intro.'], $changes['Introduction']['operation']);
+
+        $qa = $changes['Questions and answers #2']['operation'];
+        $this->assertSame('field_6989b008bb354', $qa['key']);
+        $this->assertSame(['field_6989b0b2bb356' => 'Is it normal?', 'field_6989b0c0bb357' => "Yes.\nIt often is."], $qa['value']);
+
+        $link = $changes['Useful links']['operation'];
+        $this->assertSame('field_69830f2e54db1', $link['parent']);
+        $this->assertSame(['url' => 'https://www.nhs.uk/', 'title' => 'NHS', 'target' => ''], $link['value']['field_69831a7981c67']);
+
+        $this->assertNull($changes['Downloads']['operation'], 'files are made by hand');
+        $this->assertContains('field_69830f2e54db1', $response->json('read_fields.needs'));
+    }
+
+    public function test_a_website_in_the_group_gets_only_the_shared_sections(): void
+    {
+        $this->approvedRequest([
+            ['content_area' => 'Introduction', 'description' => 'New intro.', 'current_content' => 'Old.'],
+            ['content_area' => 'Local useful links #1', 'action_type' => 'add', 'description' => '**Title:** Lancs only'],
+        ]);
+
+        $changes = $this->getJson('/connector/v1/changes', ['Authorization' => 'Bearer '.$this->key($this->warks)])->json('changes');
+
+        $this->assertSame(['Introduction'], array_column($changes, 'section'));
+        $this->assertSame('/needs/sleep/', $changes[0]['page']['path']);
+    }
+
+    public function test_results_tick_off_each_website_and_each_change(): void
+    {
+        $request = $this->approvedRequest([
+            ['content_area' => 'Introduction', 'description' => 'New intro.', 'current_content' => 'Old.'],
+            ['content_area' => 'Local useful links #1', 'action_type' => 'add', 'description' => '**Title:** Lancs only'],
+        ]);
+        [$intro, $local] = $request->items;
+        $lancsKey = $this->key($this->lancs);
+        $warksKey = $this->key($this->warks);
+
+        $this->postJson('/connector/v1/results', ['by' => 'Sam Editor', 'results' => [
+            ['id' => $intro->id, 'status' => 'applied'],
+            ['id' => $local->id, 'status' => 'skipped', 'note' => 'Link is broken'],
+        ]], ['Authorization' => 'Bearer '.$lancsKey])->assertOk()->assertJson(['recorded' => 2]);
+
+        $request->refresh();
+        $this->assertNull($request->applied_at, 'a skip leaves the website open');
+        $this->assertStringContainsString('Link is broken', $request->notes()->latest('id')->value('note'));
+
+        // Warwickshire only has the shared change, and a change for Lancashire can't be reported by it.
+        $this->postJson('/connector/v1/results', ['results' => [
+            ['id' => $intro->id, 'status' => 'applied'],
+            ['id' => $local->id, 'status' => 'applied'],
+        ]], ['Authorization' => 'Bearer '.$warksKey])->assertOk()->assertJson(['recorded' => 1]);
+
+        $this->assertNotNull($request->additionalSites()->first()->pivot->applied_at);
+        $this->assertSame('done', $intro->fresh()->status, 'made on both websites');
+
+        // The skipped one is made by hand on Lancashire after all.
+        $this->postJson('/connector/v1/results', ['results' => [['id' => $local->id, 'status' => 'by_hand']]], ['Authorization' => 'Bearer '.$lancsKey]);
+        $this->assertNotNull($request->fresh()->applied_at);
+        $this->assertSame(3, ChangeRequestItemSite::count());
+
+        // Nothing left waiting for either.
+        $this->assertSame([], $this->getJson('/connector/v1/changes', ['Authorization' => 'Bearer '.$lancsKey])->json('changes'));
+    }
+
+    public function test_page_values_are_stored_for_known_fields_only(): void
+    {
+        $this->postJson('/connector/v1/pages', ['pages' => [[
+            'path' => '/needs/Sleep', 'post_id' => 12, 'post_type' => 'needs', 'modified' => '2026-12-18T09:00:00+00:00',
+            'fields' => ['field_6981dafec618c' => 'Intro now.', 'field_secret' => 'not wanted'],
+        ]]], ['Authorization' => 'Bearer '.$this->key($this->lancs)])->assertOk()->assertJson(['stored' => 1]);
+
+        $stored = WordpressPageValue::first();
+        $this->assertSame('/needs/sleep/', $stored->path);
+        $this->assertSame(['field_6981dafec618c' => 'Intro now.'], $stored->fields);
+
+        $this->postJson('/connector/v1/pages', ['pages' => [[
+            'path' => '/x/', 'post_id' => 1, 'post_type' => 'post', 'fields' => [],
+        ]]], ['Authorization' => 'Bearer '.$this->key($this->lancs)])->assertUnprocessable();
+    }
+
+    public function test_only_super_admins_make_connection_codes_and_the_code_is_shown_once(): void
+    {
+        $this->loginAsAdmin(['role' => 'editor']);
+        $this->post(route('admin.sites.connector-key', $this->lancs))->assertForbidden();
+
+        $this->loginAsAdmin();
+        $this->post(route('admin.sites.connector-key', $this->lancs))->assertSessionHas('connection_code');
+        $this->get(route('admin.sites.edit', $this->lancs))->assertOk()->assertSee('Connected.');
+        $this->get(route('admin.connector.plugin'))->assertOk()->assertDownload('acme-change-connector.zip');
+    }
+
+    public function test_the_signing_key_is_kept_encrypted_and_never_exported(): void
+    {
+        app(WordpressConnector::class)->publicKey();
+
+        $raw = \Illuminate\Support\Facades\DB::table('settings')->where('key', 'connector_signing_key')->value('value');
+        $this->assertNotNull($raw);
+        $pair = base64_decode(\Illuminate\Support\Facades\Crypt::decryptString($raw));
+        $this->assertSame(SODIUM_CRYPTO_SIGN_KEYPAIRBYTES, strlen($pair), 'stored encrypted');
+        $this->assertNotContains('connector_signing_key', \App\Models\Setting::portableKeys());
+    }
+}

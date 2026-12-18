@@ -18,11 +18,21 @@ use Illuminate\Support\Facades\DB;
  */
 class ThemeContentTypes
 {
-    public static function apply(): void
+    /**
+     * @param  list<string>|null  $only  Just these types (by slug), leaving the
+     *                                   rest as they are. Their order is kept.
+     */
+    public static function apply(?array $only = null): void
     {
         $order = 0;
 
         foreach (self::definitions() as $slug => $type) {
+            if ($only !== null && ! in_array($slug, $only, true)) {
+                $order++;
+
+                continue;
+            }
+
             $existing = DB::table('cpt_types')->where('slug', $slug)->first();
 
             if (! $existing) {
@@ -150,7 +160,14 @@ class ThemeContentTypes
                 $links('Useful links', 'Add each link.'),
                 $links('Local useful links', 'Links for one area only. Say which area.'),
                 $links('Apps', 'Add each app with a link to it.'),
-                self::area('Related services, events and guides', 'textarea', 'The services, events, self-help guides and needs to link to from this page.'),
+                // The theme links these from the need, one relationship each.
+                // Services that can help and Areas covered are this website's
+                // own, so differ between websites in a group; the rest match.
+                self::area('Self-help guides', 'textarea', 'The self-help guides to link to from this page, one per line.'),
+                self::area('Events', 'textarea', 'The events to link to from this page, one per line.'),
+                self::area('Related needs', 'textarea', 'The other needs to link to from this page, one per line.'),
+                self::area('Services that can help', 'textarea', 'The services on this website that can help, one per line.'),
+                self::area('Areas covered', 'textarea', 'The areas this page covers on this website, one per line.'),
                 $writtenBy,
                 $approvedBy,
                 $featureImage,

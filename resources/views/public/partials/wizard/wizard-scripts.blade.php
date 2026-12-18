@@ -354,7 +354,8 @@
             header.className = 'flex items-center space-x-3 p-3 border border-line rounded-lg cursor-pointer hover:bg-sunk transition-colors';
             header.innerHTML = `<input type="checkbox" class="area-checkbox h-4 w-4 text-primary border-line rounded accent-primary" data-area-idx="${idx}">` +
                 `<span class="flex-1"><span class="text-sm font-medium text-ink">${esc(areaObj.name)}</span>` +
-                `<span class="ml-2 text-xs text-ink-3">${esc(typeLabel)}</span></span>`;
+                `<span class="ml-2 text-xs text-ink-3">${esc(typeLabel)}</span></span>` +
+                `<span class="area-reach hidden text-xs text-ink-3" data-area-name="${esc(areaObj.name)}"></span>`;
 
             // Collapsible panel (hidden by default)
             const panel = document.createElement('div');
@@ -576,6 +577,11 @@
             fieldsContainer.querySelectorAll('input, textarea').forEach(el => {
                 el.addEventListener('input', checkStepValid);
             });
+            const liveEntries = liveFor(areaObj.name);
+            if (Array.isArray(liveEntries) && liveEntries.length) {
+                const input = fieldsContainer.querySelector('.sf-input');
+                fieldsContainer.prepend(entryPicker(liveEntries, (entry) => fillCurrent(input, entryText(entry)), 'Which one should go?'));
+            }
             return;
         }
 
@@ -665,6 +671,18 @@
                 refreshSfDiff();
             });
             sfNew.addEventListener('input', refreshSfDiff);
+        }
+
+        // Start from what the page says now.
+        if (action === 'change') {
+            const live = liveFor(areaObj.name);
+            const current = fieldsContainer.querySelector('.sf-current');
+            if (current && typeof live === 'string' && areaObj.type !== 'group') {
+                fillCurrent(current, live);
+            } else if (current && live && typeof live === 'object' && !Array.isArray(live) && areaObj.type === 'group') {
+                fillCurrent(current, entryText(live));
+                fieldsContainer.querySelectorAll('.sf-group-input').forEach(gi => { gi.value = live[gi.dataset.sfName] || ''; });
+            }
         }
 
         fieldsContainer.querySelectorAll('.sf-group-input').forEach(gInput => {
@@ -783,6 +801,16 @@
             instancesContainer.appendChild(instance);
             tieLabels(instance);
             refreshOpenPageLinks();
+
+            // Changing an entry: pick it from what the page has now.
+            const liveEntries = action === 'change' ? liveFor(areaObj.name) : null;
+            if (Array.isArray(liveEntries) && liveEntries.length) {
+                const current = instance.querySelector('.sf-current');
+                current.parentElement.before(entryPicker(liveEntries, (entry) => {
+                    fillCurrent(current, entryText(entry));
+                    instance.querySelectorAll('.sf-group-input').forEach(gi => { gi.value = entry[gi.dataset.sfName] || ''; });
+                }, 'Which one?'));
+            }
 
             // Attach remove handler
             const removeBtn = instance.querySelector('.remove-instance');
@@ -1040,6 +1068,7 @@
                 structuredFormFor = formFor;
             }
             if (newPage) subtitle.textContent = "Tick each part of the page you're writing, and add its copy.";
+            showSharedReach();
         } else {
             genericFlow.classList.remove('hidden');
             structuredFlow.classList.add('hidden');
@@ -1048,6 +1077,107 @@
                 : 'Describe each change you need. You can add multiple changes.';
             document.querySelectorAll('#lineItems .line-item').forEach(presetLineItemForNewPage);
         }
+    }
+
+    /**
+     * What the chosen page says now, section by section, when its website's
+     * WordPress connector has sent it. A change then starts from the real
+     * wording, and says exactly what it replaces.
+     */
+    let liveContent = { url: null, sections: null };
+    let liveContentSeq = 0;
+
+    async function loadLiveContent() {
+        const seq = ++liveContentSeq;
+        const url = (!newPage && selectedPage) ? selectedPage.url : null;
+        liveContent = { url, sections: null };
+        const siteId = document.getElementById('siteSelect').value;
+        if (!url || !siteId) return;
+        try {
+            const res = await fetch(`/api/page-content/${siteId}?url=${encodeURIComponent(url)}`);
+            const data = res.ok ? await res.json() : null;
+            if (seq === liveContentSeq && data && data.sections) liveContent = { url, sections: data.sections };
+        } catch (e) { /* No current wording: people type it in, as before. */ }
+    }
+
+    function liveFor(areaName) {
+        if (!liveContent.sections || !selectedPage || liveContent.url !== selectedPage.url || newPage) return null;
+        return liveContent.sections[areaName] ?? null;
+    }
+
+    // An entry of a group or repeating section as text: "Question: …".
+    function entryText(entry) {
+        return Object.entries(entry || {}).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');
+    }
+
+    // "What's there now", filled from the live page and locked, with a way
+    // out if it's wrong.
+    function fillCurrent(currentEl, text) {
+        currentEl.value = text;
+        currentEl.readOnly = true;
+        // Show all of it: locked text can't be scrolled into view by typing.
+        const lines = text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 75)), 0);
+        currentEl.rows = Math.min(10, Math.max(2, lines));
+        currentEl.classList.add('bg-sunk');
+        const box = currentEl.parentElement;
+        if (!box.querySelector('.sf-live-note')) {
+            const note = document.createElement('p');
+            note.className = 'sf-live-note mt-1 text-xs text-ink-3';
+            note.innerHTML = 'From the live page. <button type="button" class="sf-live-edit underline">Not right?</button>';
+            note.querySelector('button').addEventListener('click', () => {
+                currentEl.readOnly = false;
+                currentEl.classList.remove('bg-sunk');
+                note.remove();
+                currentEl.focus();
+            });
+            box.appendChild(note);
+        }
+        currentEl.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    // For a repeating section: "Which one?", listing what the page has now.
+    function entryPicker(entries, onPick, label) {
+        const wrap = document.createElement('div');
+        wrap.className = 'sf-entry-pick mb-3';
+        const first = (e) => Object.values(e).find(v => v) || '';
+        wrap.innerHTML = `<label class="field-label">${esc(label)}</label>` +
+            `<select class="sf-entry-select w-full px-3 py-2 border border-line rounded-lg text-sm bg-white">` +
+            `<option value="">Choose one…</option>` +
+            entries.map((e, i) => `<option value="${i}">${esc(first(e).slice(0, 90))}</option>`).join('') +
+            `</select>`;
+        wrap.querySelector('select').addEventListener('change', function() {
+            if (this.value !== '') onPick(entries[parseInt(this.value)]);
+            checkStepValid();
+        });
+        tieLabels(wrap);
+        return wrap;
+    }
+
+    /**
+     * A need several websites in a group share: say which websites a change
+     * reaches, and mark the sections that are this website's own.
+     */
+    function showSharedReach() {
+        const notice = document.getElementById('sharedNotice');
+        const listed = (!newPage && selectedPage) ? (siteData.pages || []).find(p => p.url === selectedPage.url) : null;
+        const others = (listed && Array.isArray(listed.shared_with)) ? listed.shared_with : [];
+        const group = siteData && siteData.group;
+        const shared = others.length > 0 && group;
+        const local = shared ? (group.local_sections || []) : [];
+
+        if (shared) {
+            const list = others.length === 1 ? others[0] : others.slice(0, -1).join(', ') + ' and ' + others[others.length - 1];
+            notice.textContent = `This page is also on ${list}. A change to any section marked "Every website" is made on all of them, so it says the same everywhere.`;
+            notice.classList.remove('hidden');
+        } else {
+            notice.textContent = '';
+            notice.classList.add('hidden');
+        }
+
+        document.querySelectorAll('#areaAccordion .area-reach').forEach(chip => {
+            chip.textContent = shared ? (local.includes(chip.dataset.areaName) ? 'This website only' : 'Every website') : '';
+            chip.classList.toggle('hidden', !shared);
+        });
     }
 
     /**
@@ -3214,6 +3344,7 @@
                 markSelectedPage();
                 refreshAllContentAreaFields();
                 updateBlockedState();
+                loadLiveContent();
             });
         });
     }
@@ -3860,6 +3991,7 @@
                 const found = (siteData.pages || []).find(p => p.url === page.url);
                 if (found) {
                     selectedPage = { id: found.id, url: found.url, title: found.page_title || '', cpt_slug: found.cpt_slug };
+                    loadLiveContent();
                     markSelectedPage();
                     refreshAllContentAreaFields();
                     updateBlockedState();

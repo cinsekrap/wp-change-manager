@@ -265,6 +265,43 @@ class ChangeRequestController extends Controller
         return view('admin.requests.show', compact('changeRequest', 'pageHistory', 'activities', 'adminUsers'));
     }
 
+    /**
+     * Tick off, or untick, a website a change across a group has been made
+     * on. Removing a website takes it off the request: that website doesn't
+     * need the change.
+     */
+    public function updateGroupWebsite(Request $request, ChangeRequest $changeRequest)
+    {
+        abort_unless($changeRequest->isAcrossGroup(), 404);
+
+        $validated = $request->validate([
+            'site_id' => 'required|integer',
+            'action' => 'required|in:applied,not_applied,remove',
+        ]);
+        $siteId = (int) $validated['site_id'];
+        $isMain = $siteId === $changeRequest->site_id;
+        $site = $isMain ? $changeRequest->site : $changeRequest->additionalSites()->where('sites.id', $siteId)->first();
+        abort_unless($site, 404);
+
+        if ($validated['action'] === 'remove') {
+            abort_if($isMain, 422, 'The website the request was made on stays on it.');
+            $changeRequest->additionalSites()->detach($siteId);
+            $note = "Removed {$site->name}: it doesn't need this change.";
+        } else {
+            $at = $validated['action'] === 'applied' ? now() : null;
+            if ($isMain) {
+                $changeRequest->update(['applied_at' => $at]);
+            } else {
+                $changeRequest->additionalSites()->updateExistingPivot($siteId, ['applied_at' => $at, 'applied_by' => $at ? auth()->id() : null]);
+            }
+            $note = $at ? "Change made on {$site->name}." : "Change on {$site->name} marked as not made yet.";
+        }
+
+        $changeRequest->notes()->create(['user_id' => auth()->id(), 'note' => $note]);
+
+        return redirect()->to(route('admin.requests.show', $changeRequest).'#group-websites')->with('success', $note);
+    }
+
     public function updateStatus(Request $request, ChangeRequest $changeRequest)
     {
         $rules = [
@@ -313,6 +350,13 @@ class ChangeRequestController extends Controller
             if (in_array($newStatus, ChangeRequest::POST_REFERRED_STATUSES) && !$changeRequest->canMovePastReferred()) {
                 return back()->with('error', 'Cannot move to "'.ChangeRequest::statusLabel($newStatus, $changeRequest->request_type).'" — '
                     .$changeRequest->approvalBlockReason().'.');
+            }
+
+            // A change across a group is done once it's been made on every
+            // website that has the need.
+            if ($newStatus === 'done' && ($waiting = $changeRequest->load('additionalSites')->groupWebsites()->whereNull('applied_at'))->isNotEmpty() && $changeRequest->isAcrossGroup()) {
+                return back()->with('error', 'Cannot mark this done until the change is made on every website. Still to do: '
+                    .$waiting->map(fn ($row) => $row['site']?->name)->filter()->join(', ').'.');
             }
 
             $updateData = ['status' => $newStatus];

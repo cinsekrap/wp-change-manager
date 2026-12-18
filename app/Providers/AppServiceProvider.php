@@ -51,6 +51,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(60)->by($perAddress($request)),
         ]);
 
+        // The WordPress connector: one budget per website key, and per address
+        // for wrong keys.
+        RateLimiter::for('connector', fn ($request) => [
+            Limit::perMinute(120)->by('k:'.hash('sha256', (string) $request->bearerToken())),
+            Limit::perMinute(300)->by($perAddress($request)),
+        ]);
+
         // Uploads are public and accept large files, so the general API budget is
         // far too generous for them.
         RateLimiter::for('public-upload', fn ($request) => [
