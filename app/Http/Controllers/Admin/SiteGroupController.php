@@ -56,9 +56,33 @@ class SiteGroupController extends Controller
         return view('admin.site-groups.show', [
             'group' => $siteGroup,
             'drift' => app(\App\Services\DriftFinder::class)->find($siteGroup),
+            // The open drift request for each need, if it has one.
+            'driftRequests' => \App\Models\SharedDriftFinding::whereIn('shared_page_id', $siteGroup->sharedPages->pluck('id'))
+                ->whereNotNull('change_request_id')->with('changeRequest')->get()
+                ->filter(fn ($f) => $f->changeRequest && ! in_array($f->changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES, true))
+                ->mapWithKeys(fn ($f) => [$f->shared_page_id => $f->changeRequest]),
             'suggested' => $unmatched->filter(fn ($row) => $row['suggestion'])->values(),
             'single' => $unmatched->reject(fn ($row) => $row['suggestion'])->values(),
         ]);
+    }
+
+    /** Open a request to bring a need's shared sections back into line. */
+    public function driftRequest(Request $request, SiteGroup $siteGroup)
+    {
+        $data = $request->validate([
+            'shared_page_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('shared_pages', 'id')->where('site_group_id', $siteGroup->id)],
+        ]);
+        $forPage = app(\App\Services\DriftFinder::class)->find($siteGroup)['differences']
+            ->filter(fn ($d) => $d['shared']->id === (int) $data['shared_page_id'])->values();
+
+        if ($forPage->isEmpty()) {
+            return back()->with('error', 'That need no longer differs between websites.');
+        }
+
+        $changeRequest = app(\App\Services\DriftTickets::class)->open($siteGroup, $forPage);
+
+        return redirect()->route('admin.requests.show', $changeRequest)
+            ->with('success', "{$changeRequest->reference} is waiting at Requested: check which wording is right, then send it for approval.");
     }
 
     /**

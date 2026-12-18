@@ -103,6 +103,7 @@
     <h2 class="text-lg font-semibold text-gray-900 mb-1">Differences between websites ({{ $drift['differences']->count() }})</h2>
     <p class="text-sm text-gray-600 mb-3">
         Shared sections that say different things on different websites, from the wording each website's WordPress connector last sent.
+        Every Monday, a new difference opens a request that waits at Requested for your team to check.
         {{ $drift['compared'] }} {{ Str::plural('need', $drift['compared']) }} compared.
         @if($drift['waiting']->isNotEmpty())
             Not sent any wording yet, so not compared: {{ $drift['waiting']->join(', ', ' and ') }}.
@@ -117,13 +118,24 @@
                     <p class="font-medium text-gray-900">{{ $difference['shared']->title }}</p>
                     <p class="text-sm text-gray-600">{{ $difference['section'] }}</p>
                 </div>
-                <form method="POST" action="{{ route('admin.site-groups.intended', $group) }}">
-                    @csrf
-                    <input type="hidden" name="shared_page_id" value="{{ $difference['shared']->id }}">
-                    <input type="hidden" name="section" value="{{ $difference['section'] }}">
-                    <input type="hidden" name="fingerprint" value="{{ $difference['fingerprint'] }}">
-                    <button type="submit" class="btn btn-secondary">Mark as intended</button>
-                </form>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if($open = $driftRequests[$difference['shared']->id] ?? null)
+                        <a href="{{ route('admin.requests.show', $open) }}" class="text-sm text-gray-700 hover:underline underline-offset-2">{{ $open->reference }} · {{ \App\Models\ChangeRequest::statusLabel($open->status, $open->request_type) }}</a>
+                    @else
+                        <form method="POST" action="{{ route('admin.site-groups.drift-request', $group) }}">
+                            @csrf
+                            <input type="hidden" name="shared_page_id" value="{{ $difference['shared']->id }}">
+                            <button type="submit" class="btn btn-primary">Open a request</button>
+                        </form>
+                    @endif
+                    <form method="POST" action="{{ route('admin.site-groups.intended', $group) }}">
+                        @csrf
+                        <input type="hidden" name="shared_page_id" value="{{ $difference['shared']->id }}">
+                        <input type="hidden" name="section" value="{{ $difference['section'] }}">
+                        <input type="hidden" name="fingerprint" value="{{ $difference['fingerprint'] }}">
+                        <button type="submit" class="btn btn-secondary">Mark as intended</button>
+                    </form>
+                </div>
             </div>
             <div class="space-y-3">
                 @foreach($difference['versions'] as $i => $version)

@@ -37,4 +37,6 @@ Schedule::command('requests:chase')->hourly()->weekdays()->between('8:00', '18:0
 // does the day's full check of every site; later runs re-check only pages that
 // failed, so a broken site is confirmed within the hour and clears itself soon
 // after it is fixed. Each run stops starting new checks after a few minutes.
+// Weekly: shared needs whose wording has started to differ between websites.
+Schedule::command('sites:drift-check')->weeklyOn(1, '07:00')->timezone('Europe/London')->withoutOverlapping(30);
 Schedule::command('sites:health-check')->hourly()->between('6:00', '18:00')->timezone('Europe/London')->withoutOverlapping(30);
