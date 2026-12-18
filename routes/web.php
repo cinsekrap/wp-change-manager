@@ -184,6 +184,11 @@ Route::prefix('admin')->middleware(['auth', 'admin', 'mfa'])->group(function () 
         Route::post('/sites/{site}/connector-key', [\App\Http\Controllers\Admin\ConnectorController::class, 'key'])->name('admin.sites.connector-key');
         Route::delete('/sites/{site}/connector-key', [\App\Http\Controllers\Admin\ConnectorController::class, 'disconnect'])->name('admin.sites.connector-disconnect');
         Route::get('/connector/plugin.zip', [\App\Http\Controllers\Admin\ConnectorController::class, 'plugin'])->name('admin.connector.plugin');
+        Route::get('/sites/{site}/wordpress-setup', [\App\Http\Controllers\Admin\ConnectorController::class, 'setup'])->name('admin.sites.wordpress-setup');
+        Route::get('/sites/{site}/wordpress-setup/status', [\App\Http\Controllers\Admin\ConnectorController::class, 'setupStatus'])->name('admin.sites.wordpress-setup.status');
+        Route::get('/connect-wordpress', [\App\Http\Controllers\Admin\ConnectorController::class, 'connect'])->name('admin.connector.connect');
+        Route::post('/connect-wordpress', [\App\Http\Controllers\Admin\ConnectorController::class, 'approve'])->name('admin.connector.approve');
+        Route::get('/connect-wordpress/returning', [\App\Http\Controllers\Admin\ConnectorController::class, 'returning'])->name('admin.connector.returning');
         // CPT Types
         Route::resource('cpts', CptController::class)->names('admin.cpts');
 

@@ -157,10 +157,11 @@
                 @endif
             </p>
             <div class="mt-3 flex flex-wrap items-center gap-2">
+                <a href="{{ route('admin.sites.wordpress-setup', $site) }}" class="btn btn-primary">{{ \App\Support\ConnectorSetup::allDone($site) ? 'Check the WordPress setup' : 'Set up WordPress step by step' }}</a>
                 <a href="{{ route('admin.connector.plugin') }}" class="btn btn-secondary">Download the plugin</a>
                 <form method="POST" action="{{ route('admin.sites.connector-key', $site) }}" @if($site->plugin_key_hash) data-confirm="Make a new connection code? The old one stops working, so paste the new one into WordPress straight away." @endif>
                     @csrf
-                    <button type="submit" class="btn btn-primary">{{ $site->plugin_key_hash ? 'Make a new connection code' : 'Make a connection code' }}</button>
+                    <button type="submit" class="btn btn-secondary">{{ $site->plugin_key_hash ? 'Make a new connection code' : 'Make a connection code' }}</button>
                 </form>
                 @if($site->plugin_key_hash)
                 <form method="POST" action="{{ route('admin.sites.connector-disconnect', $site) }}" data-confirm="Disconnect WordPress? The plugin stops fetching changes until a new code is pasted in.">
