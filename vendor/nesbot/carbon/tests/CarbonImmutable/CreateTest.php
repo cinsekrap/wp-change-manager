@@ -21,6 +21,7 @@ use DateTime;
 use DateTimeZone;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\AbstractTestCase;
 
 class CreateTest extends AbstractTestCase
@@ -245,6 +246,20 @@ class CreateTest extends AbstractTestCase
         $this->assertSame('2021-01-27 00:00:00', $date->format('Y-m-d H:i:s'));
     }
 
+    #[TestWith(['ca', '5 de març de 2026'])]
+    #[TestWith(['es', '5 de marzo de 2026'])]
+    #[TestWith(['es', 'jueves, 5 de marzo de 2026 15:04', '2026-03-05 15:04'])]
+    #[TestWith(['es', 'jueves 5 de marzo', '2026-03-05 00:00'])]
+    #[TestWith(['es', 'primer lunes de marzo de 2026', '2026-03-02 00:00'])]
+    #[TestWith(['gl', '5 de marzo de 2026'])]
+    #[TestWith(['pt_BR', '5 de março de 2026 15:04', '2026-03-05 15:04'])]
+    public function testParseFromLocaleWithWordsBetweenDayMonthAndYear(string $locale, string $time, string $expected = '2026-03-05 00:00')
+    {
+        Carbon::setTestNow('2026-01-26 00:00:00');
+
+        $this->assertSame($expected, Carbon::parseFromLocale($time, $locale)->format('Y-m-d H:i'));
+    }
+
     public function testParseFromLocaleWithDayNameAndMonthName()
     {
         $date = Carbon::parseFromLocale('mar 4 ago \'26 00:00', 'es');
@@ -402,6 +417,27 @@ class CreateTest extends AbstractTestCase
 
         $date = Carbon::parse('2019-04-04 13:45');
         $this->assertSame('2019-04-04 13:45', Carbon::createFromIsoFormat('YYYY-DDDD HH:mm', $date->isoFormat('YYYY-DDDD HH:mm'))->format('Y-m-d H:i'));
+    }
+
+    #[DataProvider('dataForIsoFormatWithFractionalSeconds')]
+    public function testCreateFromIsoFormatWithFractionalSeconds(string $format, string $time, string $expected)
+    {
+        $this->assertSame($expected, Carbon::createFromIsoFormat($format, $time)->format('Y-m-d H:i:s.u P'));
+    }
+
+    public static function dataForIsoFormatWithFractionalSeconds(): array
+    {
+        return [
+            'S' => ['YYYY-MM-DD HH:mm:ss.S Z', '2019-04-04 13:07:09.1 +00:00', '2019-04-04 13:07:09.100000 +00:00'],
+            'SS' => ['YYYY-MM-DD HH:mm:ss.SS Z', '2019-04-04 13:07:09.12 +00:00', '2019-04-04 13:07:09.120000 +00:00'],
+            'SSS' => ['YYYY-MM-DD HH:mm:ss.SSS Z', '2019-04-04 13:07:09.123 +00:00', '2019-04-04 13:07:09.123000 +00:00'],
+            'SSS with leading zeros' => ['YYYY-MM-DD HH:mm:ss.SSS Z', '2019-04-04 13:07:09.007 +00:00', '2019-04-04 13:07:09.007000 +00:00'],
+            'SSS followed by the offset' => ['YYYY-MM-DD\\THH:mm:ss.SSSZ', '2019-04-04T13:07:09.123+02:00', '2019-04-04 13:07:09.123000 +02:00'],
+            'SSS without separator' => ['YYYYMMDDHHmmssSSS Z', '20190404130709123 +00:00', '2019-04-04 13:07:09.123000 +00:00'],
+            'SSSS' => ['YYYY-MM-DD HH:mm:ss.SSSS Z', '2019-04-04 13:07:09.1234 +00:00', '2019-04-04 13:07:09.123400 +00:00'],
+            'SSSSS' => ['YYYY-MM-DD HH:mm:ss.SSSSS Z', '2019-04-04 13:07:09.12345 +00:00', '2019-04-04 13:07:09.123450 +00:00'],
+            'SSSSSS' => ['YYYY-MM-DD HH:mm:ss.SSSSSS Z', '2019-04-04 13:07:09.123456 +00:00', '2019-04-04 13:07:09.123456 +00:00'],
+        ];
     }
 
     public function testCreateFromIsoFormatException()
