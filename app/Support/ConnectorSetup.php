@@ -21,6 +21,8 @@ class ConnectorSetup
         $received = WordpressPageValue::where('site_id', $site->id)->count();
         $listed = SitemapPage::where('site_id', $site->id)->whereIn('cpt_slug', array_keys(AcfMap::all()))->count();
         $missing = collect($status['permissions'] ?? [])->filter(fn ($p) => ! empty($p['missing']));
+        $adminsBlocked = $missing->contains(fn ($p) => in_array('administrator', $p['missing'], true));
+        $roles = fn (array $r) => collect($r)->map(fn ($role) => ['administrator' => 'Administrators', 'editor' => 'Editors'][$role] ?? ucfirst($role))->join(' and ');
         $current = ConnectorPlugin::version();
         $upToDate = isset($status['version']) && version_compare($status['version'], $current, '>=');
 
@@ -57,13 +59,15 @@ class ConnectorSetup
             [
                 'key' => 'permissions',
                 'title' => 'Check administrators and editors can make the changes',
-                'done' => $status !== [] && $missing->isEmpty(),
+                // Editors may be kept off some types on purpose: only administrators must manage.
+                'done' => $status !== [] && ! $adminsBlocked,
                 'body' => match (true) {
                     $status === [] => 'The plugin reports this once it\'s connected.',
                     $missing->isEmpty() => 'They can edit every type of page that ACME Change makes changes to.',
-                    default => 'Some roles can\'t edit some types of page, so the plugin would refuse those changes. On the plugin\'s settings, click Give administrators these permissions. Editors are listed so you can decide.',
+                    $adminsBlocked => 'Administrators can\'t edit some types of page, so the plugin would refuse those changes. On the plugin\'s settings, click Give administrators these permissions.',
+                    default => 'Administrators can edit every type of page. Editors can\'t edit the types below, so only administrators can make those changes. That\'s fine if it\'s on purpose.',
                 },
-                'problems' => $missing->map(fn ($p) => "{$p['label']}: ".implode(', ', $p['missing']).' can\'t edit these')->values()->all(),
+                'problems' => $missing->map(fn ($p) => "{$p['label']}: ".$roles($p['missing']).' can\'t edit these')->values()->all(),
             ],
             [
                 'key' => 'updates',

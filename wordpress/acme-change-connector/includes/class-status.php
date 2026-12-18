@@ -74,7 +74,7 @@ class Acme_Connector_Status {
 			foreach ( self::ROLES as $name ) {
 				$role = get_role( $name );
 				if ( $role && self::missing_caps( $role, $object ) ) {
-					$missing[] = translate_user_role( wp_roles()->roles[ $name ]['name'] ?? ucfirst( $name ) );
+					$missing[] = $name;
 				}
 			}
 			$out[] = array(

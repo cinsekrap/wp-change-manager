@@ -225,15 +225,15 @@ class Acme_Connector_Settings {
 			return;
 		}
 		$admins_blocked = false;
-		$admin_name     = translate_user_role( wp_roles()->roles['administrator']['name'] ?? 'Administrator' );
+		$names          = fn ( $roles ) => implode( ', ', array_map( fn ( $r ) => translate_user_role( wp_roles()->roles[ $r ]['name'] ?? ucfirst( $r ) ), $roles ) );
 		?>
 		<div class="notice notice-warning inline" style="padding:12px 16px">
 			<p><strong><?php esc_html_e( "Some people can't edit some types of page", 'acme-change-connector' ); ?></strong></p>
 			<p><?php esc_html_e( "The plugin only makes a change if the person clicking could edit that page themselves, so these changes would be refused:", 'acme-change-connector' ); ?></p>
 			<ul style="list-style:disc;padding-left:20px">
 				<?php foreach ( $blocked as $p ) : ?>
-					<?php $admins_blocked = $admins_blocked || in_array( $admin_name, $p['missing'], true ); ?>
-					<li><?php echo esc_html( sprintf( __( '%1$s: %2$s can’t edit these', 'acme-change-connector' ), $p['label'], implode( ', ', $p['missing'] ) ) ); ?></li>
+					<?php $admins_blocked = $admins_blocked || in_array( 'administrator', $p['missing'], true ); ?>
+					<li><?php echo esc_html( sprintf( __( '%1$s: %2$s can’t edit these', 'acme-change-connector' ), $p['label'], $names( $p['missing'] ) ) ); ?></li>
 				<?php endforeach; ?>
 			</ul>
 			<?php if ( $admins_blocked ) : ?>

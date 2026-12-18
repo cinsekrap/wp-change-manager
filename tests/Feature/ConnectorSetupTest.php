@@ -98,7 +98,7 @@ class ConnectorSetupTest extends TestCase
         $key = json_decode(base64_decode(strtr($code, '-_', '+/')), true)['key'];
         $status = [
             'version' => '1.2.0', 'wordpress' => '7.2', 'php' => '8.5.1', 'auto_update' => true,
-            'permissions' => [['post_type' => 'locations', 'label' => 'Locations', 'missing' => ['Administrator']]],
+            'permissions' => [['post_type' => 'locations', 'label' => 'Locations', 'missing' => ['administrator']]],
         ];
 
         $this->postJson('/connector/v1/status', $status)->assertUnauthorized();
@@ -119,7 +119,7 @@ class ConnectorSetupTest extends TestCase
         $this->site->forceFill([
             'plugin_seen_at' => now(),
             'connector_status' => ['version' => ConnectorPlugin::version(), 'auto_update' => true, 'permissions' => [
-                ['post_type' => 'locations', 'label' => 'Locations', 'missing' => ['Administrator', 'Editor']],
+                ['post_type' => 'locations', 'label' => 'Locations', 'missing' => ['administrator', 'editor']],
             ]],
         ])->save();
         WordpressPageValue::create(['site_id' => $this->site->id, 'path' => '/needs/sleep/', 'path_hash' => WordpressPageValue::hashOf('/needs/sleep/'), 'post_id' => 1, 'post_type' => 'needs', 'fields' => []]);
@@ -129,13 +129,16 @@ class ConnectorSetupTest extends TestCase
         $this->assertTrue($steps['pages']['done']);
         $this->assertTrue($steps['updates']['done']);
         $this->assertFalse($steps['permissions']['done'], 'administrators would be refused');
-        $this->assertSame(["Locations: Administrator, Editor can't edit these"], $steps['permissions']['problems']);
+        $this->assertSame(["Locations: Administrators and Editors can't edit these"], $steps['permissions']['problems']);
 
         $json = $this->getJson(route('admin.sites.wordpress-setup.status', $this->site))->assertOk();
         $this->assertFalse($json->json('done'));
         $this->assertStringContainsString('Give administrators these permissions', $json->json('html'));
 
-        $this->site->forceFill(['connector_status' => ['version' => ConnectorPlugin::version(), 'auto_update' => true, 'permissions' => []]])->save();
+        $this->site->forceFill(['connector_status' => ['version' => ConnectorPlugin::version(), 'auto_update' => true, 'permissions' => [
+            ['post_type' => 'events', 'label' => 'Events', 'missing' => ['editor']],
+        ]]])->save();
+        $this->assertTrue(collect(ConnectorSetup::steps($this->site->fresh()))->firstWhere('key', 'permissions')['done'], 'editors kept off on purpose is fine');
         $this->assertTrue(ConnectorSetup::allDone($this->site->fresh()));
         $this->get(route('admin.sites.wordpress-setup', $this->site))->assertSee('Lancashire is set up.');
     }
