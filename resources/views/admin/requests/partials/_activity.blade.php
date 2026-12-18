@@ -36,18 +36,19 @@
                     </div>
                 @elseif($activity->type === 'approval')
                     @php
-                        // A clinician who says no to content has asked for changes:
-                        // the work goes on, so it isn't shown as a rejection.
+                        // Asking for changes keeps the work going, so it isn't
+                        // shown as a rejection; only declining ends a request.
                         $approved = $activity->approval_status === 'approved';
+                        $declined = $activity->approval_status === 'declined';
                         $isContent = $changeRequest->isContentRequest();
-                        $ring = $approved ? 'bg-done-soft' : ($isContent ? 'bg-you-soft' : 'bg-urgent-soft');
-                        $dot = $approved ? 'bg-done' : ($isContent ? 'bg-you' : 'bg-urgent');
+                        $ring = $approved ? 'bg-done-soft' : ($declined ? 'bg-urgent-soft' : 'bg-you-soft');
+                        $dot = $approved ? 'bg-done' : ($declined ? 'bg-urgent' : 'bg-you');
                         // Content approval is of one version of the copy, so say which.
                         $verb = match (true) {
                             $approved && $isContent && ($activity->content_hash ?? null) => $activity->content_hash === $currentHash ? 'approved this version' : 'approved an earlier version',
                             $approved => 'approved this request',
-                            $isContent => 'asked for changes',
-                            default => 'rejected this request',
+                            $declined => 'declined this request',
+                            default => 'asked for changes',
                         };
                     @endphp
                     <div class="flex-shrink-0 w-6 h-6 rounded-full {{ $ring }} flex items-center justify-center ring-4 ring-white z-10">

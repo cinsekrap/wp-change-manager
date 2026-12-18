@@ -178,7 +178,7 @@ class ContentApprovalSeamsTest extends TestCase
         $ann = $this->out($request, 'Ann', 'ann@example.com');
         $this->out($request, 'Bob', 'bob@example.com');
 
-        $this->post(route('approval.respond', $ann->token), ['status' => 'rejected', 'notes' => 'No.'])->assertSuccessful();
+        $this->post(route('approval.respond', $ann->token), ['status' => 'declined', 'notes' => 'No.'])->assertSuccessful();
 
         Mail::assertSent(ApprovalDeclined::class, fn ($mail) => $mail->hasTo('bob@example.com'));
         Mail::assertNotSent(ContentChangesAsked::class);
@@ -444,7 +444,7 @@ class ContentApprovalSeamsTest extends TestCase
 
         $declined = $this->change();
         $ann = $this->out($declined, 'Ann', 'ann@example.com');
-        $this->post(route('approval.respond', $ann->token), ['status' => 'rejected', 'notes' => 'No.']);
+        $this->post(route('approval.respond', $ann->token), ['status' => 'declined', 'notes' => 'No.']);
 
         $this->loginAsAdmin();
         $this->patch(route('admin.requests.draft', $request), ['draft_content' => 'Version two.']);
@@ -452,7 +452,7 @@ class ContentApprovalSeamsTest extends TestCase
 
         $this->get(route('admin.dashboard'))
             ->assertViewHas('approvals', fn ($approvals) => $approvals['rejected'] === 2)
-            ->assertSee('Rejected or changes asked');
+            ->assertSee('Declined or changes asked');
     }
 
     // --- 7. Wording -------------------------------------------------------------

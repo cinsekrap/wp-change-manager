@@ -39,7 +39,7 @@ class ApprovalTest extends TestCase
         return [$cr, $approver];
     }
 
-    public function test_rejection_clears_other_pending_approver_tokens(): void
+    public function test_declining_clears_other_pending_approver_tokens(): void
     {
         [$cr, $approver] = $this->createApproverWithRequest();
         $other = ChangeRequestApprover::create([
@@ -51,7 +51,7 @@ class ApprovalTest extends TestCase
         ]);
 
         $this->post("/approve/{$approver->token}", [
-            'status' => 'rejected',
+            'status' => 'declined',
             'notes' => 'Not appropriate.',
         ]);
 
