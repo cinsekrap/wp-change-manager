@@ -167,7 +167,9 @@ class Acme_Connector_Changes_Page {
 			$ids   = array_intersect( array_map( 'intval', explode( ',', sanitize_text_field( wp_unslash( $_GET['acme_confirm'] ) ) ) ), $ready );
 			$pages = count( array_unique( array_map( fn( $id ) => $assessed[ $id ][1], $ids ) ) );
 			if ( $ids ) {
-				echo '<div class="notice notice-warning"><p><strong>' . esc_html( sprintf( __( 'Make %1$d ready changes on %2$d pages?', 'acme-change-connector' ), count( $ids ), $pages ) ) . '</strong> ';
+				// Not a .notice: WordPress moves those to the top of the page,
+				// out of this form.
+				echo '<div class="acme-confirm"><p><strong>' . esc_html( sprintf( _n( 'Make %1$d ready change on %2$d page?', 'Make %1$d ready changes on %2$d pages?', count( $ids ), 'acme-change-connector' ), count( $ids ), $pages ) ) . '</strong> ';
 				foreach ( $ids as $id ) {
 					echo '<input type="hidden" name="selected[]" value="' . esc_attr( $id ) . '">';
 				}
@@ -175,7 +177,7 @@ class Acme_Connector_Changes_Page {
 				echo '<button type="submit" name="bulk" value="1" class="button button-primary">' . esc_html__( 'Make them', 'acme-change-connector' ) . '</button> ';
 				echo '<a class="button" href="' . esc_url( admin_url( 'tools.php?page=' . self::PAGE ) ) . '">' . esc_html__( 'Cancel', 'acme-change-connector' ) . '</a></p></div>';
 			} else {
-				echo '<div class="notice notice-info"><p>' . esc_html__( 'None of the chosen changes are ready. Make "Check" changes one at a time.', 'acme-change-connector' ) . '</p></div>';
+				echo '<div class="acme-confirm"><p>' . esc_html__( 'None of the chosen changes are ready. Make "Check" changes one at a time.', 'acme-change-connector' ) . '</p></div>';
 			}
 		}
 
@@ -252,7 +254,7 @@ class Acme_Connector_Changes_Page {
 			echo '<p><button type="submit" name="bulk" value="1" class="button">' . esc_html__( 'Make the chosen ready changes', 'acme-change-connector' ) . '</button></p>';
 		}
 		echo '</form>';
-		echo '<style>.acme-state{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:10px;font-size:12px;background:#f0f0f1}.acme-ready{background:#d1f0e4;color:#0a5c3c}.acme-check{background:#fcf0d2;color:#7a5200}</style>';
+		echo '<style>.acme-state{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:10px;font-size:12px;background:#f0f0f1}.acme-ready{background:#d1f0e4;color:#0a5c3c}.acme-check{background:#fcf0d2;color:#7a5200}.acme-confirm{background:#fff;border:1px solid #c3c4c7;border-left:4px solid #dba617;padding:2px 12px;margin:12px 0}</style>';
 		echo "<script>document.getElementById('acme-all')?.addEventListener('change',e=>document.querySelectorAll('.acme-pick').forEach(c=>c.checked=e.target.checked));</script>";
 		echo '</div>';
 	}
