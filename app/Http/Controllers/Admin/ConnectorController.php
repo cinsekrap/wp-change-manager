@@ -14,7 +14,6 @@ use App\Services\WordpressConnector;
  */
 class ConnectorController extends Controller
 {
-    public const PLUGIN_DIR = 'wordpress/acme-change-connector';
 
     public function key(Site $site, WordpressConnector $connector)
     {
@@ -44,17 +43,6 @@ class ConnectorController extends Controller
     /** The plugin, zipped from the copy in this release. */
     public function plugin()
     {
-        $dir = base_path(self::PLUGIN_DIR);
-        $zipPath = tempnam(sys_get_temp_dir(), 'acme-connector');
-        $zip = new \ZipArchive();
-        $zip->open($zipPath, \ZipArchive::OVERWRITE);
-
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
-        foreach ($files as $file) {
-            $zip->addFile($file->getPathname(), 'acme-change-connector/'.ltrim(substr($file->getPathname(), strlen($dir)), '/'));
-        }
-        $zip->close();
-
-        return response()->download($zipPath, 'acme-change-connector.zip')->deleteFileAfterSend();
+        return response()->download(\App\Support\ConnectorPlugin::zip(), 'acme-change-connector.zip');
     }
 }

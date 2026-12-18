@@ -189,6 +189,37 @@ class WordpressConnectorTest extends TestCase
         $this->get(route('admin.connector.plugin'))->assertOk()->assertDownload('acme-change-connector.zip');
     }
 
+    public function test_websites_are_told_the_plugin_version_and_can_download_it_with_their_key(): void
+    {
+        $key = $this->key($this->lancs);
+        $info = $this->getJson('/connector/v1/plugin', ['Authorization' => 'Bearer '.$key])->assertOk();
+
+        $this->assertSame(\App\Support\ConnectorPlugin::version(), $info->json('version'));
+        $this->assertMatchesRegularExpression('/^\d+\.\d+\.\d+$/', $info->json('version'));
+        $this->assertTrue(sodium_crypto_sign_verify_detached(
+            base64_decode($info->headers->get('X-Acme-Signature')), $info->getContent(), app(WordpressConnector::class)->publicKey(),
+        ), 'the checksum is signed');
+
+        $this->get($info->json('package'))->assertUnauthorized();
+        $download = $this->get($info->json('package'), ['Authorization' => 'Bearer '.$key])->assertOk();
+        $file = $download->baseResponse->getFile()->getPathname();
+        $this->assertSame($info->json('sha256'), hash_file('sha256', $file), 'the download is the file the checksum is for');
+
+        $zip = new \ZipArchive;
+        $zip->open($file);
+        $this->assertNotFalse($zip->locateName('acme-change-connector/acme-change-connector.php'));
+        $this->assertNotFalse($zip->locateName('acme-change-connector/includes/class-updater.php'));
+        $zip->close();
+    }
+
+    public function test_the_plugin_header_and_constant_agree_and_updates_come_from_acme_change(): void
+    {
+        $main = file_get_contents(base_path('wordpress/acme-change-connector/acme-change-connector.php'));
+
+        $this->assertStringContainsString("define( 'ACME_CONNECTOR_VERSION', '".\App\Support\ConnectorPlugin::version()."' );", $main);
+        $this->assertStringContainsString('Update URI:        https://acme-change-connector', $main, 'never updated from WordPress.org');
+    }
+
     public function test_the_signing_key_is_kept_encrypted_and_never_exported(): void
     {
         app(WordpressConnector::class)->publicKey();
