@@ -294,7 +294,7 @@ class ChangeRequestController extends Controller
             } else {
                 $changeRequest->additionalSites()->updateExistingPivot($siteId, ['applied_at' => $at, 'applied_by' => $at ? auth()->id() : null]);
             }
-            $note = $at ? "Change made on {$site->name}." : "Change on {$site->name} marked as not made yet.";
+            $note = $at ? "Change made on {$site->name}." : "Marked {$site->name} as not done yet. The website itself wasn't changed.";
         }
 
         $changeRequest->notes()->create(['user_id' => auth()->id(), 'note' => $note]);
