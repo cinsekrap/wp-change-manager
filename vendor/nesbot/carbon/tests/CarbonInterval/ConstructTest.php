@@ -277,6 +277,15 @@ class ConstructTest extends AbstractTestCase
         $this->assertSame(1, $ci->microseconds);
     }
 
+    public function testConstructPreservesMicrosecondPrecision()
+    {
+        $this->assertSame('249', CarbonInterval::microseconds(249)->format('%f'));
+        $this->assertSame('-249', CarbonInterval::microseconds(-249)->format('%f'));
+        $this->assertSame('249', CarbonInterval::create(microseconds: 249)->format('%f'));
+        $this->assertSame('1.000249', (new CarbonInterval('PT1.000249S'))->format('%s.%F'));
+        $this->assertSame('249', CarbonInterval::microseconds(249.5)->format('%f'));
+    }
+
     public function testYearsAndHours()
     {
         $ci = new CarbonInterval(5, 0, 0, 0, 3, 0, 0);
@@ -304,6 +313,17 @@ class ConstructTest extends AbstractTestCase
         $this->assertInstanceOfCarbonInterval($ci);
         $this->assertCarbonInterval($ci, 2, 1, 5, 22, 33, 44);
         $this->assertFalse($ci->days);
+    }
+
+    public function testCopyPreservesMicrosecondPrecision()
+    {
+        $native = DateInterval::createFromDateString('249 microseconds');
+
+        $this->assertSame('249', (new CarbonInterval($native))->format('%f'));
+        $this->assertSame('249', CarbonInterval::instance($native)->format('%f'));
+        $this->assertSame('249', CarbonInterval::make(CarbonInterval::microseconds(249))->format('%f'));
+        $this->assertSame('249', CarbonInterval::createFromDateString('249 microseconds')->format('%f'));
+        $this->assertSame('249', CarbonInterval::microseconds(249)->toDateInterval()->format('%f'));
     }
 
     public function testInstanceWithSkipCopy()
@@ -391,6 +411,24 @@ class ConstructTest extends AbstractTestCase
         $this->assertSame(30.0, CarbonInterval::make('3 decades')->totalYears);
         $this->assertSame(300.0, CarbonInterval::make('3 centuries')->totalYears);
         $this->assertSame(3000.0, CarbonInterval::make('3 millennia')->totalYears);
+    }
+
+    public function testMakeBareUnitNames()
+    {
+        $this->assertCarbonInterval(CarbonInterval::make('year'), 1, 0, 0, 0, 0, 0);
+        $this->assertCarbonInterval(CarbonInterval::make('months'), 0, 1, 0, 0, 0, 0);
+        $this->assertCarbonInterval(CarbonInterval::make('Day'), 0, 0, 1, 0, 0, 0);
+        $this->assertCarbonInterval(CarbonInterval::make('hour'), 0, 0, 0, 1, 0, 0);
+        $this->assertCarbonInterval(CarbonInterval::make('minute'), 0, 0, 0, 0, 1, 0);
+        $this->assertCarbonInterval(CarbonInterval::make('second'), 0, 0, 0, 0, 0, 1);
+
+        $this->assertSame(7.0, CarbonInterval::make('week')->totalDays);
+        $this->assertSame(1.0, CarbonInterval::make('millisecond')->totalMilliseconds);
+        $this->assertSame(1.0, CarbonInterval::make('microseconds')->totalMicroseconds);
+        $this->assertSame(3.0, CarbonInterval::make('quarter')->totalMonths);
+        $this->assertSame(10.0, CarbonInterval::make('decades')->totalYears);
+        $this->assertSame(100.0, CarbonInterval::make('centuries')->totalYears);
+        $this->assertSame(1000.0, CarbonInterval::make('millennium')->totalYears);
     }
 
     public function testBadFormats()
