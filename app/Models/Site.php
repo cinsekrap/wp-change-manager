@@ -14,7 +14,7 @@ class Site extends Model
     /** A certificate this close to expiry is worth a warning. */
     public const SSL_WARNING_DAYS = 14;
 
-    protected $fillable = ['name', 'domain', 'sitemap_url', 'sitemap_refreshed_at', 'default_approvers', 'default_assignee_id', 'requires_approval', 'has_content_designer', 'has_blog', 'is_active'];
+    protected $fillable = ['site_group_id', 'name', 'domain', 'sitemap_url', 'sitemap_refreshed_at', 'default_approvers', 'default_assignee_id', 'requires_approval', 'has_content_designer', 'has_blog', 'is_active'];
 
     protected function casts(): array
     {
@@ -129,5 +129,10 @@ class Site extends Model
     {
         return $this->ssl_expires_at !== null
             && $this->ssl_expires_at->lte(now()->addDays(self::SSL_WARNING_DAYS));
+    }
+
+    public function group()
+    {
+        return $this->belongsTo(SiteGroup::class, 'site_group_id');
     }
 }

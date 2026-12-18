@@ -822,6 +822,46 @@ async function newPageWithoutDesigner() {
         && doc.getElementById('laneNewPage').classList.contains('hidden'));
 }
 
+// A need several websites in a group share: the form says which websites a
+// change reaches, and marks the sections that are this website's own.
+async function sharedNeed() {
+    const reach = async (sharedWith) => {
+        const ctx = await loadWizard({
+            cptTypes: { pages: {
+                slug: 'pages', name: 'Needs', request_mode: 'normal',
+                form_config: { content_areas: [
+                    { name: 'Introduction', type: 'textarea', required: false },
+                    { name: 'Local useful links', type: 'textarea', required: false },
+                ] },
+            } },
+            pages: {
+                pages: [{ id: 1, url: '/needs/sleep/', title: 'Sleep', page_title: 'Sleep', cpt_slug: 'pages', ...(sharedWith ? { shared_with: sharedWith } : {}) }],
+                cpts: ['pages'],
+                group: { name: 'Child and family', local_sections: ['Local useful links'] },
+            },
+        });
+        const { window, doc } = ctx;
+        await chooseSiteAndReachStepTwo(ctx);
+        click(window, doc.querySelector('.lane-option[data-lane="change"]'));
+        await wait(40);
+        click(window, doc.querySelector('.page-option'));
+        await wait(40);
+        await passGovernance(ctx, 'govExistingChecks');
+        return doc;
+    };
+
+    let doc = await reach(['Surrey', 'Warwickshire']);
+    const notice = doc.getElementById('sharedNotice');
+    check('a shared need says which other websites it is on', !notice.classList.contains('hidden')
+        && notice.textContent.includes('Surrey and Warwickshire'));
+    const chips = [...doc.querySelectorAll('#areaAccordion .area-reach')].map((c) => c.textContent);
+    check('a shared need marks shared and local sections', chips[0] === 'Every website' && chips[1] === 'This website only');
+
+    doc = await reach(null);
+    check('a need on one website says nothing about others', doc.getElementById('sharedNotice').classList.contains('hidden')
+        && [...doc.querySelectorAll('#areaAccordion .area-reach')].every((c) => c.classList.contains('hidden')));
+}
+
 // A documents section changed by uploading a new file: the file is the change,
 // so what's there now is optional, but sent when given. Regression: it was
 // dropped, and the server then refused the request at the final submit.
@@ -1345,6 +1385,7 @@ await ideaLane();
 await brokenButReallyAPageFix();
 await issueDraftSurvivesReload();
 await fileSectionChange();
+await sharedNeed();
 await newPageWithoutDesigner();
 await blogPostWithDesigner();
 await blogPostWithoutDesigner();

@@ -142,6 +142,7 @@ Route::prefix('admin')->middleware(['auth', 'admin', 'mfa'])->group(function () 
     Route::patch('/requests/{changeRequest}/public-title', [ChangeRequestController::class, 'updatePublicTitle'])->name('admin.requests.public-title');
     Route::patch('/requests/{changeRequest}/draft', [ChangeRequestController::class, 'updateDraft'])->name('admin.requests.draft');
     Route::patch('/requests/{changeRequest}/published', [ChangeRequestController::class, 'updatePublished'])->name('admin.requests.published');
+    Route::patch('/requests/{changeRequest}/group-websites', [ChangeRequestController::class, 'updateGroupWebsite'])->name('admin.requests.group-websites');
     Route::get('/requests/{changeRequest}/brief', [ContentRequestController::class, 'edit'])->name('admin.requests.brief.edit');
     Route::patch('/requests/{changeRequest}/brief', [ContentRequestController::class, 'update'])->name('admin.requests.brief.update');
     Route::post('/requests/{changeRequest}/request-clarification', [ChangeRequestController::class, 'requestClarification'])->name('admin.requests.request-clarification');
@@ -169,6 +170,10 @@ Route::prefix('admin')->middleware(['auth', 'admin', 'mfa'])->group(function () 
     Route::post('/sites/{site}/refresh', [SiteController::class, 'refreshSitemap'])->name('admin.sites.refresh');
     Route::get('/sites/{site}/health', [SiteHealthController::class, 'show'])->name('admin.sites.health');
     Route::post('/sites/{site}/health/check', [SiteHealthController::class, 'check'])->name('admin.sites.health.check');
+    Route::resource('site-groups', \App\Http\Controllers\Admin\SiteGroupController::class)->names('admin.site-groups');
+    Route::post('/site-groups/{site_group}/match', [\App\Http\Controllers\Admin\SiteGroupController::class, 'match'])->name('admin.site-groups.match');
+    Route::post('/site-groups/{site_group}/link', [\App\Http\Controllers\Admin\SiteGroupController::class, 'link'])->name('admin.site-groups.link');
+    Route::delete('/site-groups/{site_group}/links/{link}', [\App\Http\Controllers\Admin\SiteGroupController::class, 'unlink'])->name('admin.site-groups.unlink');
     Route::resource('questions', CheckQuestionController::class)->names('admin.questions');
 
     // Super admin only

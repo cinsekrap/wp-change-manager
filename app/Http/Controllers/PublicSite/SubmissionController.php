@@ -16,6 +16,7 @@ use App\Models\EmailLog;
 use App\Models\Setting;
 use App\Models\Site;
 use App\Models\User;
+use App\Support\SharedChange;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -323,6 +324,23 @@ class SubmissionController extends Controller
                 }
             }
 
+            // A change to a shared need's shared sections is made on every
+            // website in its group that has the need, approved once.
+            $isChange = !$changeRequest->isContentRequest() && !$changeRequest->isIssue() && !$changeRequest->isAccessRequest()
+                && !($validated['is_new_page'] ?? false);
+            $acrossGroup = $isChange
+                ? SharedChange::find(
+                    (int) $validated['site_id'],
+                    $validated['page_url'] ?? null,
+                    collect($validated['items'] ?? [])->pluck('content_area')->all(),
+                )
+                : null;
+            if ($acrossGroup) {
+                $changeRequest->additionalSites()->sync($acrossGroup['others']->mapWithKeys(fn ($link) => [
+                    $link->site_id => ['page_url' => $link->url()],
+                ])->all());
+            }
+
             // Check if auto-referral should proceed
             $site = Site::find($validated['site_id']);
             $checkAnswers = $changeRequest->check_answers ?? [];
@@ -338,7 +356,9 @@ class SubmissionController extends Controller
                 && !$changeRequest->isIssue();
 
             // Only auto-add approvers and send emails if checks pass and site doesn't require manual approval
-            $defaultApprovers = $site->default_approvers ?? [];
+            $defaultApprovers = $acrossGroup && !empty($acrossGroup['group']->default_approvers)
+                ? $acrossGroup['group']->default_approvers
+                : ($site->default_approvers ?? []);
 
             if ($canAutoRefer && !empty($defaultApprovers)) {
                 foreach ($defaultApprovers as $approver) {
@@ -379,10 +399,12 @@ class SubmissionController extends Controller
             }
         }
 
-        // Auto-assign to the site's default assignee (if configured)
-        $site = $changeRequest->site ?? Site::find($changeRequest->site_id);
-        if ($site && $site->default_assignee_id) {
-            $assignee = User::find($site->default_assignee_id);
+        // Auto-assign to the site's default assignee (if configured), or the
+        // group's for a change made across a group.
+        $changeRequest->load(['site', 'additionalSites']);
+        $assigneeId = SharedChange::defaultAssigneeId($changeRequest);
+        if ($assigneeId) {
+            $assignee = User::find($assigneeId);
             if ($assignee && $assignee->is_active) {
                 $changeRequest->update(['assigned_to' => $assignee->id]);
                 EmailLog::dispatch($assignee->email, new RequestAssigned($changeRequest, $assignee), $changeRequest);

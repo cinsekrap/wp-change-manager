@@ -38,6 +38,9 @@
                                 <a href="{{ route('admin.sites.index') }}" class="menu-item {{ request()->routeIs('admin.sites.*') ? 'bg-sunk font-[550]' : '' }}">
                                     Sites
                                 </a>
+                                <a href="{{ route('admin.site-groups.index') }}" class="menu-item {{ request()->routeIs('admin.site-groups.*') ? 'bg-sunk font-[550]' : '' }}">
+                                    Site groups
+                                </a>
                                 @if(auth()->user()->isSuperAdmin())
                                 <a href="{{ route('admin.cpts.index') }}" class="menu-item {{ request()->routeIs('admin.cpts.*') ? 'bg-sunk font-[550]' : '' }}">
                                     Content types

@@ -17,6 +17,9 @@
     <div id="structuredFlow" class="hidden">
         <p class="text-sm text-ink-3 mb-4">Tick the sections you need to change — each one will open so you can describe what's needed.</p>
 
+        {{-- A need shared across a group: shared sections change on every website that has it. --}}
+        <p id="sharedNotice" class="hidden mb-4 p-4 bg-sunk rounded-2xl text-sm text-ink-2" role="status"></p>
+
         <!-- Accordion: each area is a row with inline-expanding form -->
         <div id="areaAccordion" class="space-y-2"></div>
     </div>
