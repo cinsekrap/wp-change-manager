@@ -55,9 +55,37 @@ class SiteGroupController extends Controller
 
         return view('admin.site-groups.show', [
             'group' => $siteGroup,
+            'drift' => app(\App\Services\DriftFinder::class)->find($siteGroup),
             'suggested' => $unmatched->filter(fn ($row) => $row['suggestion'])->values(),
             'single' => $unmatched->reject(fn ($row) => $row['suggestion'])->values(),
         ]);
+    }
+
+    /**
+     * Say a difference between websites is intended, for the wording as it
+     * is now; or, without a fingerprint, take that back.
+     */
+    public function intended(Request $request, SiteGroup $siteGroup)
+    {
+        $data = $request->validate([
+            'shared_page_id' => ['required', 'integer', \Illuminate\Validation\Rule::exists('shared_pages', 'id')->where('site_group_id', $siteGroup->id)],
+            'section' => ['required', 'string', 'max:255'],
+            'fingerprint' => ['nullable', 'string', 'size:64'],
+        ]);
+        $where = ['shared_page_id' => $data['shared_page_id'], 'section' => $data['section']];
+        $title = \App\Models\SharedPage::find($data['shared_page_id'])->title;
+
+        if ($data['fingerprint'] ?? null) {
+            \App\Models\SharedDriftException::updateOrCreate($where, ['fingerprint' => $data['fingerprint'], 'marked_by_id' => auth()->id()]);
+            AuditService::log(action: 'updated', model: $siteGroup, description: "Marked a difference as intended: {$title}, {$data['section']}");
+
+            return back()->with('success', "{$title}: the difference in {$data['section']} is marked as intended.");
+        }
+
+        \App\Models\SharedDriftException::where($where)->delete();
+        AuditService::log(action: 'updated', model: $siteGroup, description: "Unmarked an intended difference: {$title}, {$data['section']}");
+
+        return back()->with('success', "{$title}: {$data['section']} is listed as a difference again.");
     }
 
     public function edit(SiteGroup $siteGroup)

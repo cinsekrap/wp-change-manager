@@ -175,6 +175,7 @@ Route::prefix('admin')->middleware(['auth', 'admin', 'mfa'])->group(function () 
     Route::post('/site-groups/{site_group}/match', [\App\Http\Controllers\Admin\SiteGroupController::class, 'match'])->name('admin.site-groups.match');
     Route::post('/site-groups/{site_group}/link', [\App\Http\Controllers\Admin\SiteGroupController::class, 'link'])->name('admin.site-groups.link');
     Route::delete('/site-groups/{site_group}/links/{link}', [\App\Http\Controllers\Admin\SiteGroupController::class, 'unlink'])->name('admin.site-groups.unlink');
+    Route::post('/site-groups/{site_group}/intended', [\App\Http\Controllers\Admin\SiteGroupController::class, 'intended'])->name('admin.site-groups.intended');
     Route::resource('questions', CheckQuestionController::class)->names('admin.questions');
 
     // Super admin only
