@@ -21,6 +21,11 @@ class Acme_Connector_Updater {
 		add_filter( 'upgrader_pre_download', array( __CLASS__, 'download' ), 10, 4 );
 		add_filter( 'plugins_api', array( __CLASS__, 'details' ), 10, 3 );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'forget' ) );
+		// Copies installed before updates came from ACME Change: switch
+		// automatic updates on once, as a new install does.
+		if ( ! get_option( 'acme_connector_auto_update_set' ) ) {
+			add_action( 'admin_init', array( __CLASS__, 'auto_update_on' ) );
+		}
 	}
 
 	/** The latest version, asked at most twice a day. */
