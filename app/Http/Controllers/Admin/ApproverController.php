@@ -235,7 +235,9 @@ class ApproverController extends Controller
             }
         }
 
-        $defaultApprovers = $changeRequest->site?->default_approvers ?? [];
+        $changeRequest->loadMissing(['site', 'additionalSites']);
+        $defaultApprovers = \App\Support\SharedChange::defaultApprovers($changeRequest);
+        $groupApprovers = \App\Support\SharedChange::groupFor($changeRequest)?->default_approvers;
 
         // Auto-add site's default approvers if none exist yet
         if (!$changeRequest->isContentRequest() && $changeRequest->approvers->isEmpty() && !empty($defaultApprovers)) {
@@ -250,7 +252,9 @@ class ApproverController extends Controller
 
             $changeRequest->notes()->create([
                 'user_id' => auth()->id(),
-                'note' => 'Added default approvers from site: ' . collect($defaultApprovers)->pluck('name')->implode(', '),
+                'note' => (!empty($groupApprovers)
+                    ? 'Added the approvers for '.$changeRequest->site->group->name.': '
+                    : 'Added default approvers from site: ') . collect($defaultApprovers)->pluck('name')->implode(', '),
             ]);
         }
 

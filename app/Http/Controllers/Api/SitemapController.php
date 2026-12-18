@@ -68,9 +68,34 @@ class SitemapController extends Controller
             ->distinct()
             ->pluck('cpt_slug');
 
+        // Needs this website shares with others in its group: changes to
+        // their shared sections are made on all of them.
+        $group = $site->group;
+        if ($group) {
+            $links = \App\Models\SharedPageLink::query()
+                ->whereIn('shared_page_id', $group->sharedPages()->pluck('id'))
+                ->with('site:id,name,is_active,site_group_id')
+                ->get()
+                ->groupBy('shared_page_id');
+            $byPath = $links->flatMap(fn ($rows) => $rows->where('site_id', $site->id)->mapWithKeys(fn ($row) => [$row->path => $rows]));
+
+            $pages->each(function ($page) use ($byPath, $site, $group) {
+                $rows = $byPath->get(\App\Models\SharedPageLink::pathOf($page->url));
+                if ($rows && $page->cpt_slug === $group->shared_cpt_slug) {
+                    $page->shared_with = $rows
+                        ->filter(fn ($row) => $row->site_id !== $site->id && $row->site?->is_active && $row->site->site_group_id === $group->id)
+                        ->pluck('site.name')->sort()->values();
+                }
+            });
+        }
+
         return response()->json([
             'pages' => $pages,
             'cpts' => $cpts,
+            'group' => $group ? [
+                'name' => $group->name,
+                'local_sections' => $group->localSections(),
+            ] : null,
         ]);
     }
 }

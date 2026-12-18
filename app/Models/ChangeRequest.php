@@ -12,7 +12,7 @@ class ChangeRequest extends Model
     protected $fillable = [
         'reference', 'request_type', 'site_id', 'page_url', 'page_title', 'cpt_slug',
         'content_type', 'content_brief', 'issue_details', 'duplicate_of_id', 'public_title', 'draft_content', 'draft_fields', 'draft_field_config',
-        'published_url', 'published_title',
+        'published_url', 'published_title', 'applied_at',
         'is_new_page', 'status', 'previous_status', 'priority', 'rejection_reason', 'hold_reason',
         'clarification_message', 'clarification_requested_at',
         'sla_paused_at', 'sla_paused_hours', 'requester_name', 'requester_email',
@@ -41,6 +41,7 @@ class ChangeRequest extends Model
             'sla_breach_notified_at' => 'datetime',
             'approval_overridden' => 'boolean',
             'approval_overridden_at' => 'datetime',
+            'applied_at' => 'datetime',
         ];
     }
 
@@ -740,8 +741,46 @@ class ChangeRequest extends Model
     public function additionalSites()
     {
         return $this->belongsToMany(Site::class, 'change_request_sites')
-            ->withPivot(['published_url', 'published_title'])
+            ->withPivot(['page_url', 'published_url', 'published_title', 'applied_at', 'applied_by'])
             ->withTimestamps();
+    }
+
+    /**
+     * A change to a shared need, made on the other websites in its group that
+     * have it. Each of those carries its own address for the need.
+     */
+    public function isAcrossGroup(): bool
+    {
+        if ($this->isContentRequest()) {
+            return false;
+        }
+
+        return $this->relationLoaded('additionalSites')
+            ? $this->additionalSites->contains(fn ($site) => $site->pivot->page_url)
+            : $this->additionalSites()->whereNotNull('change_request_sites.page_url')->exists();
+    }
+
+    /**
+     * Every website a change across a group is made on, main one first, with
+     * its address and whether the team has made it there yet.
+     *
+     * @return \Illuminate\Support\Collection<int, array{site: Site, page_url: string, applied_at: ?\Illuminate\Support\Carbon}>
+     */
+    public function groupWebsites(): \Illuminate\Support\Collection
+    {
+        $rows = collect([[
+            'site' => $this->site,
+            'page_url' => $this->page_url,
+            'applied_at' => $this->applied_at,
+        ]]);
+
+        return $rows->concat($this->additionalSites
+            ->filter(fn ($site) => $site->pivot->page_url)
+            ->map(fn ($site) => [
+                'site' => $site,
+                'page_url' => $site->pivot->page_url,
+                'applied_at' => $site->pivot->applied_at ? \Illuminate\Support\Carbon::parse($site->pivot->applied_at) : null,
+            ]))->values();
     }
 
     public function cptType()

@@ -350,7 +350,8 @@
             header.className = 'flex items-center space-x-3 p-3 border border-line rounded-lg cursor-pointer hover:bg-sunk transition-colors';
             header.innerHTML = `<input type="checkbox" class="area-checkbox h-4 w-4 text-primary border-line rounded accent-primary" data-area-idx="${idx}">` +
                 `<span class="flex-1"><span class="text-sm font-medium text-ink">${esc(areaObj.name)}</span>` +
-                `<span class="ml-2 text-xs text-ink-3">${esc(typeLabel)}</span></span>`;
+                `<span class="ml-2 text-xs text-ink-3">${esc(typeLabel)}</span></span>` +
+                `<span class="area-reach hidden text-xs text-ink-3" data-area-name="${esc(areaObj.name)}"></span>`;
 
             // Collapsible panel (hidden by default)
             const panel = document.createElement('div');
@@ -1034,6 +1035,7 @@
                 structuredFormFor = formFor;
             }
             if (newPage) subtitle.textContent = "Tick each part of the page you're writing, and add its copy.";
+            showSharedReach();
         } else {
             genericFlow.classList.remove('hidden');
             structuredFlow.classList.add('hidden');
@@ -1042,6 +1044,33 @@
                 : 'Describe each change you need. You can add multiple changes.';
             document.querySelectorAll('#lineItems .line-item').forEach(presetLineItemForNewPage);
         }
+    }
+
+    /**
+     * A need several websites in a group share: say which websites a change
+     * reaches, and mark the sections that are this website's own.
+     */
+    function showSharedReach() {
+        const notice = document.getElementById('sharedNotice');
+        const listed = (!newPage && selectedPage) ? (siteData.pages || []).find(p => p.url === selectedPage.url) : null;
+        const others = (listed && Array.isArray(listed.shared_with)) ? listed.shared_with : [];
+        const group = siteData && siteData.group;
+        const shared = others.length > 0 && group;
+        const local = shared ? (group.local_sections || []) : [];
+
+        if (shared) {
+            const list = others.length === 1 ? others[0] : others.slice(0, -1).join(', ') + ' and ' + others[others.length - 1];
+            notice.textContent = `This page is also on ${list}. A change to any section marked "Every website" is made on all of them, so it says the same everywhere.`;
+            notice.classList.remove('hidden');
+        } else {
+            notice.textContent = '';
+            notice.classList.add('hidden');
+        }
+
+        document.querySelectorAll('#areaAccordion .area-reach').forEach(chip => {
+            chip.textContent = shared ? (local.includes(chip.dataset.areaName) ? 'This website only' : 'Every website') : '';
+            chip.classList.toggle('hidden', !shared);
+        });
     }
 
     /**
