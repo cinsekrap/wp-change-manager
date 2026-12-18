@@ -241,7 +241,7 @@ class WordpressConnector
             'page' => [
                 'path' => \App\Models\SharedPageLink::pathOf($pageUrl),
                 'title' => $request->page_title,
-                'post_type' => $request->cpt_slug,
+                'post_type' => $request->cpt_slug ? AcfMap::postType($request->cpt_slug) : null,
             ],
             'section' => $item->content_area,
             'action' => $item->action_type,

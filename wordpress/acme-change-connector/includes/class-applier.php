@@ -43,7 +43,7 @@ class Acme_Connector_Applier {
 		$action = $change['action'] ?? '';
 
 		if ( 'text' === $op['type'] ) {
-			$live        = (string) get_field( $op['key'], $post_id, false );
+			$live        = (string) self::value( $op, $post_id );
 			$out['live'] = $live;
 			$was         = self::norm( $op['was'] ?? '' );
 			if ( 'change' === $action ) {
@@ -61,7 +61,7 @@ class Acme_Connector_Applier {
 		}
 
 		if ( 'group' === $op['type'] ) {
-			$live        = (array) get_field( $op['key'], $post_id, false );
+			$live        = (array) self::value( $op, $post_id );
 			$out['live'] = self::describe_row( $live, $op['sub'] );
 			$out['state'] = 'check';
 			return $out;
@@ -112,7 +112,7 @@ class Acme_Connector_Applier {
 		$action = $change['action'] ?? '';
 
 		if ( 'text' === $op['type'] ) {
-			$live = (string) get_field( $op['key'], $post_id, false );
+			$live = (string) self::value( $op, $post_id );
 			if ( 'change' === $action ) {
 				$new = (string) $op['value'];
 			} elseif ( 'add' === $action ) {
@@ -125,16 +125,16 @@ class Acme_Connector_Applier {
 				}
 				$new = trim( substr( $live, 0, $pos[0] ) . substr( $live, $pos[1] ) );
 			}
-			update_field( $op['key'], $new, $post_id );
+			self::save( $op, $post_id, $new );
 			return true;
 		}
 
 		if ( 'group' === $op['type'] ) {
-			$live = (array) get_field( $op['key'], $post_id, false );
+			$live = (array) self::value( $op, $post_id );
 			foreach ( $op['value'] as $key => $value ) {
 				$live[ $key ] = 'delete' === $action ? '' : $value;
 			}
-			update_field( $op['key'], $live, $post_id );
+			self::save( $op, $post_id, $live );
 			return true;
 		}
 
@@ -159,6 +159,29 @@ class Acme_Connector_Applier {
 		}
 
 		return new WP_Error( 'acme_apply', __( "This change can't be made here.", 'acme-change-connector' ) );
+	}
+
+	/**
+	 * A field's stored value. A field inside a group is read through the
+	 * group: ACF can't address a sub field on its own.
+	 */
+	private static function value( array $op, $post_id ) {
+		if ( ! empty( $op['parent'] ) ) {
+			$group = (array) get_field( $op['parent'], $post_id, false );
+			return $group[ $op['key'] ] ?? null;
+		}
+		return get_field( $op['key'], $post_id, false );
+	}
+
+	/** Save a field, writing its whole group back when it sits in one. */
+	private static function save( array $op, $post_id, $value ) {
+		if ( ! empty( $op['parent'] ) ) {
+			$group               = (array) get_field( $op['parent'], $post_id, false );
+			$group[ $op['key'] ] = $value;
+			update_field( $op['parent'], $group, $post_id );
+			return;
+		}
+		update_field( $op['key'], $value, $post_id );
 	}
 
 	/** A repeating section's entries, keyed by sub-field key. */

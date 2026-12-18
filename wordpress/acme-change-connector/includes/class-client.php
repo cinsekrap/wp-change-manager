@@ -53,6 +53,9 @@ class Acme_Connector_Client {
 
 	/** @return array|WP_Error */
 	public static function report( array $results ) {
+		if ( ! $results ) {
+			return array( 'recorded' => 0 );
+		}
 		$user = wp_get_current_user();
 		return self::request( 'POST', '/connector/v1/results', array(
 			'by'      => $user && $user->exists() ? $user->display_name : 'WordPress',
