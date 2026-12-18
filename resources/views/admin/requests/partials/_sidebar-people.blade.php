@@ -17,7 +17,7 @@
         @else
             {{-- Content the team started itself: nobody asked for it, so there is nobody to write back to. --}}
             <x-admin.avatar size="lg" />
-            <p class="text-sm text-ink-3">No requester &mdash; started by the content team</p>
+            <p class="text-sm text-ink-3">No requester &mdash; {{ $cr->requester_name ? 'opened by the '.Str::after($cr->requester_name, 'ACME Change ') : 'started by the content team' }}</p>
         @endif
     </div>
 
