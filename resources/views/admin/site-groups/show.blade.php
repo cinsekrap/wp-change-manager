@@ -99,6 +99,69 @@
     @endif
 </section>
 
+<section id="differences" class="mb-8">
+    <h2 class="text-lg font-semibold text-gray-900 mb-1">Differences between websites ({{ $drift['differences']->count() }})</h2>
+    <p class="text-sm text-gray-600 mb-3">
+        Shared sections that say different things on different websites, from the wording each website's WordPress connector last sent.
+        {{ $drift['compared'] }} {{ Str::plural('need', $drift['compared']) }} compared.
+        @if($drift['waiting']->isNotEmpty())
+            Not sent any wording yet, so not compared: {{ $drift['waiting']->join(', ', ' and ') }}.
+        @endif
+    </p>
+
+    @forelse($drift['differences'] as $difference)
+        @php $first = $difference['versions']->first(); @endphp
+        <div class="card p-5 mb-3">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
+                <div>
+                    <p class="font-medium text-gray-900">{{ $difference['shared']->title }}</p>
+                    <p class="text-sm text-gray-600">{{ $difference['section'] }}</p>
+                </div>
+                <form method="POST" action="{{ route('admin.site-groups.intended', $group) }}">
+                    @csrf
+                    <input type="hidden" name="shared_page_id" value="{{ $difference['shared']->id }}">
+                    <input type="hidden" name="section" value="{{ $difference['section'] }}">
+                    <input type="hidden" name="fingerprint" value="{{ $difference['fingerprint'] }}">
+                    <button type="submit" class="btn btn-secondary">Mark as intended</button>
+                </form>
+            </div>
+            <div class="space-y-3">
+                @foreach($difference['versions'] as $i => $version)
+                    <div class="rounded-lg border border-gray-200 p-3">
+                        <p class="text-xs font-medium text-gray-500 mb-1">{{ implode(', ', $version['sites']) }}</p>
+                        <p class="text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">@if($version['text'] === '')<span class="text-gray-400">Empty</span>@elseif($i === 0){{ $version['text'] }}@else{!! \App\Support\WordDiff::toHtml($first['text'], $version['text']) !!}@endif</p>
+                    </div>
+                @endforeach
+            </div>
+            @if($difference['versions']->count() > 1)
+                <p class="text-xs text-gray-500 mt-2">Changes are shown against the first version.</p>
+            @endif
+        </div>
+    @empty
+        <div class="card"><x-admin.empty-state message="{{ $drift['compared'] ? 'No differences: every shared section says the same on each website.' : 'Nothing to compare yet. Differences show here once two websites with the same need have the WordPress connector.' }}" /></div>
+    @endforelse
+
+    @if($drift['intended']->isNotEmpty())
+        <details class="mt-4 card">
+            <summary class="px-5 py-3 cursor-pointer text-sm font-medium text-gray-700">Marked as intended ({{ $drift['intended']->count() }})</summary>
+            <ul class="divide-y divide-gray-100">
+                @foreach($drift['intended'] as $difference)
+                    <li class="px-5 py-3 flex items-center justify-between gap-3 text-sm">
+                        <span><span class="font-medium text-gray-900">{{ $difference['shared']->title }}</span> · {{ $difference['section'] }}</span>
+                        <form method="POST" action="{{ route('admin.site-groups.intended', $group) }}">
+                            @csrf
+                            <input type="hidden" name="shared_page_id" value="{{ $difference['shared']->id }}">
+                            <input type="hidden" name="section" value="{{ $difference['section'] }}">
+                            <button type="submit" class="text-sm text-gray-600 hover:text-gray-900 underline underline-offset-2">Not intended</button>
+                        </form>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="px-5 pb-3 text-xs text-gray-500">A difference marked as intended shows again if any website's wording changes.</p>
+        </details>
+    @endif
+</section>
+
 <section id="shared-needs">
     <h2 class="text-lg font-semibold text-gray-900 mb-1">Shared needs ({{ $group->sharedPages->count() }})</h2>
     <p class="text-sm text-gray-600 mb-3">Each need and its address on every website that has it. A change to a shared section is made on all of them.</p>

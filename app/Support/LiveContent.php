@@ -28,10 +28,19 @@ class LiveContent
             return null;
         }
 
-        $fields = $stored->fields;
+        return [
+            'updated_at' => ($stored->modified_at ?? $stored->updated_at)?->toIso8601String(),
+            'sections' => self::sections($stored, $cptSlug),
+        ];
+    }
+
+    /** @return array<string, mixed> Each mapped section that has words. */
+    public static function sections(WordpressPageValue $stored, string $cptSlug): array
+    {
+        $fields = $stored->fields ?? [];
         $sections = [];
 
-        foreach ($map as $name => $field) {
+        foreach (AcfMap::all()[$cptSlug] ?? [] as $name => $field) {
             $raw = ! empty($field['parent'])
                 ? ($fields[$field['parent']][$field['key']] ?? null)
                 : ($fields[$field['key']] ?? null);
@@ -51,10 +60,23 @@ class LiveContent
             }
         }
 
-        return [
-            'updated_at' => ($stored->modified_at ?? $stored->updated_at)?->toIso8601String(),
-            'sections' => $sections,
-        ];
+        return $sections;
+    }
+
+    /** A section's words as one piece of text: "Question: …" for each part. */
+    public static function asText(mixed $value): string
+    {
+        if (is_string($value)) {
+            return $value;
+        }
+        if (! is_array($value)) {
+            return '';
+        }
+        $entry = fn (array $parts) => collect($parts)->filter()->map(fn ($v, $k) => "$k: $v")->join("\n");
+
+        return array_is_list($value)
+            ? collect($value)->map(fn ($row) => $entry((array) $row))->join("\n\n")
+            : $entry($value);
     }
 
     /** @return array<string, string>|null label => text */
