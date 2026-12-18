@@ -178,6 +178,9 @@ Route::prefix('admin')->middleware(['auth', 'admin', 'mfa'])->group(function () 
 
     // Super admin only
     Route::middleware('super_admin')->group(function () {
+        Route::post('/sites/{site}/connector-key', [\App\Http\Controllers\Admin\ConnectorController::class, 'key'])->name('admin.sites.connector-key');
+        Route::delete('/sites/{site}/connector-key', [\App\Http\Controllers\Admin\ConnectorController::class, 'disconnect'])->name('admin.sites.connector-disconnect');
+        Route::get('/connector/plugin.zip', [\App\Http\Controllers\Admin\ConnectorController::class, 'plugin'])->name('admin.connector.plugin');
         // CPT Types
         Route::resource('cpts', CptController::class)->names('admin.cpts');
 

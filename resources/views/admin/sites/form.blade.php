@@ -134,6 +134,44 @@
             <a href="{{ route('admin.sites.index') }}" class="btn btn-quiet">Cancel</a>
         </x-admin.form-actions>
     </form>
+
+    {{-- The plugin fetches this website's approved changes from here and
+         says how each went. Nothing here connects to WordPress. --}}
+    @if($site->exists && auth()->user()->isSuperAdmin())
+    <div id="connector" class="card mt-6">
+        <x-admin.form-section title="WordPress connector" help="Lets an editor make this website's approved changes from inside WordPress, under Tools › ACME Change, and ticks each one off here.">
+            @if(session('connection_code'))
+                <div class="rounded-lg border border-primary/30 bg-primary/5 p-4 mb-4">
+                    <p class="text-sm font-medium text-gray-900">Connection code for {{ $site->name }}</p>
+                    <p class="mt-1 text-xs text-gray-600">Paste this into Settings › ACME Change in this website's WordPress. It's shown once: make a new one if it's lost.</p>
+                    <textarea readonly rows="4" class="field-input mt-2 font-mono text-xs" onclick="this.select()" aria-label="Connection code">{{ session('connection_code') }}</textarea>
+                </div>
+            @endif
+
+            <p class="text-sm text-gray-700">
+                @if($site->plugin_key_hash)
+                    Connected.
+                    @if($site->plugin_seen_at) Last heard from {{ $site->plugin_seen_at->diffForHumans() }}. @else Not heard from yet. @endif
+                @else
+                    Not connected.
+                @endif
+            </p>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+                <a href="{{ route('admin.connector.plugin') }}" class="btn btn-secondary">Download the plugin</a>
+                <form method="POST" action="{{ route('admin.sites.connector-key', $site) }}" @if($site->plugin_key_hash) data-confirm="Make a new connection code? The old one stops working, so paste the new one into WordPress straight away." @endif>
+                    @csrf
+                    <button type="submit" class="btn btn-primary">{{ $site->plugin_key_hash ? 'Make a new connection code' : 'Make a connection code' }}</button>
+                </form>
+                @if($site->plugin_key_hash)
+                <form method="POST" action="{{ route('admin.sites.connector-disconnect', $site) }}" data-confirm="Disconnect WordPress? The plugin stops fetching changes until a new code is pasted in.">
+                    @csrf @method('DELETE')
+                    <button type="submit" class="text-sm text-red-600 hover:text-red-800">Disconnect</button>
+                </form>
+                @endif
+            </div>
+        </x-admin.form-section>
+    </div>
+    @endif
 </div>
 <script>
 function addApprover() {
