@@ -1109,6 +1109,9 @@
     function fillCurrent(currentEl, text) {
         currentEl.value = text;
         currentEl.readOnly = true;
+        // Show all of it: locked text can't be scrolled into view by typing.
+        const lines = text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 75)), 0);
+        currentEl.rows = Math.min(10, Math.max(2, lines));
         currentEl.classList.add('bg-sunk');
         const box = currentEl.parentElement;
         if (!box.querySelector('.sf-live-note')) {
