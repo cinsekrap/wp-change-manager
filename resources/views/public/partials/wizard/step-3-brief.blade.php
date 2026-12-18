@@ -63,7 +63,8 @@
 
         {{-- One uploader doing both jobs: evidence for "it already exists", and
              anything else worth reading first. The prompt changes with the answer above. --}}
-        <div>
+        {{-- Switched off under Configuration › File uploads: hidden, not removed, so the form's script still finds it. --}}
+        <div @unless(\App\Support\UploadRules::allowsUploads('brief')) class="hidden" @endunless>
             <span class="field-label">Anything we should read first? <span class="text-ink-3">(optional)</span></span>
             <p id="briefUploadHelp" class="field-help">Draft wording, a service spec, or the leaflet you're replacing.</p>
 
@@ -72,9 +73,9 @@
                 <label class="btn btn-secondary cursor-pointer">
                     Choose a file
                     <input type="file" id="briefFileInput" class="sr-only" multiple
-                        accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.mp4,.mov,.webm,.avi">
+                        accept="{{ \App\Support\UploadRules::accept('brief') }}">
                 </label>
-                <p class="text-xs text-ink-3 mt-2">Images, documents and video up to 128MB each, 5 files max.</p>
+                <p class="text-xs text-ink-3 mt-2">{{ \App\Support\UploadRules::summary('brief') }}, 5 files max.</p>
             </div>
 
             <div id="briefFileList" class="mt-3 space-y-2" aria-live="polite"></div>

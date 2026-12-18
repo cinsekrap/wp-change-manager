@@ -90,6 +90,9 @@ class Setting extends Model
         'chase_enabled', 'chase_hours', 'chase_unassigned_email',
         'new_request_alert_email',
         'mail_from_name', 'mail_from_address',
+        // Cleaned on every read (UploadRules::all), so an imported value can't
+        // allow a file type the app doesn't know.
+        'upload_rules',
     ];
 
     public static function encryptedKeys(): array

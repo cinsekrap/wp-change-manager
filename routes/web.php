@@ -209,6 +209,9 @@ Route::prefix('admin')->middleware(['auth', 'admin', 'mfa'])->group(function () 
         Route::post('/settings/config/import', [ConfigController::class, 'import'])->name('admin.settings.config.import');
 
         // SSO Settings
+        Route::get('/settings/uploads', [\App\Http\Controllers\Admin\UploadSettingsController::class, 'edit'])->name('admin.settings.uploads');
+        Route::put('/settings/uploads', [\App\Http\Controllers\Admin\UploadSettingsController::class, 'update'])->name('admin.settings.uploads.update');
+
         Route::get('/settings/entra', [EntraSettingsController::class, 'edit'])->name('admin.settings.entra');
         Route::put('/settings/entra', [EntraSettingsController::class, 'update'])->name('admin.settings.entra.update');
 
