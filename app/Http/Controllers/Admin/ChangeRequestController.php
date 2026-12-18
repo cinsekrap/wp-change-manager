@@ -299,6 +299,10 @@ class ChangeRequestController extends Controller
 
         $changeRequest->notes()->create(['user_id' => auth()->id(), 'note' => $note]);
 
+        if (\App\Services\RequestCompletion::finishIfMadeEverywhere($changeRequest)) {
+            return redirect()->route('admin.requests.show', $changeRequest)->with('success', $note.' That was the last website, so the request is done and the requester has been told.');
+        }
+
         return redirect()->to(route('admin.requests.show', $changeRequest).'#group-websites')->with('success', $note);
     }
 

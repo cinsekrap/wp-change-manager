@@ -144,11 +144,17 @@ class SharedNeedRequestTest extends TestCase
         foreach ([$this->lancs, $this->surrey] as $site) {
             $this->patch(route('admin.requests.group-websites', $request), ['site_id' => $site->id, 'action' => 'applied'])->assertRedirect();
         }
-        // Warwickshire doesn't need it after all.
-        $this->patch(route('admin.requests.group-websites', $request), ['site_id' => $this->warks->id, 'action' => 'remove'])->assertRedirect();
+        $this->assertSame('approved', $request->fresh()->status, 'Warwickshire still to do');
 
-        $this->patch(route('admin.requests.status', $request), ['status' => 'done'])->assertSessionMissing('error');
-        $this->assertSame('done', $request->fresh()->status);
+        // Warwickshire doesn't need it after all: that was the last one.
+        $this->patch(route('admin.requests.group-websites', $request), ['site_id' => $this->warks->id, 'action' => 'remove'])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'the request is done'));
+
+        $request->refresh();
+        $this->assertSame('done', $request->status, 'done without anyone saying so');
+        $this->assertSame('done', $request->items()->first()->status);
+        $this->assertTrue($request->notes()->where('note', 'like', '%made on all 2 websites%')->exists());
+        $this->assertDatabaseHas('email_logs', ['change_request_id' => $request->id, 'recipient_email' => $request->requester_email]);
     }
 
     public function test_the_approver_is_told_every_website_it_covers(): void

@@ -168,6 +168,8 @@ class WordpressConnector
                 $item->update(['status' => 'done']);
             }
         }
+
+        RequestCompletion::finishIfMadeEverywhere($request);
     }
 
     /**
