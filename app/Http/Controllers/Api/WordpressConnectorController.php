@@ -89,6 +89,31 @@ class WordpressConnectorController extends Controller
         return $this->signed(['stored' => $stored]);
     }
 
+    /**
+     * The plugin version this copy of ACME Change ships, for the website's
+     * plugin to update itself to. The checksum lets it check the download.
+     */
+    public function plugin(Request $request)
+    {
+        $this->site($request);
+        $zip = \App\Support\ConnectorPlugin::zip();
+
+        return $this->signed([
+            'version' => \App\Support\ConnectorPlugin::version(),
+            'package' => route('connector.plugin-zip'),
+            'sha256' => hash_file('sha256', $zip),
+            'requires' => '6.5',
+            'requires_php' => '8.2',
+        ]);
+    }
+
+    public function pluginZip(Request $request)
+    {
+        $this->site($request);
+
+        return response()->download(\App\Support\ConnectorPlugin::zip(), 'acme-change-connector.zip');
+    }
+
     private function site(Request $request): Site
     {
         $site = $this->connector->siteForKey($request->bearerToken());

@@ -10,3 +10,5 @@ use Illuminate\Support\Facades\Route;
 Route::get('/changes', [WordpressConnectorController::class, 'changes'])->name('connector.changes');
 Route::post('/results', [WordpressConnectorController::class, 'results'])->name('connector.results');
 Route::post('/pages', [WordpressConnectorController::class, 'pages'])->name('connector.pages');
+Route::get('/plugin', [WordpressConnectorController::class, 'plugin'])->name('connector.plugin');
+Route::get('/plugin.zip', [WordpressConnectorController::class, 'pluginZip'])->name('connector.plugin-zip');

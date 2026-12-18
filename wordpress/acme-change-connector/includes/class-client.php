@@ -52,6 +52,31 @@ class Acme_Connector_Client {
 	}
 
 	/** @return array|WP_Error */
+	/** The plugin version ACME Change ships, with its download's checksum. */
+	public static function plugin_info() {
+		return self::request( 'GET', '/connector/v1/plugin' );
+	}
+
+	/** Download the plugin to a temporary file, as this website. */
+	public static function download_plugin( $url ) {
+		$c = self::connection();
+		if ( ! $c || 0 !== strpos( $url, $c['url'] . '/connector/v1/' ) ) {
+			return new WP_Error( 'acme_download', __( 'That download is not from ACME Change.', 'acme-change-connector' ) );
+		}
+		$file     = wp_tempnam( 'acme-change-connector.zip' );
+		$response = wp_remote_get( $url, array(
+			'timeout'  => 60,
+			'stream'   => true,
+			'filename' => $file,
+			'headers'  => array( 'Authorization' => 'Bearer ' . $c['key'] ),
+		) );
+		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+			wp_delete_file( $file );
+			return new WP_Error( 'acme_download', __( "Couldn't download the update from ACME Change.", 'acme-change-connector' ) );
+		}
+		return $file;
+	}
+
 	public static function report( array $results ) {
 		if ( ! $results ) {
 			return array( 'recorded' => 0 );
