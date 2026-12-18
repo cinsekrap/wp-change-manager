@@ -50,6 +50,15 @@
             <div data-repeat-list="{{ $name }}" class="space-y-3">
                 @foreach($rows->isEmpty() ? [[]] : $rows as $i => $row)
                     <div class="card card-body" data-repeat-row>
+                        {{-- Drag by the handle only, so selecting text in a field never moves the entry. --}}
+                        <div class="flex items-center gap-2 -mt-1 mb-2">
+                            <button type="button" data-repeat-handle
+                                class="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-ink-3 hover:bg-sunk hover:text-ink cursor-grab active:cursor-grabbing touch-none select-none"
+                                aria-label="Drag to move this entry in {{ $name }}" title="Drag to move">
+                                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="7" cy="5" r="1.4"/><circle cx="13" cy="5" r="1.4"/><circle cx="7" cy="10" r="1.4"/><circle cx="13" cy="10" r="1.4"/><circle cx="7" cy="15" r="1.4"/><circle cx="13" cy="15" r="1.4"/></svg>
+                                <span data-repeat-position>{{ $i + 1 }}</span>
+                            </button>
+                        </div>
                         @foreach($subs as $sub)
                             @php $sn = $sub['name']; @endphp
                             <div class="field {{ $loop->last ? 'mb-0' : '' }}">
@@ -67,7 +76,9 @@
                         @endforeach
                         {{-- In the flow, under the entry it removes: a button pinned to
                              the corner sat over the first field. --}}
-                        <div class="flex justify-end mt-3">
+                        <div class="flex flex-wrap justify-end gap-2 mt-3">
+                            <button type="button" data-repeat-move="-1" class="btn btn-secondary btn-sm">Move up</button>
+                            <button type="button" data-repeat-move="1" class="btn btn-secondary btn-sm">Move down</button>
                             <button type="button" data-repeat-remove class="btn btn-danger btn-sm">Remove</button>
                         </div>
                     </div>
@@ -133,12 +144,92 @@
     // new row by the row count collides after a middle row is removed — two rows
     // share an index and one is silently lost on save.
     function renumber(list) {
-        list.querySelectorAll('[data-repeat-row]').forEach(function (row, i) {
+        var rows = list.querySelectorAll('[data-repeat-row]');
+        rows.forEach(function (row, i) {
             row.querySelectorAll('[name]').forEach(function (input) {
                 input.name = input.name.replace(/\[\d+\]/, '[' + i + ']');
             });
+            var position = row.querySelector('[data-repeat-position]');
+            if (position) position.textContent = i + 1;
+            // Nowhere to move to: the button stays put rather than doing nothing.
+            var up = row.querySelector('[data-repeat-move="-1"]');
+            var down = row.querySelector('[data-repeat-move="1"]');
+            if (up) up.disabled = i === 0;
+            if (down) down.disabled = i === rows.length - 1;
         });
     }
+
+    // The order is what gets saved, and what the clinician reads, so the
+    // whole-draft text and anything watching for unsaved changes hear of it.
+    function moved(list) {
+        renumber(list);
+        var first = list.querySelector('[name]');
+        if (first) first.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    document.querySelectorAll('[data-repeat-list]').forEach(renumber);
+
+    // Move up and Move down: the same as dragging, from the keyboard.
+    document.addEventListener('click', function (e) {
+        var button = e.target.closest('[data-repeat-move]');
+        if (!button) return;
+        var row = button.closest('[data-repeat-row]');
+        var list = row.parentElement;
+        if (button.dataset.repeatMove === '-1' && row.previousElementSibling) {
+            list.insertBefore(row, row.previousElementSibling);
+        } else if (button.dataset.repeatMove === '1' && row.nextElementSibling) {
+            list.insertBefore(row.nextElementSibling, row);
+        } else {
+            return;
+        }
+        moved(list);
+        // Keep focus on the entry that moved, so pressing again keeps moving it.
+        (button.disabled ? row.querySelector('[data-repeat-move]:not([disabled])') : button)?.focus();
+    });
+
+    // Dragging by the handle, with pointer events so it works with a mouse,
+    // a pen or a finger. Entries swap as the pointer passes their middle.
+    document.addEventListener('pointerdown', function (e) {
+        var handle = e.target.closest('[data-repeat-handle]');
+        if (!handle || e.button > 0) return;
+        var row = handle.closest('[data-repeat-row]');
+        var list = row.parentElement;
+        if (list.querySelectorAll('[data-repeat-row]').length < 2) return;
+
+        e.preventDefault();
+        // Listened for on the whole page: moving the entry takes the handle out of
+        // the page for a moment, which would end a capture on the handle itself.
+        row.classList.add('ring-2', 'ring-primary', 'shadow-lg', 'relative', 'z-10');
+        var changed = false;
+
+        function onMove(ev) {
+            if (ev.pointerId !== e.pointerId) return;
+            var rows = Array.prototype.filter.call(list.querySelectorAll('[data-repeat-row]'), function (r) { return r !== row; });
+            var before = null;
+            for (var i = 0; i < rows.length; i++) {
+                var box = rows[i].getBoundingClientRect();
+                if (ev.clientY < box.top + box.height / 2) { before = rows[i]; break; }
+            }
+            if (before !== row.nextElementSibling && !(before === null && row === list.lastElementChild)) {
+                list.insertBefore(row, before);
+                changed = true;
+            }
+            // Keep the entry in view when dragging near the window's edge.
+            if (ev.clientY < 60) window.scrollBy(0, -12);
+            else if (ev.clientY > window.innerHeight - 60) window.scrollBy(0, 12);
+        }
+        function onUp(ev) {
+            if (ev.pointerId !== e.pointerId) return;
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            row.classList.remove('ring-2', 'ring-primary', 'shadow-lg', 'relative', 'z-10');
+            if (changed) moved(list);
+        }
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+    });
 
     // A row is cloned from one that is already there, so its markup lives in one
     // place rather than being written twice.
