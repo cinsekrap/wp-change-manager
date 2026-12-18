@@ -90,6 +90,44 @@ class WordpressConnectorController extends Controller
     }
 
     /**
+     * The plugin's "Connect to ACME Change" button ends here: it swaps the
+     * one-time pass a super admin approved for this website's connection
+     * code. No key yet, so this is the one call without one.
+     */
+    public function claim(Request $request)
+    {
+        $data = $request->validate(['grant' => 'required|string|max:100']);
+        $site = $this->connector->claim($data['grant']);
+        abort_unless($site, 404, 'That connection has expired or was already used. Click Connect to ACME Change again.');
+
+        $code = $this->connector->newKey($site);
+        \App\Services\AuditService::log(action: 'updated', model: $site, description: "Connected WordPress for {$site->name} from its Connect button");
+
+        return $this->signed(['code' => $code]);
+    }
+
+    /** What the plugin says about itself, for the setup checklist. */
+    public function status(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate([
+            'version' => 'required|string|max:20',
+            'wordpress' => 'nullable|string|max:20',
+            'php' => 'nullable|string|max:20',
+            'auto_update' => 'required|boolean',
+            'permissions' => 'present|array|max:50',
+            'permissions.*.post_type' => 'required|string|max:40',
+            'permissions.*.label' => 'required|string|max:100',
+            'permissions.*.missing' => 'present|array|max:10',
+            'permissions.*.missing.*' => 'string|max:60',
+        ]);
+
+        $site->forceFill(['connector_status' => $data, 'connector_status_at' => now()])->saveQuietly();
+
+        return $this->signed(['ok' => true]);
+    }
+
+    /**
      * The plugin version this copy of ACME Change ships, for the website's
      * plugin to update itself to. The checksum lets it check the download.
      */
