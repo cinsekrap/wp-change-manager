@@ -54,7 +54,8 @@
             <input type="url" id="ideaExampleUrl" inputmode="url" autocomplete="off" placeholder="https://" class="field-input">
         </div>
 
-        <div>
+        {{-- Switched off under Configuration › File uploads: hidden, not removed, so the form's script still finds it. --}}
+        <div @unless(\App\Support\UploadRules::allowsUploads('issue')) class="hidden" @endunless>
             <span id="issueUploadLabel" class="field-label">A screenshot or video <span class="text-ink-3">(optional, but it helps most)</span></span>
             <p id="issueUploadHelp" class="field-help">A picture of what you saw saves more back-and-forth than anything else.</p>
 
@@ -63,9 +64,9 @@
                 <label class="btn btn-secondary cursor-pointer">
                     Choose a file
                     <input type="file" id="issueFileInput" class="sr-only" multiple
-                        accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.mp4,.mov,.webm,.avi">
+                        accept="{{ \App\Support\UploadRules::accept('issue') }}">
                 </label>
-                <p class="text-xs text-ink-3 mt-2">Images, documents and video up to 128MB each, 5 files max.</p>
+                <p class="text-xs text-ink-3 mt-2">{{ \App\Support\UploadRules::summary('issue') }}, 5 files max.</p>
             </div>
 
             <div id="issueFileList" class="mt-3 space-y-2" aria-live="polite"></div>

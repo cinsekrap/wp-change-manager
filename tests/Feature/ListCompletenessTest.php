@@ -123,41 +123,41 @@ class ListCompletenessTest extends TestCase
         }
     }
 
-    public function test_every_wizard_upload_accept_list_matches_the_server(): void
+    public function test_every_upload_type_offers_only_extensions_the_server_accepts(): void
     {
-        $allowed = (new \ReflectionClass(\App\Http\Controllers\Api\UploadController::class))
-            ->getDefaultProperties()['allowedMimes'];
-
-        // Extension → MIME, for the extensions the wizard offers.
+        // Extension → MIME, as the server detects them.
         $map = [
             'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif',
-            'webp' => 'image/webp', 'pdf' => 'application/pdf', 'doc' => 'application/msword',
+            'pdf' => 'application/pdf', 'doc' => 'application/msword',
             'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             'xls' => 'application/vnd.ms-excel',
             'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'ppt' => 'application/vnd.ms-powerpoint',
             'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            'txt' => 'text/plain', 'csv' => 'text/csv',
             'mp4' => 'video/mp4', 'mov' => 'video/quicktime', 'webm' => 'video/webm', 'avi' => 'video/x-msvideo',
         ];
 
-        $offending = [];
+        // Offering an extension the server rejects means the picker accepts the
+        // file and the upload then dies with a raw validator message.
+        foreach (\App\Support\UploadRules::CATEGORIES as $key => $category) {
+            foreach ($category['extensions'] as $ext) {
+                $ext = ltrim($ext, '.');
+                $this->assertArrayHasKey($ext, $map, "{$key} offers .{$ext}, which has no known type");
+                $this->assertContains($map[$ext], $category['mimes'], "{$key} offers .{$ext} but doesn't accept {$map[$ext]}");
+            }
+        }
+    }
+
+    public function test_no_uploader_hard_codes_its_own_file_list(): void
+    {
+        // Every accept list comes from the upload settings, so switching a type
+        // off reaches every picker.
         foreach (glob(resource_path('views/public/partials/wizard/*.blade.php')) as $file) {
             preg_match_all('/accept="([^"]+)"/', file_get_contents($file), $matches);
             foreach ($matches[1] as $accept) {
-                foreach (explode(',', $accept) as $ext) {
-                    $ext = ltrim(trim($ext), '.');
-                    if ($ext && (!isset($map[$ext]) || !in_array($map[$ext], $allowed))) {
-                        $offending[] = basename($file).": .{$ext}";
-                    }
-                }
+                $this->assertStringContainsStringIgnoringCase('uploadRules', $accept, basename($file).' hard-codes accept="'.$accept.'"');
             }
+            $this->assertStringNotContainsString('128 * 1024 * 1024', file_get_contents($file), basename($file).' hard-codes the 128MB limit');
         }
-
-        // Offering an extension the server rejects means the picker accepts the
-        // file and the upload then dies with a raw validator message.
-        $this->assertSame([], array_unique($offending),
-            'Accept lists offer types the server rejects: '.implode(', ', array_unique($offending)));
     }
 
     public function test_the_sensitive_key_list_has_exactly_one_definition(): void
