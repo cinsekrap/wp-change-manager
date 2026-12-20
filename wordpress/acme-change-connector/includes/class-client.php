@@ -135,6 +135,21 @@ class Acme_Connector_Client {
 	}
 
 	/** @return array|WP_Error */
+	/** New content drafted, published or its draft deleted. */
+	public static function report_drafts( array $results, $by = null ) {
+		if ( ! $results ) {
+			return array( 'recorded' => 0 );
+		}
+		if ( null === $by ) {
+			$user = wp_get_current_user();
+			$by   = $user && $user->exists() ? $user->display_name : 'WordPress';
+		}
+		return self::request( 'POST', '/connector/v1/drafts', array(
+			'by'      => $by,
+			'results' => array_values( $results ),
+		) );
+	}
+
 	public static function send_pages( array $pages ) {
 		return self::request( 'POST', '/connector/v1/pages', array( 'pages' => array_values( $pages ) ) );
 	}

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
  */
 Route::get('/changes', [WordpressConnectorController::class, 'changes'])->name('connector.changes');
 Route::post('/results', [WordpressConnectorController::class, 'results'])->name('connector.results');
+Route::post('/drafts', [WordpressConnectorController::class, 'drafts'])->name('connector.drafts');
 Route::post('/pages', [WordpressConnectorController::class, 'pages'])->name('connector.pages');
 Route::post('/claim', [WordpressConnectorController::class, 'claim'])->name('connector.claim');
 Route::post('/status', [WordpressConnectorController::class, 'status'])->name('connector.status');

@@ -738,6 +738,12 @@ class ChangeRequest extends Model
     /**
      * Additional sites this content is published to. The main home stays on site_id.
      */
+    /** New content drafted into WordPress by the connector, one per website. */
+    public function wordpressDrafts()
+    {
+        return $this->hasMany(WordpressDraft::class);
+    }
+
     public function additionalSites()
     {
         return $this->belongsToMany(Site::class, 'change_request_sites')
