@@ -16,16 +16,29 @@
                 <th>Domain</th>
                 <th class="whitespace-nowrap w-16">Pages</th>
                 <th>Assignee</th>
-                <th class="whitespace-nowrap">Content designer</th>
-                <th class="whitespace-nowrap">Blog</th>
                 <th class="w-20">Status</th>
-                <th class="text-right w-48">Actions</th>
+                <th class="text-right">Actions</th>
             </tr>
         </thead>
         <tbody>
             @forelse($sites as $site)
             <tr class="hover:bg-gray-50">
-                <td class="font-medium text-gray-900 truncate max-w-[180px]">{{ $site->name }}</td>
+                {{-- The name wraps rather than being cut off, with what the site has under it:
+                     two Yes/— columns of their own pushed the actions off the edge. --}}
+                <td class="min-w-[160px] max-w-[240px]">
+                    <div class="font-medium text-gray-900">{{ $site->name }}</div>
+                    @if($site->has_content_designer || $site->has_blog)
+                        <div class="mt-1 flex flex-wrap gap-1">
+                            {{-- Decides whether "Something new" asks for a brief or for the page's copy. --}}
+                            @if($site->has_content_designer)
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700 whitespace-nowrap">Content designer</span>
+                            @endif
+                            @if($site->has_blog)
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-gray-100 text-gray-700 whitespace-nowrap">Blog</span>
+                            @endif
+                        </div>
+                    @endif
+                </td>
                 <td class="whitespace-nowrap">
                     <a href="{{ route('admin.sites.health', $site) }}" class="inline-flex flex-wrap items-center gap-1.5 hover:opacity-80" title="Site health">
                         @include('admin.partials.health-badge', ['site' => $site])
@@ -43,9 +56,6 @@
                 <td class="text-gray-600 truncate max-w-[160px]">{{ $site->domain }}</td>
                 <td class="text-gray-600 whitespace-nowrap">{{ $site->sitemap_pages_count }}</td>
                 <td class="text-gray-600 whitespace-nowrap">{{ $site->defaultAssignee?->name ?? '—' }}</td>
-                {{-- Decides whether "Something new" asks for a brief or for the page's copy. --}}
-                <td class="text-gray-600 whitespace-nowrap">{{ $site->has_content_designer ? 'Yes' : '—' }}</td>
-                <td class="text-gray-600 whitespace-nowrap">{{ $site->has_blog ? 'Yes' : '—' }}</td>
                 <td>
                     @include('admin.partials.active-badge', ['active' => $site->is_active])
                 </td>
@@ -53,7 +63,7 @@
                     <div class="flex flex-col items-end space-y-1">
                         <button type="button" onclick="refreshSitemap(this, {{ $site->id }})" class="refresh-btn inline-flex items-center text-xs text-green-600 hover:text-green-800 transition-colors">
                             <svg class="w-3.5 h-3.5 mr-1 refresh-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                            <span class="refresh-label">Refresh Sitemap ({{ $site->sitemap_pages_count }} pages)</span>
+                            <span class="refresh-label">Refresh sitemap</span>
                         </button>
                         <a href="{{ route('admin.sites.edit', $site) }}" class="inline-flex items-center text-xs font-medium text-primary hover:underline underline-offset-2 transition-colors">
                             <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
@@ -70,7 +80,7 @@
                 </td>
             </tr>
             @empty
-            <tr><td colspan="9" class="p-0">
+            <tr><td colspan="7" class="p-0">
                 <x-admin.empty-state message="No sites yet. Requests are made against a site, so add one to get started.">
                     <a href="{{ route('admin.sites.create') }}" class="btn btn-primary btn-sm">Add site</a>
                 </x-admin.empty-state>
