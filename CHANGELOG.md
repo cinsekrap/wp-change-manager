@@ -7,6 +7,11 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 3.2.2
+
+### Improvements
+- **Reorder questions, answers and links by dragging.** On a content draft, drag any entry in a repeating section, such as questions and answers or useful links, by its numbered handle, or use Move up and Move down. The draft saves in the new order, and the text the clinician approves follows it.
+
 ## 3.2.1
 
 ### Improvements
