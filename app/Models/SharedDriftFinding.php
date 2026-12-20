@@ -13,4 +13,9 @@ class SharedDriftFinding extends Model
     {
         return $this->belongsTo(ChangeRequest::class);
     }
+
+    public function sharedPage(): BelongsTo
+    {
+        return $this->belongsTo(SharedPage::class);
+    }
 }
