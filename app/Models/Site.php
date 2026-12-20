@@ -14,7 +14,7 @@ class Site extends Model
     /** A certificate this close to expiry is worth a warning. */
     public const SSL_WARNING_DAYS = 14;
 
-    protected $fillable = ['site_group_id', 'name', 'domain', 'sitemap_url', 'sitemap_refreshed_at', 'default_approvers', 'default_assignee_id', 'requires_approval', 'has_content_designer', 'has_blog', 'is_active', 'plugin_key_hash', 'plugin_seen_at'];
+    protected $fillable = ['site_group_id', 'name', 'domain', 'sitemap_url', 'sitemap_refreshed_at', 'default_approvers', 'default_assignee_id', 'requires_approval', 'has_content_designer', 'has_blog', 'is_active', 'plugin_key_hash', 'plugin_seen_at', 'connector_status', 'connector_status_at'];
 
     /** A hash, but never sent anywhere. */
     protected $hidden = ['plugin_key_hash'];
@@ -28,6 +28,8 @@ class Site extends Model
             'has_blog' => 'boolean',
             'default_approvers' => 'array',
             'plugin_seen_at' => 'datetime',
+            'connector_status' => 'array',
+            'connector_status_at' => 'datetime',
             'sitemap_refreshed_at' => 'datetime',
             'health_checked_at' => 'datetime',
             'health_full_checked_at' => 'datetime',
