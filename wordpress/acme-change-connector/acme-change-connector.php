@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       ACME Change Connector
  * Description:       Make this website's approved ACME Change requests from inside WordPress, under Tools › ACME Change, and tick each one off in ACME Change.
- * Version:           1.3.0
+ * Version:           1.3.1
  * Requires at least: 6.5
  * Requires PHP:      8.2
  * Author:            ACME Change
@@ -18,7 +18,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'ACME_CONNECTOR_VERSION', '1.3.0' );
+define( 'ACME_CONNECTOR_VERSION', '1.3.1' );
 define( 'ACME_CONNECTOR_DIR', plugin_dir_path( __FILE__ ) );
 
 require_once ACME_CONNECTOR_DIR . 'includes/class-client.php';

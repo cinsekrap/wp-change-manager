@@ -166,7 +166,7 @@ class Acme_Connector_Changes_Page {
 		echo '<h2>' . esc_html__( 'New content', 'acme-change-connector' ) . '</h2>';
 
 		if ( $items ) {
-			echo '<p>' . esc_html__( 'Signed off in ACME Change and ready to become a page. "Create the draft" makes a draft with every section it can fill in. Nothing is published: check it, add what\'s listed to do by hand, then publish it.', 'acme-change-connector' ) . '</p>';
+			echo '<p>' . esc_html__( 'Approved in ACME Change and ready to become a page. "Create the draft" makes a draft with every section it can fill in. Nothing is published: check it, add what\'s listed to do by hand, then publish it.', 'acme-change-connector' ) . '</p>';
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 			wp_nonce_field( 'acme_connector_act' );
 			echo '<input type="hidden" name="action" value="acme_connector_act">';
