@@ -75,8 +75,10 @@ class DriftTicketsTest extends TestCase
         $this->assertSame(0, $this->check(), 'once');
 
         $request = ChangeRequest::sole();
-        $this->assertSame('requested', $request->status, 'the team checks it before any approver');
+        $this->assertSame('approved', $request->status, 'it copies wording already live and approved elsewhere');
+        $this->assertTrue($request->isPreApprovedByDriftCheck());
         $this->assertSame(0, $request->approvers()->count());
+        $this->assertSame('approved', $request->statusLogs()->sole()->new_status);
         $this->assertSame($this->sites['surrey']->id, $request->site_id, 'made on the website that differs');
         $this->assertSame(0, $request->additionalSites()->count());
         $this->assertSame($this->group->default_assignee_id, $request->assigned_to);
@@ -104,7 +106,29 @@ class DriftTicketsTest extends TestCase
             ->assertSee('<strong>Introduction</strong>', false)
             ->assertSee("isn't the same on every Child and family website", false)
             ->assertSee(route('admin.site-groups.show', $this->group).'#differences', false)
-            ->assertSee('Opened automatically &middot; nobody to reply to', false);
+            ->assertSee('Opened automatically &middot; nobody to reply to', false)
+            ->assertSee('No approval needed:', false)
+            ->assertSee('data-drift-preapproved', false);
+    }
+
+    public function test_editing_the_wording_sends_it_back_for_approval(): void
+    {
+        foreach (['lancs', 'warks', 'surrey'] as $code) {
+            $this->says($code, 'Sleep matters.');
+        }
+        $this->check();
+        $this->says('surrey', 'Sleep really matters.');
+        $this->check();
+        $request = ChangeRequest::sole();
+
+        $request->items()->sole()->update(['status' => 'done']);
+        $this->assertSame('approved', $request->fresh()->status, 'ticking it off is not an edit');
+
+        $request->items()->sole()->update(['description' => 'Sleep matters a great deal.']);
+        $request->refresh();
+        $this->assertSame('requested', $request->status);
+        $this->assertFalse($request->isPreApprovedByDriftCheck());
+        $this->assertStringContainsString('needs approval like any other change', $request->notes()->latest('id')->first()->note);
     }
 
     public function test_more_differences_on_a_need_with_an_open_request_are_added_to_it(): void
@@ -140,7 +164,7 @@ class DriftTicketsTest extends TestCase
 
         $request = ChangeRequest::sole();
         $response->assertRedirect(route('admin.requests.show', $request));
-        $this->get(route('admin.requests.show', $request))->assertOk()->assertSee('ACME Change drift check')->assertSee('check which is right');
+        $this->get(route('admin.requests.show', $request))->assertOk()->assertSee('Drift check')->assertSee('so it needs no approval');
         $this->get(route('admin.site-groups.show', $this->group))->assertSee($request->reference)->assertDontSee('Open a request');
         $this->post(route('admin.site-groups.drift-request', $this->group), ['shared_page_id' => $sharedId]);
         $this->assertSame(1, ChangeRequest::count(), 'one open request per need');

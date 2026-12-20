@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\ChangeRequest;
+use App\Models\ChangeRequestStatusLog;
 use App\Models\SharedDriftFinding;
 use App\Models\SharedPage;
 use App\Models\SiteGroup;
@@ -88,7 +89,10 @@ class DriftTickets
             'page_url' => $main->url(),
             'page_title' => $shared->title,
             'cpt_slug' => $group->shared_cpt_slug,
-            'status' => 'requested',
+            // Already approved: it copies wording that's live, and was approved,
+            // on the group's other websites. Editing it sends it back for
+            // approval (ChangeRequestItem).
+            'status' => 'approved',
             'priority' => 'normal',
             'requester_name' => self::REQUESTER,
             'requester_email' => '',
@@ -111,6 +115,10 @@ class DriftTickets
             $request->additionalSites()->attach($link->site_id, ['page_url' => $link->url()]);
         }
 
+        ChangeRequestStatusLog::create([
+            'change_request_id' => $request->id, 'user_id' => null,
+            'old_status' => 'requested', 'new_status' => 'approved',
+        ]);
         $request->notes()->create(['note' => $this->explain($forPage)]);
         AuditService::log(action: 'created', model: $request, description: "Drift check opened {$request->reference}: {$shared->title} differs between websites");
 
@@ -121,7 +129,7 @@ class DriftTickets
 
     private function explain(Collection $forPage): string
     {
-        $lines = ['The drift check found that this need says different things on different websites. It suggests the most common wording; check which is right before sending this for approval.'];
+        $lines = ['The drift check found that this need says different things on different websites. It copies the most common wording, which is already live and approved on the other websites, so it needs no approval. If it is edited, it needs approval like any other change.'];
         foreach ($forPage as $difference) {
             $lines[] = '';
             $lines[] = $difference['section'].':';

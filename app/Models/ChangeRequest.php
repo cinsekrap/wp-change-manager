@@ -756,6 +756,17 @@ class ChangeRequest extends Model
         return $this->requester_name === \App\Services\DriftTickets::REQUESTER && ! $this->requester_email;
     }
 
+    /**
+     * Approved by the drift check itself: it copies wording already live, and
+     * approved, on the group's other websites. Not once anyone edits it or
+     * sends it to approvers.
+     */
+    public function isPreApprovedByDriftCheck(): bool
+    {
+        return $this->isFromDriftCheck() && $this->approvers->isEmpty()
+            && in_array($this->status, ['approved', 'scheduled', 'done'], true);
+    }
+
     public function additionalSites()
     {
         return $this->belongsToMany(Site::class, 'change_request_sites')
