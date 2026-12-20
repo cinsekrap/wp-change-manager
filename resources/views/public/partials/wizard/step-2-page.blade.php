@@ -180,6 +180,13 @@
             <label for="newPageTitle" id="newPageTitleLabel" class="field-label">Page title <span class="text-urgent">*</span></label>
             <input type="text" id="newPageTitle" maxlength="200" autocomplete="off" placeholder="For example, Our podiatry clinic" class="field-input">
         </div>
+        {{-- A need on a website in a group goes on the group's other websites too,
+             with or without a content designer. --}}
+        <div id="newPageGroupBlock" class="hidden">
+            <span id="newPageGroupLabel" class="field-label">Goes live on every <span data-newpage-group-name></span> website</span>
+            <p class="text-xs text-ink-3 mb-3"><span data-newpage-group-name></span> websites share their needs, so this goes on each of them as well as this one. Untick any website that won't have this need. Local sections, such as local useful links, stay on this website only.</p>
+            <div id="newPageGroupSites" class="space-y-2" role="group" aria-labelledby="newPageGroupLabel"></div>
+        </div>
     </div>
 
     {{-- Content lane: what's coming, so a new piece of content reads as a conversation
