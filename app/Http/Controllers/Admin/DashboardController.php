@@ -196,6 +196,7 @@ class DashboardController extends Controller
             compact('overdue', 'myRequests', 'schedulerLastRun', 'schedulerOk'),
             [
                 'attention' => $this->needsAttention(),
+                'groupTasks' => \App\Support\GroupTasks::counts(),
                 'unhealthySites' => $this->unhealthySites(),
                 'pipeline' => $this->contentPipeline(),
             ],

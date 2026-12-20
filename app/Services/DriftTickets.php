@@ -11,9 +11,9 @@ use Illuminate\Support\Collection;
 
 /**
  * Opens a request when a shared section starts saying different things on
- * different websites. The request waits at Requested, like one whose checks
- * failed: the drift check can be wrong about which wording is right, so the
- * team looks at it before any approver does.
+ * different websites. The request starts out approved, with no approvers: it
+ * copies wording that's already live, and approved, on the group's other
+ * websites. Editing its wording sends it back for approval.
  *
  * A group's first check only records what's already different (that's the
  * backlog, on the group's page); after that, each new difference opens a

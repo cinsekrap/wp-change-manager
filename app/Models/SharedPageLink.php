@@ -6,6 +6,14 @@ use Illuminate\Database\Eloquent\Model;
 
 class SharedPageLink extends Model
 {
+
+    /** The dashboard's group tasks depend on these. */
+    protected static function booted(): void
+    {
+        static::saved(fn () => \App\Support\GroupTasks::forget());
+        static::deleted(fn () => \App\Support\GroupTasks::forget());
+    }
+
     protected $fillable = ['shared_page_id', 'site_id', 'path', 'matched_by'];
 
     public function sharedPage()

@@ -80,7 +80,30 @@
                 </ul>
             </div>
         @endif
-        @if($attention === [] && $unhealthySites->isEmpty())
+        {{-- Site groups waiting on the team: needs to link, and differences nobody's fixing yet. --}}
+        @foreach($groupTasks as $task)
+            @if($task['to_link'])
+            <div class="border-t border-line-soft py-3.5" data-group-task="link">
+                <div class="flex items-center gap-2.5">
+                    <span class="chip chip-sm chip-you tnum">{{ $task['to_link'] }}</span>
+                    <a href="{{ route('admin.site-groups.show', $task['id']) }}#to-check" class="font-[650] text-ink hover:text-primary">Needs to link across {{ $task['name'] }} websites</a>
+                    <span class="hidden flex-1 truncate text-xs text-ink-3 sm:block">Pages with a different address that look like a need on another website. Until they're linked, changes and the drift check treat them as separate.</span>
+                    <a href="{{ route('admin.site-groups.show', $task['id']) }}#to-check" class="ml-auto shrink-0 text-[13px] font-semibold text-primary hover:underline">Check them</a>
+                </div>
+            </div>
+            @endif
+            @if($task['unfixed'])
+            <div class="border-t border-line-soft py-3.5" data-group-task="differences">
+                <div class="flex items-center gap-2.5">
+                    <span class="chip chip-sm chip-you tnum">{{ $task['unfixed'] }}</span>
+                    <a href="{{ route('admin.site-groups.show', $task['id']) }}#differences" class="font-[650] text-ink hover:text-primary">Needs that differ across {{ $task['name'] }} websites</a>
+                    <span class="hidden flex-1 truncate text-xs text-ink-3 sm:block">Shared sections that say different things, with no request to fix them. Open a request, or mark the difference as intended.</span>
+                    <a href="{{ route('admin.site-groups.show', $task['id']) }}#differences" class="ml-auto shrink-0 text-[13px] font-semibold text-primary hover:underline">View</a>
+                </div>
+            </div>
+            @endif
+        @endforeach
+        @if($attention === [] && $unhealthySites->isEmpty() && $groupTasks === [])
             <p class="border-t border-line-soft pt-3.5 text-sm text-ink-3">Nothing needs attention right now.</p>
         @elseif($attention !== [])
             <ul>
