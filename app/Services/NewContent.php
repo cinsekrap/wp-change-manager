@@ -31,7 +31,7 @@ class NewContent
     {
         return $this->requestsFor($site)
             ->reject(fn (ChangeRequest $request) => $request->wordpressDrafts->contains('site_id', $site->id))
-            ->map(fn (ChangeRequest $request) => $this->describe($request))
+            ->map(fn (ChangeRequest $request) => $this->describe($request, $site))
             ->filter()
             ->values();
     }
@@ -97,21 +97,23 @@ class NewContent
             ->where(fn ($q) => $q->where('request_type', 'content')->orWhere('is_new_page', true))
             ->where(fn ($q) => $q->where('site_id', $site->id)
                 ->orWhereHas('additionalSites', fn ($sub) => $sub->where('sites.id', $site->id)))
-            ->with(['items', 'additionalSites', 'wordpressDrafts', 'approvers'])
+            ->with(['items', 'additionalSites', 'wordpressDrafts', 'approvers', 'site.group'])
             ->get()
             ->filter(function (ChangeRequest $request) use ($site) {
                 if ($request->isContentRequest()) {
                     return $request->canMovePastReferred();
                 }
 
-                // A new page from a website without a content designer is for that website only.
-                return $request->is_new_page && $request->site_id === $site->id && ! $request->isIssue() && ! $request->isAccessRequest();
+                // A new page from a website without a content designer: for that
+                // website, and for its group's others when it's a shared need.
+                return $request->is_new_page && ! $request->isIssue() && ! $request->isAccessRequest()
+                    && ($request->site_id === $site->id || $request->additionalSites->contains('id', $site->id));
             })
             ->values();
     }
 
     /** The draft post as the plugin makes it. */
-    private function describe(ChangeRequest $request): ?array
+    private function describe(ChangeRequest $request, Site $site): ?array
     {
         $cptSlug = $request->isContentRequest() ? $request->contentCptType()?->slug : $request->cpt_slug;
         if (! $cptSlug) {
@@ -119,6 +121,13 @@ class NewContent
         }
 
         [$values, $order] = $request->isContentRequest() ? $this->contentValues($request) : $this->itemValues($request);
+
+        // A new need's local sections are for its own website: the group's
+        // others write their own.
+        if (! $request->isContentRequest() && $site->id !== $request->site_id) {
+            $group = $request->site?->group;
+            $order = array_values(array_filter($order, fn ($section) => ! $group?->isLocalSection($section)));
+        }
 
         $fields = [];
         $byHand = [];
@@ -303,8 +312,12 @@ class NewContent
             return;
         }
 
-        // A new page: it's now a listed page like any other.
-        $request->update(array_filter(['applied_at' => now(), 'page_url' => $url]));
+        // A new page: it's now a listed page like any other, on each website.
+        if ($site->id === $request->site_id) {
+            $request->update(array_filter(['applied_at' => now(), 'page_url' => $url]));
+        } elseif ($request->additionalSites->contains('id', $site->id)) {
+            $request->additionalSites()->updateExistingPivot($site->id, array_filter(['applied_at' => now(), 'page_url' => $url]));
+        }
         RequestCompletion::finishIfMadeEverywhere($request);
     }
 

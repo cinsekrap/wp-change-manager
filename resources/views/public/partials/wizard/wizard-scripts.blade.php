@@ -1425,6 +1425,39 @@
             : "This website doesn't have a content designer, so you write the copy. Say what kind of page it is and give it a title; next, you'll add the copy for each part of the page.";
         document.getElementById('newPageTitleLabel').firstChild.textContent = blogPost ? 'Post title ' : 'Page title ';
         document.getElementById('newPageTitle').placeholder = blogPost ? 'For example, Our new podiatry clinic opens in March' : 'For example, Our podiatry clinic';
+        renderNewPageGroup();
+    }
+
+    // Websites in the group someone has unticked for this new page.
+    const newPageGroupOff = new Set();
+
+    // A new page of the type its website's group shares (a need) goes on the
+    // group's other websites, ticked to start with.
+    function renderNewPageGroup() {
+        const site = document.querySelector(`.site-option[data-value="${document.getElementById('siteSelect').value}"]`);
+        const type = document.getElementById('newPageCpt').value;
+        const block = document.getElementById('newPageGroupBlock');
+        const others = site && site.dataset.groupId && type && type === site.dataset.groupType
+            ? [...document.querySelectorAll('.site-option')].filter(o => o.dataset.groupId === site.dataset.groupId && o !== site)
+            : [];
+        block.classList.toggle('hidden', !others.length || blogPost);
+        block.querySelectorAll('[data-newpage-group-name]').forEach(el => { el.textContent = site?.dataset.groupName || ''; });
+        const wrap = document.getElementById('newPageGroupSites');
+        wrap.innerHTML = others.map(o => `
+                <label class="flex items-center gap-3 p-3 border border-line rounded-lg cursor-pointer bg-white">
+                    <input type="checkbox" class="newpage-group-site h-4 w-4 rounded border-line accent-primary" value="${esc(o.dataset.value)}"${newPageGroupOff.has(o.dataset.value) ? '' : ' checked'}>
+                    <span class="text-sm font-semibold text-ink-2">${esc(o.querySelector('span').textContent)}</span>
+                    <span class="text-xs text-ink-3">${esc(o.dataset.domain || '')}</span>
+                </label>`).join('');
+        wrap.querySelectorAll('.newpage-group-site').forEach(cb => cb.addEventListener('change', () => {
+            cb.checked ? newPageGroupOff.delete(cb.value) : newPageGroupOff.add(cb.value);
+            saveState();
+        }));
+    }
+
+    function collectNewPageGroupIds() {
+        if (document.getElementById('newPageGroupBlock').classList.contains('hidden')) return [];
+        return [...document.querySelectorAll('.newpage-group-site:checked')].map(cb => parseInt(cb.value));
     }
 
     // The panels and step names to follow: a blog post with a content designer
@@ -2074,7 +2107,7 @@
 
     ['change', 'input'].forEach(ev => {
         // The page type decides which parts of the page there are to write.
-        document.getElementById('newPageCpt').addEventListener(ev, () => { refreshAllContentAreaFields(); checkStepValid(); saveState(); });
+        document.getElementById('newPageCpt').addEventListener(ev, () => { refreshAllContentAreaFields(); renderNewPageGroup(); checkStepValid(); saveState(); });
         document.getElementById('newPageTitle').addEventListener(ev, () => { checkStepValid(); saveState(); });
     });
 
@@ -3439,8 +3472,11 @@
         const container = document.getElementById('reviewContent');
         const blogRoute = routeKey() === 'blog';
         const siteName = lane === 'content' && !blogRoute ? contentHomeName() : (document.getElementById('siteSearch').value || '');
+        const newPageAlso = newPage ? collectNewPageGroupIds()
+            .map(id => document.querySelector(`.site-option[data-value="${id}"] span`)?.textContent || '').filter(Boolean) : [];
         const pageCardLine = newPage
             ? `${blogPost ? 'New blog post' : 'New page'}: ${esc(document.getElementById('newPageTitle').value.trim())} <span class="text-ink-3">(${esc(cptTabLabel(getCurrentCptSlug() || 'page'))})</span>`
+                + (newPageAlso.length ? `<br><span class="text-ink-3">Also on ${esc(newPageAlso.join(', '))}</span>` : '')
             : blogRoute ? 'A blog post'
             : lane === 'content' ? 'New content'
             : lane === 'issue' ? (issueKind === 'idea' ? 'An idea to improve the site' : "Something that's broken")
@@ -3671,7 +3707,7 @@
             content_type: isNew ? (document.querySelector('input[name="content_type"]:checked')?.value || null) : null,
             content_brief: isNew ? collectBrief() : null,
             brief_files: isNew ? briefFiles : [],
-            additional_site_ids: isNew ? collectAdditionalSiteIds() : [],
+            additional_site_ids: isNew ? collectAdditionalSiteIds() : newPage ? collectNewPageGroupIds() : [],
             requester_name: document.getElementById('requesterName').value,
             requester_email: document.getElementById('requesterEmail').value,
             requester_phone: document.getElementById('requesterPhone').value || null,
@@ -3862,6 +3898,7 @@
                 },
                 newPageCpt: document.getElementById('newPageCpt').value,
                 newPageTitle: document.getElementById('newPageTitle').value,
+                newPageGroupOff: [...newPageGroupOff],
                 govAckFor,
                 items: collectLineItemsState(),
                 structured: collectStructuredState(),
@@ -4025,6 +4062,8 @@
             const type = document.getElementById('newPageCpt');
             if (d.newPageCpt && type.querySelector(`option[value="${d.newPageCpt}"]`)) type.value = d.newPageCpt;
             setText(document.getElementById('newPageTitle'), d.newPageTitle);
+            (d.newPageGroupOff || []).forEach(id => newPageGroupOff.add(String(id)));
+            renderNewPageGroup();
             if (type.value) {
                 updateStep3Flow();
                 if (hasRichContentAreas()) restoreStructured(d.structured);
