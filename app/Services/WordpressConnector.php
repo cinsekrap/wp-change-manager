@@ -30,7 +30,10 @@ class WordpressConnector
     public function newKey(Site $site): string
     {
         $key = 'acme_'.Str::random(40);
-        $site->forceFill(['plugin_key_hash' => hash('sha256', $key)])->save();
+        $site->forceFill(['plugin_key_hash' => hash('sha256', $key), 'plugin_last_ip' => null])->save();
+        // Written directly too: on a model loaded before the address was
+        // recorded, null wouldn't count as a change and wouldn't be saved.
+        Site::whereKey($site->id)->update(['plugin_last_ip' => null]);
 
         return rtrim(strtr(base64_encode(json_encode([
             'v' => 1,
@@ -130,8 +133,9 @@ class WordpressConnector
     public function waitingFor(Site $site): Collection
     {
         return $this->itemsFor($site)
-            ->reject(fn ($row) => $row['item']->siteResults->contains('site_id', $site->id))
-            ->map(fn ($row) => $this->describe($row['item'], $row['request'], $row['page_url']))
+            ->reject(fn ($row) => $row['item']->siteResults->contains(fn ($r) => $r->site_id === $site->id && $r->status !== 'unconfirmed'))
+            ->map(fn ($row) => $this->describe($row['item'], $row['request'], $row['page_url'])
+                + ['unconfirmed' => $row['item']->siteResults->contains(fn ($r) => $r->site_id === $site->id && $r->status === 'unconfirmed')])
             ->values();
     }
 
@@ -149,13 +153,20 @@ class WordpressConnector
             foreach ($results as $result) {
                 $row = $mine->get((int) ($result['id'] ?? 0));
                 $status = $result['status'] ?? null;
-                if (! $row || ! in_array($status, ChangeRequestItemSite::STATUSES, true)) {
+                if (! $row || ! in_array($status, ['applied', 'by_hand', 'skipped'], true)) {
                     continue;
+                }
+                $note = Str::limit((string) ($result['note'] ?? ''), 2000, '') ?: null;
+
+                // Made by the plugin: only counted once the page shows it.
+                if ($status === 'applied' && $this->showsOn($row, $site) === false) {
+                    $status = 'unconfirmed';
+                    $note = 'Reported as made, but the wording WordPress sent for the page doesn\'t show it.';
                 }
 
                 ChangeRequestItemSite::updateOrCreate(
                     ['change_request_item_id' => $row['item']->id, 'site_id' => $site->id],
-                    ['status' => $status, 'note' => Str::limit((string) ($result['note'] ?? ''), 2000, '') ?: null, 'by_name' => Str::limit($byName, 200, '')],
+                    ['status' => $status, 'note' => $note, 'by_name' => Str::limit($byName, 200, '')],
                 );
                 $touched->put($row['request']->id, $row['request']);
                 $count++;
@@ -166,7 +177,46 @@ class WordpressConnector
             }
         });
 
+        if ($count) {
+            app(ConnectorAlerts::class)->checkBurst($site);
+        }
+
         return $count;
+    }
+
+    /**
+     * New wording for a page arrived: changes reported made there that the
+     * page didn't show yet are counted as made once it does.
+     */
+    public function recheck(Site $site, string $path): int
+    {
+        $rows = $this->itemsFor($site)->filter(fn ($row) => \App\Models\SharedPageLink::pathOf($row['page_url']) === $path
+            && $row['item']->siteResults->contains(fn ($r) => $r->site_id === $site->id && $r->status === 'unconfirmed'));
+        $confirmed = 0;
+
+        foreach ($rows as $row) {
+            if ($this->showsOn($row, $site) !== true) {
+                continue;
+            }
+            ChangeRequestItemSite::where(['change_request_item_id' => $row['item']->id, 'site_id' => $site->id])
+                ->update(['status' => 'applied', 'note' => null]);
+            $row['request']->notes()->create(['note' => ($row['item']->content_area ?: 'A change').": now showing on {$site->name}'s page, so it counts as made."]);
+            $this->settle($row['request'], $site);
+            $confirmed++;
+        }
+
+        return $confirmed;
+    }
+
+    /** Whether the page shows a change; null when there's nothing to check. */
+    private function showsOn(array $row, Site $site): ?bool
+    {
+        $operation = $this->operation($row['item'], $row['request']->cpt_slug);
+
+        return \App\Support\ChangeCheck::shows(
+            $operation ? $operation + ['action' => $row['item']->action_type] : null,
+            $site, $row['page_url'], $row['request']->cpt_slug, (string) $row['item']->content_area,
+        );
     }
 
     /**
@@ -182,11 +232,15 @@ class WordpressConnector
 
         $made = $results->whereIn('status', ['applied', 'by_hand']);
         $skipped = $results->where('status', 'skipped');
+        $unconfirmed = $results->where('status', 'unconfirmed');
         $byName = $results->pluck('by_name')->filter()->last();
 
         $lines = [];
         if ($made->isNotEmpty()) {
             $lines[] = "{$made->count()} ".Str::plural('change', $made->count())." made on {$site->name}".($byName ? " by {$byName}" : '').' through WordPress.';
+        }
+        if ($unconfirmed->isNotEmpty()) {
+            $lines[] = "{$unconfirmed->count()} ".Str::plural('change', $unconfirmed->count())." reported made on {$site->name}, but the page doesn't show ".($unconfirmed->count() === 1 ? 'it' : 'them').' yet, so '.($unconfirmed->count() === 1 ? 'it isn\'t' : 'they aren\'t').' counted as made. '.($unconfirmed->count() === 1 ? 'It stays' : 'They stay').' on the WordPress list to check.';
         }
         foreach ($skipped as $skip) {
             $lines[] = "Not made on {$site->name}: ".($skip->item->content_area ?: 'a change').' — '.($skip->note ?: 'no reason given').'.';

@@ -212,6 +212,11 @@ class EmailTemplateController extends Controller
             'clarification-requested' => new ClarificationRequested($sample),
             'clarification-response' => new ClarificationResponded($sample, 'The second number is the right one — I have updated the wording too.', 1),
             'new-request-alert' => new NewRequestAlert($sample),
+            'connector-alert' => new \App\Mail\ConnectorAlert(
+                $sample->site ?? new \App\Models\Site(['name' => 'Example Site', 'domain' => 'example.com']),
+                'used from a new address',
+                'Its WordPress plugin called ACME Change from 203.0.113.7, not 198.51.100.20 as before. That\'s expected if the website moved hosting. If it didn\'t, its connection code may have been copied: make a new one.',
+            ),
             'approval-requested' => new ApprovalRequested($sample, $sampleApprover),
             'content-approval-requested' => new ApprovalRequested($sample, $sampleApprover),
             'content-approval-requested-again' => new ApprovalRequested(

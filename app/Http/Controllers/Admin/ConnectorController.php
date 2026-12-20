@@ -20,6 +20,7 @@ class ConnectorController extends Controller
     {
         $replacing = (bool) $site->plugin_key_hash;
         $code = $connector->newKey($site);
+        app(\App\Services\ConnectorAlerts::class)->codeMade($site, ($replacing ? 'A replacement' : 'A').' connection code was made on its settings page', auth()->user()?->name);
 
         AuditService::log(
             action: 'updated',
@@ -34,7 +35,8 @@ class ConnectorController extends Controller
 
     public function disconnect(Site $site)
     {
-        $site->forceFill(['plugin_key_hash' => null, 'plugin_seen_at' => null])->save();
+        $site->forceFill(['plugin_key_hash' => null, 'plugin_seen_at' => null, 'plugin_last_ip' => null])->save();
+        app(\App\Services\ConnectorAlerts::class)->disconnected($site, auth()->user()?->name);
 
         AuditService::log(action: 'updated', model: $site, description: "Disconnected WordPress for {$site->name}");
 

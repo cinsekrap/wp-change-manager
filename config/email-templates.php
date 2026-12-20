@@ -49,6 +49,14 @@ return [
         'placeholders' => ['subject', 'reference', 'site_name', 'page_title', 'requester_name', 'requester_email', 'item_count'],
     ],
 
+    'connector_alert' => [
+        'name' => 'WordPress Connection Alert',
+        'description' => 'Sent to super admins when something changes with a website\'s WordPress connection: a connection code made, a website disconnected, calls from a new address, or an unusual burst of changes.',
+        'subject' => '{site_name}: WordPress connection {event}',
+        'body' => 'If you expected this, there is nothing to do. If you didn\'t, check the website\'s settings in ACME Change, and make a new connection code if you think the old one was copied: that stops the old one at once.',
+        'placeholders' => ['site_name', 'event', 'detail'],
+    ],
+
     'approval_requested' => [
         'name' => 'Approval Requested',
         'description' => 'Sent to approvers when their approval is needed for a change or access request. Content has its own template below.',
