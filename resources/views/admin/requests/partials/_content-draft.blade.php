@@ -284,6 +284,16 @@
                                 <span class="ml-2 text-xs font-normal text-gray-500">main home</span>
                             @endif
                         </p>
+                        {{-- Drafted by the WordPress plugin: the address fills itself in when it's published. --}}
+                        @if($wpDraft = $changeRequest->wordpressDrafts->firstWhere('site_id', $site->id))
+                            <p class="text-xs text-gray-500 mb-2">
+                                @if($wpDraft->status === 'published')
+                                    Published in WordPress{{ $wpDraft->published_at ? ' on '.$wpDraft->published_at->format('j M, H:i') : '' }}.
+                                @else
+                                    Drafted in WordPress{{ $wpDraft->by_name ? ' by '.$wpDraft->by_name : '' }} on {{ $wpDraft->created_at->format('j M, H:i') }}. Waiting for an editor to publish it there.
+                                @endif
+                            </p>
+                        @endif
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <input type="url" name="published[{{ $site->id }}][url]" placeholder="https://..."
                                 value="{{ $pivot['published_url'] ?? '' }}"

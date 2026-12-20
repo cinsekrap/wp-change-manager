@@ -14,7 +14,8 @@
             @foreach($sites as $site)
             <div class="site-option px-3 py-2 cursor-pointer hover:bg-primary/10 text-sm transition-colors" role="option" aria-selected="false"
                 id="site-option-{{ $site->id }}" data-value="{{ $site->id }}" data-domain="{{ $site->domain }}" data-label="{{ $site->name }} ({{ $site->domain }})"
-                data-content-designer="{{ $site->has_content_designer ? '1' : '0' }}" data-blog="{{ $site->has_blog ? '1' : '0' }}">
+                data-content-designer="{{ $site->has_content_designer ? '1' : '0' }}" data-blog="{{ $site->has_blog ? '1' : '0' }}"
+                @if($site->group) data-group-id="{{ $site->group->id }}" data-group-name="{{ $site->group->name }}" data-group-type="{{ $site->group->shared_cpt_slug }}" @endif>
                 <span class="font-medium text-ink">{{ $site->name }}</span>
                 <span class="text-ink-3 ml-1">{{ $site->domain }}</span>
             </div>

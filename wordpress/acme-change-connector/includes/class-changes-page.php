@@ -21,6 +21,7 @@ class Acme_Connector_Changes_Page {
 
 	/** @return array|WP_Error */
 	private static function fetch() {
+		Acme_Connector_Creator::resend_unsent();
 		$feed = Acme_Connector_Client::changes();
 		if ( ! is_wp_error( $feed ) ) {
 			Acme_Connector_Sender::remember_fields( $feed['read_fields'] ?? array() );
@@ -38,6 +39,30 @@ class Acme_Connector_Changes_Page {
 		if ( is_wp_error( $feed ) ) {
 			self::back( array( 'acme_error' => $feed->get_error_message() ) );
 		}
+		// New content: make it into a draft post.
+		if ( ! empty( $_POST['act'] ) && 0 === strpos( sanitize_text_field( wp_unslash( $_POST['act'] ) ), 'create:' ) ) {
+			$id   = (int) substr( sanitize_text_field( wp_unslash( $_POST['act'] ) ), 7 );
+			$item = null;
+			foreach ( $feed['new_content'] ?? array() as $new ) {
+				if ( (int) $new['id'] === $id ) {
+					$item = $new;
+				}
+			}
+			if ( ! $item ) {
+				self::back( array( 'acme_error' => __( 'That content is no longer waiting to be drafted.', 'acme-change-connector' ) ) );
+			}
+			$post_id = Acme_Connector_Creator::create( $item );
+			if ( is_wp_error( $post_id ) ) {
+				self::back( array( 'acme_error' => $item['reference'] . ': ' . $post_id->get_error_message() ) );
+			}
+			$told = Acme_Connector_Creator::tell( $post_id, 'drafted' );
+			$args = array( 'acme_drafted' => $post_id );
+			if ( is_wp_error( $told ) ) {
+				$args['acme_error'] = __( "The draft was made, but ACME Change couldn't be told yet. It will be told next time this page opens.", 'acme-change-connector' );
+			}
+			self::back( $args );
+		}
+
 		$changes = array();
 		foreach ( $feed['changes'] ?? array() as $change ) {
 			$changes[ (int) $change['id'] ] = $change;
@@ -123,6 +148,61 @@ class Acme_Connector_Changes_Page {
 		exit;
 	}
 
+	/**
+	 * New content waiting to be made into a draft, and drafts made from ACME
+	 * Change that haven't been published yet.
+	 */
+	private static function render_new( array $items ) {
+		$drafts = get_posts( array(
+			'post_type'      => 'any',
+			'post_status'    => array( 'draft', 'pending', 'future' ),
+			'meta_key'       => Acme_Connector_Creator::META,
+			'posts_per_page' => 50,
+		) );
+		if ( ! $items && ! $drafts ) {
+			return;
+		}
+
+		echo '<h2>' . esc_html__( 'New content', 'acme-change-connector' ) . '</h2>';
+
+		if ( $items ) {
+			echo '<p>' . esc_html__( 'Approved in ACME Change and ready to become a page. "Create the draft" makes a draft with every section it can fill in. Nothing is published: check it, add what\'s listed to do by hand, then publish it.', 'acme-change-connector' ) . '</p>';
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+			wp_nonce_field( 'acme_connector_act' );
+			echo '<input type="hidden" name="action" value="acme_connector_act">';
+			echo '<table class="widefat striped"><thead><tr>';
+			foreach ( array( __( 'Title', 'acme-change-connector' ), __( 'Type', 'acme-change-connector' ), __( 'Filled in', 'acme-change-connector' ), __( 'To add by hand', 'acme-change-connector' ), '' ) as $h ) {
+				echo '<th scope="col">' . esc_html( $h ) . '</th>';
+			}
+			echo '</tr></thead><tbody>';
+			foreach ( $items as $item ) {
+				$type    = get_post_type_object( $item['post_type'] ?? '' );
+				$filled  = array_map( fn( $f ) => $f['section'] ?? '', (array) ( $item['fields'] ?? array() ) );
+				$by_hand = array_map( fn( $h ) => $h['section'] ?? '', (array) ( $item['by_hand'] ?? array() ) );
+				echo '<tr><td><strong>' . esc_html( $item['title'] ) . '</strong><br><a href="' . esc_url( $item['request_url'] ) . '" target="_blank" rel="noopener">' . esc_html( $item['reference'] ) . '</a> · ' . esc_html( $item['requester'] ?? '' ) . '</td>';
+				echo '<td>' . esc_html( $type ? $type->labels->singular_name : ( $item['post_type'] ?? '' ) ) . '</td>';
+				echo '<td>' . esc_html( $filled ? implode( ', ', $filled ) : '—' ) . '</td>';
+				echo '<td>' . esc_html( $by_hand ? implode( ', ', $by_hand ) : '—' ) . '</td>';
+				echo '<td style="white-space:nowrap">';
+				if ( $type ) {
+					echo '<button type="submit" name="act" value="create:' . esc_attr( (int) $item['id'] ) . '" class="button button-primary">' . esc_html__( 'Create the draft', 'acme-change-connector' ) . '</button>';
+				} else {
+					echo esc_html__( "This website doesn't have that type of page.", 'acme-change-connector' );
+				}
+				echo '</td></tr>';
+			}
+			echo '</tbody></table></form>';
+		}
+
+		if ( $drafts ) {
+			echo '<h3>' . esc_html__( 'Drafts waiting to be published', 'acme-change-connector' ) . '</h3><ul style="list-style:disc;margin-left:20px">';
+			foreach ( $drafts as $draft ) {
+				echo '<li><a href="' . esc_url( get_edit_post_link( $draft->ID ) ) . '">' . esc_html( get_the_title( $draft ) ?: __( '(no title)', 'acme-change-connector' ) ) . '</a> · ' . esc_html( get_post_meta( $draft->ID, Acme_Connector_Creator::META_REF, true ) ) . '</li>';
+			}
+			echo '</ul>';
+		}
+	}
+
 	public static function render() {
 		if ( ! current_user_can( 'edit_posts' ) ) {
 			return;
@@ -143,7 +223,15 @@ class Acme_Connector_Changes_Page {
 			return;
 		}
 
+		if ( ! empty( $_GET['acme_drafted'] ) ) {
+			$drafted = (int) $_GET['acme_drafted'];
+			echo '<div class="notice notice-success"><p>' . esc_html__( 'Draft made, and ACME Change told.', 'acme-change-connector' ) . ' <a href="' . esc_url( get_edit_post_link( $drafted ) ) . '">' . esc_html__( 'Open the draft', 'acme-change-connector' ) . '</a></p></div>';
+		}
+
+		self::render_new( $feed['new_content'] ?? array() );
+
 		$changes = $feed['changes'] ?? array();
+		echo '<h2>' . esc_html__( 'Changes to pages', 'acme-change-connector' ) . '</h2>';
 		if ( ! $changes ) {
 			echo '<p>' . esc_html__( 'Nothing waiting. Approved changes for this website appear here.', 'acme-change-connector' ) . '</p></div>';
 			return;

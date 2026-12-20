@@ -58,6 +58,27 @@ class SiteGroupAdminTest extends TestCase
             ->assertSee('/needs/sleep/');
     }
 
+    public function test_needs_to_link_show_on_the_dashboard_until_they_are_linked(): void
+    {
+        config(['cache.default' => 'database']);
+        $this->loginAsAdmin();
+        $group = SiteGroup::create(['name' => 'Child and family']);
+        Site::whereIn('id', [$this->a->id, $this->b->id])->update(['site_group_id' => $group->id]);
+        $lancs = $this->listPage($this->a->id, 'https://lancs.test/needs/help-with-daytime-wetting/', 'Help With Daytime Wetting', 'needs');
+        $surrey = $this->listPage($this->b->id, 'https://surrey.test/needs/daytime-wetting/', 'Daytime Wetting', 'needs');
+        app(\App\Services\SharedPageMatcher::class)->match($group);  // links the Sleep pages, which share an address
+        \App\Support\GroupTasks::forget();
+
+        $this->get(route('admin.dashboard'))->assertOk()
+            ->assertSee('data-group-task="link"', false)
+            ->assertSee('Needs to link across Child and family websites')
+            ->assertSee(route('admin.site-groups.show', $group).'#to-check', false);
+
+        $this->post(route('admin.site-groups.link', $group), ['page_id' => $surrey->id, 'other_page_id' => $lancs->id])->assertRedirect();
+
+        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('data-group-task="link"', false);
+    }
+
     public function test_a_need_with_a_different_address_can_be_linked_and_unlinked(): void
     {
         $this->loginAsAdmin();

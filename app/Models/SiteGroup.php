@@ -11,6 +11,14 @@ use Illuminate\Database\Eloquent\Model;
  */
 class SiteGroup extends Model
 {
+
+    /** The dashboard's group tasks depend on these. */
+    protected static function booted(): void
+    {
+        static::saved(fn () => \App\Support\GroupTasks::forget());
+        static::deleted(fn () => \App\Support\GroupTasks::forget());
+    }
+
     /** Each website's own version of these Needs sections (Nic, 2026-12-18). */
     public const DEFAULT_LOCAL_SECTIONS = ['Local useful links', 'Services that can help', 'Areas covered'];
 

@@ -131,6 +131,28 @@ class AcfMap
         ];
     }
 
+    /**
+     * Fields only a new draft writes. A Latest post's body is a block in the
+     * theme's flexible content, so a new post gets one text block; changing an
+     * existing post's blocks is left to an editor.
+     */
+    private const NEW_ONLY = [
+        'latest' => [
+            'Main content' => ['type' => 'flexible', 'key' => 'field_68a3422d7789f', 'layout' => 'wysiwyg_editor', 'sub' => 'field_68a3430e778a1'],
+        ],
+    ];
+
+    /** Where a section goes in a new draft post. */
+    public static function forNew(?string $cptSlug, ?string $section): ?array
+    {
+        if (! $cptSlug || ! $section) {
+            return null;
+        }
+        $section = preg_replace('/ #\d+$/', '', $section);
+
+        return self::NEW_ONLY[$cptSlug][$section] ?? self::for($cptSlug, $section);
+    }
+
     /** The WordPress post type of a content type. */
     public static function postType(string $cptSlug): string
     {

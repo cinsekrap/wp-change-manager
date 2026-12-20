@@ -738,6 +738,35 @@ class ChangeRequest extends Model
     /**
      * Additional sites this content is published to. The main home stays on site_id.
      */
+    /** New content drafted into WordPress by the connector, one per website. */
+    public function wordpressDrafts()
+    {
+        return $this->hasMany(WordpressDraft::class);
+    }
+
+    /** Differences the drift check found that this request was opened to fix. */
+    public function driftFindings()
+    {
+        return $this->hasMany(SharedDriftFinding::class);
+    }
+
+    /** Opened by the weekly drift check rather than by a person. */
+    public function isFromDriftCheck(): bool
+    {
+        return $this->requester_name === \App\Services\DriftTickets::REQUESTER && ! $this->requester_email;
+    }
+
+    /**
+     * Approved by the drift check itself: it copies wording already live, and
+     * approved, on the group's other websites. Not once anyone edits it or
+     * sends it to approvers.
+     */
+    public function isPreApprovedByDriftCheck(): bool
+    {
+        return $this->isFromDriftCheck() && $this->approvers->isEmpty()
+            && in_array($this->status, ['approved', 'scheduled', 'done'], true);
+    }
+
     public function additionalSites()
     {
         return $this->belongsToMany(Site::class, 'change_request_sites')

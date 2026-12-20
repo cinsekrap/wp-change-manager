@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
  */
 class WordpressConnectorController extends Controller
 {
-    public function __construct(private WordpressConnector $connector) {}
+    public function __construct(private WordpressConnector $connector, private \App\Services\NewContent $newContent) {}
 
     /** The approved changes waiting for this website, signed. */
     public function changes(Request $request)
@@ -28,6 +28,8 @@ class WordpressConnectorController extends Controller
             'site' => $site->name,
             'generated_at' => now()->toIso8601String(),
             'changes' => $this->connector->waitingFor($site),
+            // New content to make into a draft post. Plugins before 1.3 ignore it.
+            'new_content' => $this->newContent->waitingFor($site),
             // Which fields to send back when a page of each type is saved.
             'read_fields' => AcfMap::readFields(),
         ]);
@@ -46,6 +48,25 @@ class WordpressConnectorController extends Controller
         ]);
 
         $recorded = $this->connector->record($site, $data['results'], $data['by'] ?? 'Someone in WordPress');
+
+        return $this->signed(['recorded' => $recorded]);
+    }
+
+    /** New content drafted on the website, published there, or its draft deleted. */
+    public function drafts(Request $request)
+    {
+        $site = $this->site($request);
+        $data = $request->validate([
+            'by' => 'nullable|string|max:200',
+            'results' => 'required|array|max:50',
+            'results.*.id' => 'required|integer',
+            'results.*.status' => 'required|in:drafted,published,discarded',
+            'results.*.post_id' => 'nullable|integer|min:1',
+            'results.*.url' => 'nullable|string|max:2048',
+            'results.*.title' => 'nullable|string|max:512',
+        ]);
+
+        $recorded = $this->newContent->record($site, $data['results'], $data['by'] ?? 'Someone in WordPress');
 
         return $this->signed(['recorded' => $recorded]);
     }

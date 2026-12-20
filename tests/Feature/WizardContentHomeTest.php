@@ -34,6 +34,21 @@ class WizardContentHomeTest extends TestCase
         $this->assertStringNotContainsString('Retired Site', $select[0]);
     }
 
+    public function test_step_4_knows_which_websites_share_needs_so_a_need_starts_on_all_of_them(): void
+    {
+        \App\Support\ThemeContentTypes::apply(['needs']);
+        \App\Models\CptType::where('slug', 'needs')->update(['content_kinds' => json_encode(['situation_support'])]);
+        $group = \App\Models\SiteGroup::create(['name' => 'Child and family']);
+        Site::create(['name' => 'Lancashire', 'domain' => 'lancs.example', 'is_active' => true, 'site_group_id' => $group->id]);
+        Site::create(['name' => 'Community Health', 'domain' => 'community.example', 'is_active' => true]);
+
+        $html = $this->get('/')->assertSuccessful()->getContent();
+
+        $this->assertStringContainsString('data-group-id="'.$group->id.'" data-group-name="Child and family" data-group-type="needs"', $html);
+        $this->assertStringContainsString('const KIND_TYPES = {"situation_support":"needs"}', $html);
+        $this->assertStringContainsString('websites share their needs, so this goes on each of them', $html);
+    }
+
     public function test_the_public_options_have_no_internal_tags_and_no_contradiction(): void
     {
         Site::create(['name' => 'Community Health', 'domain' => 'community.example', 'is_active' => true]);

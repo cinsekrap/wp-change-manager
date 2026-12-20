@@ -34,8 +34,16 @@
         </select>
     </div>
 
+    {{-- A need goes live on every website in the group that shares needs, so
+         those start ticked: leaving them out is the exception, not adding them. --}}
+    <div id="groupSitesBlock" class="hidden mb-6">
+        <span id="groupSitesLabel" class="field-label">Goes live on every <span data-group-name></span> website</span>
+        <p class="text-xs text-ink-3 mb-3"><span data-group-name></span> websites share their needs, so this goes on each of them as well as its main home. Untick any website that won't have this need.</p>
+        <div id="groupSites" class="space-y-2" role="group" aria-labelledby="groupSitesLabel"></div>
+    </div>
+
     <div class="mb-6">
-        <span id="additionalSitesLabel" class="field-label">Might also work on <span class="text-ink-3">(optional)</span></span>
+        <span id="additionalSitesLabel" class="field-label"><span data-other-label>Might also work on</span> <span class="text-ink-3">(optional)</span></span>
         <p class="text-xs text-ink-3 mb-3">Could this content work on another website too?</p>
         <div id="additionalSites" class="space-y-2" role="group" aria-labelledby="additionalSitesLabel"></div>
     </div>

@@ -1,3 +1,47 @@
+@if($changeRequest->isFromDriftCheck())
+    @php
+        $driftFindings = $changeRequest->driftFindings()->with('sharedPage.group')->get();
+        $driftGroup = $driftFindings->first()?->sharedPage?->group;
+        $driftSections = $driftFindings->pluck('section')->unique()->values();
+        $driftOpen = ! in_array($changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES, true);
+    @endphp
+    {{-- A request nobody asked for: say where it came from and what to do with it. --}}
+    <div class="mb-6 p-4 bg-wait-soft rounded-xl flex items-start space-x-3" data-drift-banner>
+        <svg class="w-6 h-6 text-wait flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+        <div class="min-w-0">
+            <p class="text-sm font-semibold text-wait">Opened by the drift check: this need says different things on different websites</p>
+            <p class="text-sm text-wait mt-1">
+                Nobody asked for this. The weekly check found that
+                @if($driftSections->isNotEmpty())
+                    <strong>{{ $driftSections->implode(', ', ' and ') }}</strong>
+                @else
+                    a shared section
+                @endif
+                @if($driftGroup) isn't the same on every {{ $driftGroup->name }} website @else isn't the same on every website in its group @endif
+                that has <strong>{{ $changeRequest->page_title }}</strong>. The changes below copy the most common wording, and the first note shows what each website says now.
+            </p>
+            @if($driftOpen)
+            <ul class="text-sm text-wait mt-2 list-disc pl-5 space-y-0.5">
+                @if($changeRequest->isPreApprovedByDriftCheck())
+                    <li><strong>No approval needed:</strong> that wording is already live, and approved, on the other websites. It's ready to make: on a website with the WordPress plugin, it's waiting in Tools › ACME Change.</li>
+                @elseif($changeRequest->approvers->isNotEmpty())
+                    <li><strong>It's gone for approval</strong> because the wording was edited, so it's no longer the wording already live elsewhere.</li>
+                @else
+                    <li><strong>It needs approval:</strong> the wording was edited, so it's no longer the wording already live elsewhere. Send it for approval as usual.</li>
+                @endif
+                <li>If another website's version is the right one, decline this and raise a change request for the other websites; it goes through approval as usual.</li>
+                <li>If the websites are meant to differ, decline this and mark the difference as intended
+                    @if($driftGroup)
+                        on <a href="{{ route('admin.site-groups.show', $driftGroup) }}#differences" class="font-semibold underline">the {{ $driftGroup->name }} group's page</a>,
+                    @endif
+                    so it isn't reported again.</li>
+            </ul>
+            @endif
+        </div>
+    </div>
+@endif
 @if($changeRequest->status === 'requested')
     @php
         $allPassed = collect($changeRequest->check_answers ?? [])->every(fn($a) => !empty($a['pass']));
