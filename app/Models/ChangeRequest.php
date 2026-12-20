@@ -744,6 +744,18 @@ class ChangeRequest extends Model
         return $this->hasMany(WordpressDraft::class);
     }
 
+    /** Differences the drift check found that this request was opened to fix. */
+    public function driftFindings()
+    {
+        return $this->hasMany(SharedDriftFinding::class);
+    }
+
+    /** Opened by the weekly drift check rather than by a person. */
+    public function isFromDriftCheck(): bool
+    {
+        return $this->requester_name === \App\Services\DriftTickets::REQUESTER && ! $this->requester_email;
+    }
+
     public function additionalSites()
     {
         return $this->belongsToMany(Site::class, 'change_request_sites')

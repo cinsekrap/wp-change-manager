@@ -21,6 +21,9 @@ use Illuminate\Support\Collection;
  */
 class DriftTickets
 {
+    /** Who a drift request says opened it: nobody, so there's nobody to write back to. */
+    public const REQUESTER = 'ACME Change drift check';
+
     public function __construct(private DriftFinder $finder) {}
 
     /** @return int Requests opened. */
@@ -87,7 +90,7 @@ class DriftTickets
             'cpt_slug' => $group->shared_cpt_slug,
             'status' => 'requested',
             'priority' => 'normal',
-            'requester_name' => 'ACME Change drift check',
+            'requester_name' => self::REQUESTER,
             'requester_email' => '',
             'assigned_to' => $group->default_assignee_id,
         ]);

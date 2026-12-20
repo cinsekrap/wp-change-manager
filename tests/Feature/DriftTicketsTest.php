@@ -86,6 +86,27 @@ class DriftTicketsTest extends TestCase
         $this->assertDatabaseCount('email_logs', 0);
     }
 
+    public function test_the_request_page_says_plainly_that_the_drift_check_opened_it(): void
+    {
+        foreach (['lancs', 'warks', 'surrey'] as $code) {
+            $this->says($code, 'Sleep matters.');
+        }
+        $this->check();
+        $this->says('surrey', 'Sleep really matters.');
+        $this->check();
+
+        $request = ChangeRequest::sole();
+        $this->assertTrue($request->isFromDriftCheck());
+        $this->loginAsAdmin(['role' => 'editor']);
+
+        $this->get(route('admin.requests.show', $request))->assertSuccessful()
+            ->assertSee('Opened by the drift check: this need says different things on different websites')
+            ->assertSee('<strong>Introduction</strong>', false)
+            ->assertSee("isn't the same on every Child and family website", false)
+            ->assertSee(route('admin.site-groups.show', $this->group).'#differences', false)
+            ->assertSee('Opened automatically &middot; nobody to reply to', false);
+    }
+
     public function test_more_differences_on_a_need_with_an_open_request_are_added_to_it(): void
     {
         foreach (['lancs', 'warks', 'surrey'] as $code) {
