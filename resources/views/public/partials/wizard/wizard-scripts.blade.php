@@ -34,16 +34,41 @@
                 lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
             }
         }
-        let out = '', i = 0, j = 0;
-        const del = t => `<del class="bg-urgent-soft text-urgent line-through rounded px-0.5">${esc(t)}</del>`;
-        const ins = t => `<ins class="bg-done-soft text-done no-underline rounded px-0.5">${esc(t)}</ins>`;
+        const ops = [];
+        let i = 0, j = 0;
         while (i < n && j < m) {
-            if (a[i] === b[j]) { out += esc(a[i]); i++; j++; }
-            else if (lcs[i + 1][j] >= lcs[i][j + 1]) { out += del(a[i]); i++; }
-            else { out += ins(b[j]); j++; }
+            if (a[i] === b[j]) { ops.push(['eq', a[i]]); i++; j++; }
+            else if (lcs[i + 1][j] >= lcs[i][j + 1]) { ops.push(['del', a[i]]); i++; }
+            else { ops.push(['ins', b[j]]); j++; }
         }
-        while (i < n) { out += del(a[i]); i++; }
-        while (j < m) { out += ins(b[j]); j++; }
+        while (i < n) { ops.push(['del', a[i]]); i++; }
+        while (j < m) { ops.push(['ins', b[j]]); j++; }
+
+        // Same as WordDiff::render(): each changed phrase is one highlight, and a
+        // space between two changes belongs to both, so the gaps between new
+        // words don't look doubled.
+        let out = '', k = 0;
+        while (k < ops.length) {
+            if (ops[k][0] === 'eq') { out += esc(ops[k][1]); k++; continue; }
+            let del = '', ins = '';
+            for (; k < ops.length; k++) {
+                const [op, t] = ops[k];
+                if (op === 'del') del += t;
+                else if (op === 'ins') ins += t;
+                else if (t.trim() === '' && k + 1 < ops.length && ops[k + 1][0] !== 'eq') { del += t; ins += t; }
+                else break;
+            }
+            const hasIns = ins.trim() !== '';
+            if (del.trim() !== '') {
+                out += `<del class="bg-urgent-soft text-urgent line-through rounded px-0.5 mr-1">${esc(del.trim())}</del>`;
+            }
+            if (hasIns) {
+                const m2 = ins.match(/^(\s*)([\s\S]*?)(\s*)$/);
+                out += esc(m2[1]) + `<ins class="bg-done-soft text-done no-underline rounded px-0.5">${esc(m2[2])}</ins>` + esc(m2[3]);
+            } else {
+                out += esc(ins);
+            }
+        }
         return out;
     }
 

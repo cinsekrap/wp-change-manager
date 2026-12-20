@@ -56,7 +56,10 @@ class NewPageWithoutDesignerTest extends TestCase
 
         $this->get(route('admin.sites.create'))->assertSee('Has a content designer')
             ->assertDontSee('name="has_content_designer" id="has_content_designer" value="1" checked', false);
-        $this->get(route('admin.sites.index'))->assertSee('Content designer');
+        // The sites list labels the sites that have one.
+        $this->get(route('admin.sites.index'))->assertDontSee('>Content designer</span>', false);
+        $site->update(['has_content_designer' => true]);
+        $this->get(route('admin.sites.index'))->assertSee('>Content designer</span>', false);
     }
 
     public function test_the_site_form_turns_the_content_designer_off_and_on(): void

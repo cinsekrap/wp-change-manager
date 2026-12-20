@@ -21,18 +21,65 @@ class WordDiff
         $oldTokens = self::tokenize(self::normalize((string) $old));
         $newTokens = self::tokenize(self::normalize((string) $new));
 
-        $html = '';
-        foreach (self::diff($oldTokens, $newTokens) as [$op, $token]) {
-            $escaped = e($token);
+        return new HtmlString(self::render(self::diff($oldTokens, $newTokens)));
+    }
 
-            $html .= match ($op) {
-                'del' => '<del class="bg-red-100 text-red-700 line-through rounded px-0.5">' . $escaped . '</del>',
-                'ins' => '<ins class="bg-green-100 text-green-800 no-underline rounded px-0.5">' . $escaped . '</ins>',
-                default => $escaped,
-            };
+    /**
+     * Each changed phrase is highlighted as one run, not word by word: a
+     * highlight per word and per space, each with its own padding, made the
+     * gaps between added words look like double spaces. A space between two
+     * changes belongs to both runs, so "a b" to "x y" reads as one crossed-out
+     * phrase then one new one, rather than alternating words.
+     *
+     * Every unchanged and added token is written exactly once, so the text
+     * left once the crossed-out runs are hidden is the new text, unchanged.
+     *
+     * @param  array<int, array{0: string, 1: string}>  $ops
+     */
+    private static function render(array $ops): string
+    {
+        $html = '';
+        $count = count($ops);
+        $k = 0;
+
+        while ($k < $count) {
+            if ($ops[$k][0] === 'eq') {
+                $html .= e($ops[$k][1]);
+                $k++;
+
+                continue;
+            }
+
+            $del = '';
+            $ins = '';
+            for (; $k < $count; $k++) {
+                [$op, $token] = $ops[$k];
+                if ($op === 'del') {
+                    $del .= $token;
+                } elseif ($op === 'ins') {
+                    $ins .= $token;
+                } elseif (trim($token) === '' && $k + 1 < $count && $ops[$k + 1][0] !== 'eq') {
+                    $del .= $token;
+                    $ins .= $token;
+                } else {
+                    break;
+                }
+            }
+
+            $hasIns = trim($ins) !== '';
+            if (trim($del) !== '') {
+                $html .= '<del class="bg-red-100 text-red-700 line-through rounded px-0.5 mr-1">'.e(trim($del)).'</del>';
+            }
+            if ($hasIns) {
+                // Spaces either side stay outside the highlight, as ordinary text.
+                preg_match('/^(\s*)(.*?)(\s*)$/su', $ins, $m);
+                $html .= e($m[1]).'<ins class="bg-green-100 text-green-800 no-underline rounded px-0.5">'.e($m[2]).'</ins>'.e($m[3]);
+            } else {
+                $html .= e($ins);
+            }
         }
 
-        return new HtmlString($html);
+        return $html;
     }
 
     /**
