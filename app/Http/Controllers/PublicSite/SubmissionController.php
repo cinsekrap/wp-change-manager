@@ -199,6 +199,18 @@ class SubmissionController extends Controller
             }
         }
 
+        // A new page goes on other websites only as a need shared across its
+        // website's group, and then only on the group's other websites.
+        if ($lane === 'change' && ! empty($validated['is_new_page'])) {
+            $home = Site::with('group')->find($validated['site_id']);
+            $validated['additional_site_ids'] = $home?->group && $home->group->shared_cpt_slug === ($validated['cpt_slug'] ?? null)
+                ? array_values(array_intersect(
+                    array_map('intval', $validated['additional_site_ids'] ?? []),
+                    Site::where('site_group_id', $home->site_group_id)->where('is_active', true)->pluck('id')->all(),
+                ))
+                : [];
+        }
+
         // The main home is never also one of its own additional sites.
         if (! empty($validated['additional_site_ids'])) {
             $validated['additional_site_ids'] = array_values(array_diff(
@@ -246,8 +258,11 @@ class SubmissionController extends Controller
 
             // Additional sites this content should also appear on. site_id stays the
             // main home, so these rows are purely additive.
+            // A new page holds the place of the page it will become on each.
             if (!empty($validated['additional_site_ids'])) {
-                $changeRequest->additionalSites()->sync($validated['additional_site_ids']);
+                $changeRequest->additionalSites()->sync(! empty($validated['is_new_page']) && ($validated['request_type'] ?? 'change') === 'change'
+                    ? collect($validated['additional_site_ids'])->mapWithKeys(fn ($id) => [$id => ['page_url' => 'new-page']])->all()
+                    : $validated['additional_site_ids']);
             }
 
             foreach (($validated['brief_files'] ?? []) as $fileData) {
@@ -356,8 +371,12 @@ class SubmissionController extends Controller
                 && !$changeRequest->isIssue();
 
             // Only auto-add approvers and send emails if checks pass and site doesn't require manual approval
-            $defaultApprovers = $acrossGroup && !empty($acrossGroup['group']->default_approvers)
-                ? $acrossGroup['group']->default_approvers
+            // A new need across the group is approved by the group's route too.
+            $newGroupPage = ($validated['is_new_page'] ?? false) && !$changeRequest->isContentRequest()
+                && !empty($validated['additional_site_ids']) ? $site->group : null;
+            $routeGroup = $acrossGroup['group'] ?? $newGroupPage;
+            $defaultApprovers = $routeGroup && !empty($routeGroup->default_approvers)
+                ? $routeGroup->default_approvers
                 : ($site->default_approvers ?? []);
 
             if ($canAutoRefer && !empty($defaultApprovers)) {
