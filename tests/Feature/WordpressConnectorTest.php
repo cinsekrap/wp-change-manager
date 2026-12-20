@@ -44,6 +44,14 @@ class WordpressConnectorTest extends TestCase
         return json_decode(base64_decode(strtr($code, '-_', '+/')), true)['key'];
     }
 
+    /** What the plugin sends just before reporting a change made: the page's fields now. */
+    private function pageSays(string $key, array $fields, string $path = '/needs/sleep/'): void
+    {
+        $this->postJson('/connector/v1/pages', ['pages' => [[
+            'path' => $path, 'post_id' => 12, 'post_type' => 'needs', 'fields' => $fields,
+        ]]], ['Authorization' => 'Bearer '.$key])->assertOk();
+    }
+
     private function approvedRequest(array $items, string $status = 'approved'): ChangeRequest
     {
         $request = ChangeRequest::create([
@@ -133,6 +141,8 @@ class WordpressConnectorTest extends TestCase
         [$intro, $local] = $request->items;
         $lancsKey = $this->key($this->lancs);
         $warksKey = $this->key($this->warks);
+        $this->pageSays($lancsKey, ['field_6981dafec618c' => '<p>New intro.</p>']);
+        $this->pageSays($warksKey, ['field_6981dafec618c' => '<p>New intro.</p>']);
 
         $this->postJson('/connector/v1/results', ['by' => 'Sam Editor', 'results' => [
             ['id' => $intro->id, 'status' => 'applied'],
@@ -160,6 +170,56 @@ class WordpressConnectorTest extends TestCase
 
         // Nothing left waiting for either.
         $this->assertSame([], $this->getJson('/connector/v1/changes', ['Authorization' => 'Bearer '.$lancsKey])->json('changes'));
+    }
+
+    public function test_a_change_reported_made_only_counts_once_the_page_shows_it(): void
+    {
+        $request = $this->approvedRequest([['content_area' => 'Introduction', 'description' => 'New intro.', 'current_content' => 'Old.']]);
+        $request->additionalSites()->detach();
+        $intro = $request->items->first();
+        $key = $this->key($this->lancs);
+        $this->pageSays($key, ['field_6981dafec618c' => '<p>Old.</p>']);
+
+        $this->postJson('/connector/v1/results', ['by' => 'Sam Editor', 'results' => [['id' => $intro->id, 'status' => 'applied']]],
+            ['Authorization' => 'Bearer '.$key])->assertOk()->assertJson(['recorded' => 1]);
+
+        $this->assertSame('unconfirmed', ChangeRequestItemSite::sole()->status);
+        $request->refresh();
+        $this->assertNull($request->applied_at, 'not ticked off');
+        $this->assertNotSame('done', $request->status);
+        $this->assertStringContainsString("the page doesn't show it yet", $request->notes()->latest('id')->value('note'));
+        $waiting = $this->getJson('/connector/v1/changes', ['Authorization' => 'Bearer '.$key])->json('changes');
+        $this->assertCount(1, $waiting, 'still on the WordPress list');
+        $this->assertTrue($waiting[0]['unconfirmed']);
+
+        // The page's new wording arrives: now it counts.
+        $this->pageSays($key, ['field_6981dafec618c' => '<p>New   intro.</p>']);
+        $this->assertSame('applied', ChangeRequestItemSite::sole()->status);
+        $this->assertNotNull($request->fresh()->applied_at);
+        $this->assertSame('done', $request->fresh()->status);
+        $this->assertSame([], $this->getJson('/connector/v1/changes', ['Authorization' => 'Bearer '.$key])->json('changes'));
+    }
+
+    public function test_an_added_entry_counts_when_the_page_has_it_and_a_removed_one_when_it_has_gone(): void
+    {
+        $request = $this->approvedRequest([
+            ['content_area' => 'Questions and answers', 'action_type' => 'add', 'description' => "**Question:** Is it normal?\n**Answer:** Yes, very."],
+            ['content_area' => 'Questions and answers', 'action_type' => 'delete', 'description' => "**Question:** Old question?\n**Answer:** Old answer."],
+        ]);
+        $request->additionalSites()->detach();
+        [$add, $remove] = $request->items;
+        $key = $this->key($this->lancs);
+        $this->pageSays($key, ['field_6989b008bb354' => [
+            ['field_6989b0b2bb356' => 'Is it normal?', 'field_6989b0c0bb357' => '<p>Yes, very.</p>'],
+            ['field_6989b0b2bb356' => 'Old question?', 'field_6989b0c0bb357' => 'Old answer.'],
+        ]]);
+
+        $this->postJson('/connector/v1/results', ['results' => [
+            ['id' => $add->id, 'status' => 'applied'], ['id' => $remove->id, 'status' => 'applied'],
+        ]], ['Authorization' => 'Bearer '.$key])->assertOk();
+
+        $this->assertSame('applied', $add->siteResults()->sole()->status);
+        $this->assertSame('unconfirmed', $remove->siteResults()->sole()->status, 'the old entry is still there');
     }
 
     public function test_page_values_are_stored_for_known_fields_only(): void

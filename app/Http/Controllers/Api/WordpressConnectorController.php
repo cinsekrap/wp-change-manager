@@ -104,6 +104,7 @@ class WordpressConnectorController extends Controller
                     'modified_at' => isset($page['modified']) ? Carbon::parse($page['modified']) : null,
                 ],
             );
+            $this->connector->recheck($site, $path);
             $stored++;
         }
 
@@ -123,6 +124,7 @@ class WordpressConnectorController extends Controller
 
         $code = $this->connector->newKey($site);
         \App\Services\AuditService::log(action: 'updated', model: $site, description: "Connected WordPress for {$site->name} from its Connect button");
+        app(\App\Services\ConnectorAlerts::class)->codeMade($site, 'It was connected with the Connect to ACME Change button in its WordPress', null);
 
         return $this->signed(['code' => $code]);
     }
@@ -181,6 +183,7 @@ class WordpressConnectorController extends Controller
         if (! $site->plugin_seen_at || $site->plugin_seen_at->lt(now()->subMinute())) {
             $site->forceFill(['plugin_seen_at' => now()])->saveQuietly();
         }
+        app(\App\Services\ConnectorAlerts::class)->seenFrom($site, (string) $request->ip());
 
         return $site;
     }

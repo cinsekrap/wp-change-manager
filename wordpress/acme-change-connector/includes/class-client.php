@@ -11,10 +11,59 @@ class Acme_Connector_Client {
 
 	const OPTION = 'acme_connector_connection';
 
-	/** @return array{url:string,key:string,public_key:string,site:string}|null */
+	/**
+	 * The connection, with its key unlocked. The key is kept encrypted with
+	 * this website's own secret keys from wp-config.php, so a copy of the
+	 * database alone doesn't give it away. One saved before 1.4 is encrypted
+	 * the first time it's read.
+	 *
+	 * @return array{url:string,key:string,public_key:string,site:string}|null
+	 */
 	public static function connection() {
 		$c = get_option( self::OPTION );
-		return ( is_array( $c ) && ! empty( $c['url'] ) && ! empty( $c['key'] ) && ! empty( $c['public_key'] ) ) ? $c : null;
+		if ( ! is_array( $c ) || empty( $c['url'] ) || empty( $c['public_key'] ) ) {
+			return null;
+		}
+
+		if ( ! empty( $c['key'] ) ) {
+			self::save_connection( $c );
+			return $c;
+		}
+
+		$key = self::unlock( (string) ( $c['key_box'] ?? '' ) );
+		if ( null === $key ) {
+			return null; // The website's secret keys changed: connect again.
+		}
+		unset( $c['key_box'] );
+		$c['key'] = $key;
+		return $c;
+	}
+
+	/** Saves a connection with its key encrypted. */
+	public static function save_connection( array $c ) {
+		$nonce        = random_bytes( SODIUM_CRYPTO_SECRETBOX_NONCEBYTES );
+		$c['key_box'] = base64_encode( $nonce . sodium_crypto_secretbox( (string) $c['key'], $nonce, self::lock_key() ) );
+		unset( $c['key'] );
+		update_option( self::OPTION, $c, false );
+	}
+
+	/** Whether there's a saved connection this website can no longer unlock. */
+	public static function is_locked_out() {
+		$c = get_option( self::OPTION );
+		return is_array( $c ) && ! empty( $c['key_box'] ) && null === self::unlock( (string) $c['key_box'] );
+	}
+
+	private static function unlock( $box ) {
+		$raw = base64_decode( $box, true );
+		if ( ! $raw || strlen( $raw ) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ) {
+			return null;
+		}
+		$key = sodium_crypto_secretbox_open( substr( $raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ), substr( $raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES ), self::lock_key() );
+		return false === $key ? null : $key;
+	}
+
+	private static function lock_key() {
+		return sodium_crypto_generichash( 'acme-change-connector|' . wp_salt( 'auth' ), '', SODIUM_CRYPTO_SECRETBOX_KEYBYTES );
 	}
 
 	/**

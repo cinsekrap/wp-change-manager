@@ -302,6 +302,9 @@ class Acme_Connector_Changes_Page {
 
 			echo '<td>' . esc_html( ( $actions[ $change['action'] ] ?? $change['action'] ) . ': ' . ( $change['section'] ?: __( 'the page', 'acme-change-connector' ) ) );
 			echo '<br><span class="acme-state acme-' . esc_attr( $a['state'] ) . '">' . esc_html( $labels[ $a['state'] ] ) . '</span>';
+			if ( ! empty( $change['unconfirmed'] ) ) {
+				echo '<br><span class="description">' . esc_html__( "This was reported as made, but ACME Change couldn't see it on the page. Check the page, then make the change again.", 'acme-change-connector' ) . '</span>';
+			}
 			if ( $a['note'] ) {
 				echo '<br><span class="description">' . esc_html( $a['note'] ) . '</span>';
 			}
