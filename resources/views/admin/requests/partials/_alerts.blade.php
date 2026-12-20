@@ -20,12 +20,18 @@
                     a shared section
                 @endif
                 @if($driftGroup) isn't the same on every {{ $driftGroup->name }} website @else isn't the same on every website in its group @endif
-                that has <strong>{{ $changeRequest->page_title }}</strong>. The changes below suggest the most common wording, and the first note shows what each website says now.
+                that has <strong>{{ $changeRequest->page_title }}</strong>. The changes below copy the most common wording, and the first note shows what each website says now.
             </p>
             @if($driftOpen)
             <ul class="text-sm text-wait mt-2 list-disc pl-5 space-y-0.5">
-                <li>If the suggested wording is right, send it for approval as usual.</li>
-                <li>If another version is right, edit the changes first.</li>
+                @if($changeRequest->isPreApprovedByDriftCheck())
+                    <li><strong>No approval needed:</strong> that wording is already live, and approved, on the other websites. It's ready to make: on a website with the WordPress plugin, it's waiting in Tools › ACME Change.</li>
+                @elseif($changeRequest->approvers->isNotEmpty())
+                    <li><strong>It's gone for approval</strong> because the wording was edited, so it's no longer the wording already live elsewhere.</li>
+                @else
+                    <li><strong>It needs approval:</strong> the wording was edited, so it's no longer the wording already live elsewhere. Send it for approval as usual.</li>
+                @endif
+                <li>If another website's version is the right one, decline this and raise a change request for the other websites; it goes through approval as usual.</li>
                 <li>If the websites are meant to differ, decline this and mark the difference as intended
                     @if($driftGroup)
                         on <a href="{{ route('admin.site-groups.show', $driftGroup) }}#differences" class="font-semibold underline">the {{ $driftGroup->name }} group's page</a>,

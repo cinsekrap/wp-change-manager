@@ -39,6 +39,8 @@
                 @else
                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Pending</span>
                 @endif
+            @elseif($changeRequest->isPreApprovedByDriftCheck())
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">Not needed</span>
             @elseif($needsClinician)
                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Needed</span>
             @else
@@ -54,6 +56,10 @@
         @error('responded_at')
             <p class="field-error mb-3">{{ $message }}</p>
         @enderror
+
+        @if($changeRequest->isPreApprovedByDriftCheck())
+            <p class="text-sm text-ink-2 mb-3" data-drift-preapproved>Approved by the drift check: it copies wording that's already live, and approved, on the group's other websites. If the wording is edited, it goes back to needing approval.</p>
+        @endif
 
         @if($sendable)
             @php $unaskedNames = $unasked->map(fn ($a) => $a->displayName())->join(', ', ' and '); @endphp
