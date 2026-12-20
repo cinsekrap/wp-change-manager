@@ -2151,22 +2151,75 @@
         renderAdditionalSites(keepChecked);
     }
 
-    // Rebuilt whenever the home changes, so the home is never offered as one
-    // of its own extra sites. Ticks on the other sites survive the rebuild.
-    function renderAdditionalSites(keepChecked = null) {
-        const homeId = contentHomeId();
-        const wrap = document.getElementById('additionalSites');
-        const checked = new Set(keepChecked || collectAdditionalSiteIds().map(String));
-        wrap.innerHTML = [...document.querySelectorAll('.site-option')]
-            .filter(o => o.dataset.value !== homeId)
-            .map(o => `
+    // The page type each kind of new content becomes.
+    const KIND_TYPES = @json($kindTypes ?? []);
+    // Websites in the group someone has unticked, so a rebuild doesn't tick them
+    // again; and ones ticked only because they're in the group, which are
+    // unticked again if it stops being a need.
+    const groupUnticked = new Set();
+    const groupDefaulted = new Set();
+
+    // The group whose websites this goes live on: the main home's group, when
+    // the content is the type that group shares (a need).
+    function sharedGroup() {
+        const home = document.querySelector(`.site-option[data-value="${contentHomeId()}"]`);
+        const kind = document.querySelector('input[name="content_type"]:checked')?.value;
+        if (!home || !home.dataset.groupId || !kind || KIND_TYPES[kind] !== home.dataset.groupType) return null;
+        return { id: home.dataset.groupId, name: home.dataset.groupName };
+    }
+
+    function siteCheckbox(o, on) {
+        return `
                 <label class="flex items-center gap-3 p-3 border border-line rounded-lg cursor-pointer bg-white">
-                    <input type="checkbox" class="additional-site h-4 w-4 rounded border-line accent-primary" value="${esc(o.dataset.value)}"${checked.has(o.dataset.value) ? ' checked' : ''}>
+                    <input type="checkbox" class="additional-site h-4 w-4 rounded border-line accent-primary" value="${esc(o.dataset.value)}"${on ? ' checked' : ''}>
                     <span class="text-sm font-semibold text-ink-2">${esc(o.querySelector('span').textContent)}</span>
                     <span class="text-xs text-ink-3">${esc(o.dataset.domain || '')}</span>
-                </label>`).join('') || '<p class="text-sm text-ink-3">There are no other sites to share this with.</p>';
-        wrap.querySelectorAll('.additional-site').forEach(cb =>
-            cb.addEventListener('change', () => { updateSharedNotice(); checkStepValid(); saveState(); }));
+                </label>`;
+    }
+
+    // Rebuilt whenever the home or the kind of content changes, so the home is
+    // never offered as one of its own extra sites. Ticks survive the rebuild.
+    // Given keepChecked (a saved draft), exactly those are ticked.
+    function renderAdditionalSites(keepChecked = null) {
+        const homeId = contentHomeId();
+        const group = sharedGroup();
+        const checked = new Set(keepChecked ? keepChecked.map(String) : collectAdditionalSiteIds().map(String));
+        const others = [...document.querySelectorAll('.site-option')].filter(o => o.dataset.value !== homeId);
+        const inGroup = group ? others.filter(o => o.dataset.groupId === group.id) : [];
+        const rest = others.filter(o => !inGroup.includes(o));
+
+        const wasDefaulted = new Set(groupDefaulted);
+        groupDefaulted.clear();
+        if (keepChecked) {
+            inGroup.forEach(o => { if (!checked.has(o.dataset.value)) groupUnticked.add(o.dataset.value); });
+        } else {
+            // No longer the group's: a website ticked only for that goes back to unticked.
+            wasDefaulted.forEach(id => { if (!inGroup.some(o => o.dataset.value === id)) checked.delete(id); });
+            inGroup.forEach(o => {
+                const id = o.dataset.value;
+                if (!groupUnticked.has(id) && (!checked.has(id) || wasDefaulted.has(id))) groupDefaulted.add(id);
+            });
+        }
+
+        const block = document.getElementById('groupSitesBlock');
+        block.classList.toggle('hidden', inGroup.length === 0);
+        block.querySelectorAll('[data-group-name]').forEach(el => { el.textContent = group ? group.name : ''; });
+        document.getElementById('groupSites').innerHTML = inGroup
+            .map(o => siteCheckbox(o, !groupUnticked.has(o.dataset.value))).join('');
+        document.querySelector('[data-other-label]').textContent = inGroup.length ? 'Any other website' : 'Might also work on';
+
+        document.getElementById('additionalSites').innerHTML = rest
+            .map(o => siteCheckbox(o, checked.has(o.dataset.value))).join('')
+            || '<p class="text-sm text-ink-3">There are no other sites to share this with.</p>';
+
+        document.querySelectorAll('.additional-site').forEach(cb =>
+            cb.addEventListener('change', () => {
+                if (cb.closest('#groupSites')) {
+                    cb.checked ? groupUnticked.delete(cb.value) : groupUnticked.add(cb.value);
+                    groupDefaulted.delete(cb.value);
+                }
+                updateSharedNotice(); checkStepValid(); saveState();
+            }));
         updateSharedNotice();
     }
 
@@ -2374,6 +2427,8 @@
                 el.classList.toggle('bg-primary/5', on);
                 el.classList.toggle('border-line', !on);
             });
+            // A need on a website in a group goes on the group's other websites.
+            renderAdditionalSites();
             checkStepValid();
             saveState();
         });

@@ -13,7 +13,7 @@ class WizardController extends Controller
 {
     public function index()
     {
-        $sites = Site::active()->orderBy('name')->get(['id', 'name', 'domain', 'has_content_designer', 'has_blog']);
+        $sites = Site::active()->orderBy('name')->with('group:id,name,shared_cpt_slug')->get(['id', 'name', 'domain', 'has_content_designer', 'has_blog', 'site_group_id']);
         $cptTypes = CptType::active()->ordered()->get(['id', 'slug', 'name', 'description', 'form_config', 'request_mode', 'mode_message']);
         $questions = CheckQuestion::active()->ordered()->get();
 
@@ -24,8 +24,11 @@ class WizardController extends Controller
         // type, so its form asks for the right parts. Null when no page type is
         // set for blog posts: the requester then picks one, as for any new page.
         $blogCptSlug = CptType::forContentKind('blog_post')?->slug;
+        // The page type each kind of new content becomes, so step 4 knows when
+        // it's the type a group of websites shares, such as a need.
+        $kindTypes = collect($contentTypes)->map(fn ($type, $kind) => CptType::forContentKind($kind)?->slug)->filter()->all();
 
-        return view('public.wizard', compact('sites', 'cptTypes', 'questions', 'contentTypes', 'contentWaitDays', 'blogCptSlug'));
+        return view('public.wizard', compact('sites', 'cptTypes', 'questions', 'contentTypes', 'contentWaitDays', 'blogCptSlug', 'kindTypes'));
     }
 
     /**
