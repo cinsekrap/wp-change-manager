@@ -111,6 +111,27 @@ class DriftTicketsTest extends TestCase
             ->assertSee('data-drift-preapproved', false);
     }
 
+    public function test_differences_with_no_request_show_on_the_dashboard(): void
+    {
+        config(['cache.default' => 'database']);
+        $this->says('lancs', 'Sleep matters.');
+        $this->says('warks', 'Sleep matters.');
+        $this->says('surrey', 'Sleep really matters.');
+        $this->check();
+        \App\Support\GroupTasks::forget();
+        $this->loginAsAdmin(['role' => 'editor']);
+
+        $this->get(route('admin.dashboard'))->assertOk()
+            ->assertSee('data-group-task="differences"', false)
+            ->assertSee('Needs that differ across Child and family websites')
+            ->assertSee(route('admin.site-groups.show', $this->group).'#differences', false);
+
+        $sharedId = $this->group->sharedPages()->value('id');
+        $this->post(route('admin.site-groups.drift-request', $this->group), ['shared_page_id' => $sharedId]);
+
+        $this->get(route('admin.dashboard'))->assertOk()->assertDontSee('data-group-task="differences"', false);
+    }
+
     public function test_editing_the_wording_sends_it_back_for_approval(): void
     {
         foreach (['lancs', 'warks', 'surrey'] as $code) {

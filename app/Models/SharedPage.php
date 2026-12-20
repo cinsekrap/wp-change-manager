@@ -10,6 +10,14 @@ use Illuminate\Database\Eloquent\Model;
  */
 class SharedPage extends Model
 {
+
+    /** The dashboard's group tasks depend on these. */
+    protected static function booted(): void
+    {
+        static::saved(fn () => \App\Support\GroupTasks::forget());
+        static::deleted(fn () => \App\Support\GroupTasks::forget());
+    }
+
     protected $fillable = ['site_group_id', 'title'];
 
     public function group()
