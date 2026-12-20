@@ -93,7 +93,7 @@ class Acme_Connector_Settings {
 
 	/** Keeps the connection, checks it works, then tells ACME Change everything. */
 	private static function connected( array $connection ) {
-		update_option( Acme_Connector_Client::OPTION, $connection, false );
+		Acme_Connector_Client::save_connection( $connection );
 
 		// Check it works, and learn which fields to send.
 		$changes = Acme_Connector_Client::changes();
@@ -180,6 +180,9 @@ class Acme_Connector_Settings {
 			<p><?php esc_html_e( "This lets editors make this website's approved ACME Change requests from inside WordPress. ACME Change never connects to this website: this website fetches its changes, and says how each went.", 'acme-change-connector' ); ?></p>
 
 			<?php if ( ! $c ) : ?>
+				<?php if ( Acme_Connector_Client::is_locked_out() ) : ?>
+					<div class="notice notice-warning inline"><p><?php esc_html_e( "This website's saved connection can't be read any more, probably because its secret keys in wp-config.php were changed. Connect again below.", 'acme-change-connector' ); ?></p></div>
+				<?php endif; ?>
 				<h2><?php esc_html_e( 'Connect to ACME Change', 'acme-change-connector' ); ?></h2>
 				<p><?php esc_html_e( "Click the button. ACME Change opens so you can approve this website (sign in if it asks), then you'll come straight back here.", 'acme-change-connector' ); ?></p>
 				<?php
