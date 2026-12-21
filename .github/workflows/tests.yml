@@ -9,7 +9,7 @@ name: Tests
 #
 # vendor/ and public/build are committed artefacts on this project, so the suites run
 # against exactly what ships, and two steps guard that those artefacts are in sync with
-# their sources.
+# their sources. A third holds back dependency versions that are less than 7 days old.
 
 on:
   pull_request:
@@ -28,45 +28,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The commit being merged into, for the dependency age check.
+          fetch-depth: 2
 
       - name: Set up PHP 8.5
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
           extensions: ctype, dom, fileinfo, filter, gd, iconv, intl, mbstring, openssl, pdo_sqlite, phar, session, sqlite3, tokenizer, xml, xmlwriter, zip
+          # Keep in step with dependencies.yml: Composer writes part of vendor/ itself.
+          tools: composer:2.11.3
           coverage: none
 
       - name: Validate composer.json and composer.lock
         run: composer validate --no-check-publish --no-interaction
 
-      - name: Check committed vendor/ matches composer.lock
-        run: |
-          set -euo pipefail
-          php -r '
-            $lock = json_decode(file_get_contents("composer.lock"), true);
-            $want = [];
-            foreach (["packages", "packages-dev"] as $section) {
-                foreach ($lock[$section] ?? [] as $package) {
-                    $want[$package["name"]] = $package["version"];
-                }
-            }
-            $installed = require "vendor/composer/installed.php";
-            $bad = [];
-            foreach ($want as $name => $version) {
-                $have = $installed["versions"][$name]["pretty_version"] ?? "MISSING";
-                if ($have !== $version) {
-                    $bad[] = sprintf("%s: lock=%s vendor=%s", $name, $version, $have);
-                }
-            }
-            if ($bad) {
-                fwrite(STDERR, "::error::Committed vendor/ is out of sync with composer.lock\n");
-                foreach ($bad as $line) {
-                    fwrite(STDERR, "  $line\n");
-                }
-                exit(1);
-            }
-            printf("vendor/ matches composer.lock across %d packages\n", count($want));
-          '
+      # Before anything runs code from vendor/. Also refuses packages flagged as malware.
+      - name: Check committed vendor/ matches a clean install
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: bash .github/scripts/check-vendor.sh
+
+      - name: Check new dependency versions are at least 7 days old
+        if: github.event_name == 'pull_request'
+        run: node .github/scripts/check-release-age.mjs
 
       - name: Prepare the application
         run: |
@@ -105,3 +91,20 @@ jobs:
             exit 1
           fi
           echo "public/build is in sync with its sources"
+
+  # Kept apart from the tests, and not required to merge: a newly published advisory with no
+  # fix yet should be visible without blocking unrelated work.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          tools: composer:2.11.3
+          coverage: none
+      - name: Check Composer packages for known vulnerabilities
+        run: composer audit --locked --abandoned=report --no-plugins
+      - name: Check npm packages for known vulnerabilities
+        if: always()
+        run: npm audit --package-lock-only
