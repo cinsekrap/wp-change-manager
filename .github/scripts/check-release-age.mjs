@@ -65,7 +65,7 @@ const registries = {
         };
     },
     npm: async (p) => {
-        const data = await getJson('https://registry.npmjs.org/' + p.name.replace('/', '%2F'));
+        const data = await getJson('https://registry.npmjs.org/' + encodeURIComponent(p.name));
         const release = data.versions[p.version];
         return release && {
             published: data.time[p.version],

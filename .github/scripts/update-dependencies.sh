@@ -68,4 +68,6 @@ echo "== Rebuild"
 rm -rf vendor
 composer install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
 npm ci --ignore-scripts
+# Tailwind reads the previous build too, so start from nothing.
+rm -rf public/build
 npm run build
