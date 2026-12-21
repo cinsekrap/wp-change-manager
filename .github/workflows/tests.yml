@@ -84,6 +84,8 @@ jobs:
       - name: Check committed public/build matches the sources
         run: |
           set -euo pipefail
+          # Tailwind reads compiled views too, and the test run leaves some behind.
+          php artisan view:clear
           npm run build
           if ! git diff --quiet public/build; then
             echo "::error::public/build is out of date — run 'npm run build' and commit the result"
