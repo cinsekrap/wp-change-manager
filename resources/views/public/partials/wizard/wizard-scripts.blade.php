@@ -162,6 +162,19 @@
         return cptTypesData[slug].mode_message || '';
     }
 
+    // Asking for a new guide by editing a service page is a common mix-up, so
+    // choosing Services (the tab, or one of its pages) says how to ask for one.
+    function updateServiceGuideNote() {
+        const slug = selectedPage ? selectedPage.cpt_slug : selectedCpt;
+        document.getElementById('serviceGuideNote').classList.toggle('hidden', slug !== 'services' || isCurrentCptBlocked() || isCurrentCptSelfService());
+    }
+
+    document.getElementById('serviceGuideSwitch').addEventListener('click', () => {
+        chooseLaneCard('content');
+        // The button is now hidden, so focus moves to the option it chose.
+        document.querySelector('input[name="wizard_lane"][value="content"]').focus();
+    });
+
     function updateBlockedState() {
         const mode = getCurrentCptRequestMode();
         const blockedEl = document.getElementById('blockedCptMessage');
@@ -181,6 +194,8 @@
             selfServiceEl.classList.remove('hidden');
             initSelfServiceForm();
         }
+
+        updateServiceGuideNote();
 
         // Self-service requests don't involve a page, so the page browser is
         // noise — hide it and surface the access form directly. Keep the
@@ -3161,6 +3176,7 @@
             if (radio) radio.checked = on;
         });
         refreshOpenPageLinks();
+        updateServiceGuideNote();
         // The gate confirms one page; choosing another closes it until Next.
         document.getElementById('governanceGate').classList.add('hidden');
         syncNavForAccessForm();
