@@ -1,5 +1,0 @@
-{
-    "require-dev": {
-        "php-cs-fixer/shim": "^3.95.33"
-    }
-}
