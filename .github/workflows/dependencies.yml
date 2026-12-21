@@ -1,0 +1,102 @@
+name: Dependencies
+
+# Builds the dependency update on a clean GitHub runner, early each weekday, and pushes it to
+# the chore/dependency-updates branch. It opens nothing and merges nothing: the scheduled
+# routine opens the pull request, and the Tests workflow has to pass before it can merge.
+#
+# No new branch means there was nothing to update.
+
+on:
+  schedule:
+    - cron: '0 4 * * 1-5'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependencies
+  cancel-in-progress: false
+
+jobs:
+  # Runs third-party build code, so it only has read access.
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up PHP 8.5
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          # Keep in step with tests.yml: Composer writes part of vendor/ itself.
+          tools: composer:2.11.3
+          coverage: none
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Update and rebuild
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+        run: |
+          set -euo pipefail
+          npm install --global --ignore-scripts npm@11.21.3
+          bash .github/scripts/update-dependencies.sh
+
+      - name: Save the changes as a patch
+        id: patch
+        run: |
+          set -euo pipefail
+          git add -A -f vendor
+          git add -A composer.lock package-lock.json public/build
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git diff --cached --binary --no-renames > "$RUNNER_TEMP/update.patch"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: steps.patch.outputs.changed == 'true'
+        with:
+          name: update
+          path: ${{ runner.temp }}/update.patch
+          retention-days: 7
+
+  push:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: update
+          path: ${{ runner.temp }}/update
+
+      - name: Push the update branch
+        run: |
+          set -euo pipefail
+          git config core.safecrlf false
+          git apply --index --whitespace=nowarn "$RUNNER_TEMP/update/update.patch"
+          if git diff --cached --no-renames --name-only | grep -vE '^(vendor/|public/build/|composer\.lock$|package-lock\.json$)'; then
+            echo "::error::The update touched files it should not"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Update composer and npm dependencies"
+          git push --force origin HEAD:refs/heads/chore/dependency-updates

@@ -1,6 +1,0 @@
-home:
-    path: /
-
-legacy:
-    resource: legacy.yml
-    name_prefix: legacy_

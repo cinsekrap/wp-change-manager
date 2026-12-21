@@ -1,1 +1,0 @@
-  <fg=gray>-o, --option_name</fg=gray>  [deprecated] deprecated option description

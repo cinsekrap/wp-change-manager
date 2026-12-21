@@ -1,3 +1,0 @@
-doc:
-    path: /doc/{route:foo}
-    redirect_to_route: doc_page

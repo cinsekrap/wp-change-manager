@@ -1,6 +1,0 @@
-There was 1 error:
-
-1) FooTest
-Exception: message
-
-%A
