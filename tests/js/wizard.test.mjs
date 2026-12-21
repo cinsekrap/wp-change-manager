@@ -742,6 +742,50 @@ async function selfService() {
     check('Next and Back come back with another type', !$('navButtonGroup').classList.contains('hidden') && !$('prevBtn').classList.contains('hidden'));
 }
 
+// Choosing Services reminds people that a new guide is a new page, not a fix.
+async function serviceGuideNote() {
+    const ctx = await loadWizard({ pages: {
+        pages: [
+            { id: 1, url: '/contact-us', page_title: 'Contact us', cpt_slug: 'page' },
+            { id: 2, url: '/services/podiatry', page_title: 'Podiatry', cpt_slug: 'services' },
+        ],
+        cpts: ['page', 'services'],
+    } });
+    const { window, doc } = ctx;
+    const $ = (id) => doc.getElementById(id);
+    const shown = () => !$('serviceGuideNote').classList.contains('hidden');
+    const tab = (slug) => click(window, doc.querySelector(`.cpt-tab[data-cpt="${slug}"]`));
+    const pick = (id) => {
+        const radio = doc.querySelector(`#pageList input[value="${id}"]`);
+        radio.checked = true; fire(window, radio, 'change');
+    };
+    const lane = (name) => click(window, doc.querySelector(`.lane-option[data-lane="${name}"]`));
+
+    await chooseSiteAndReachStepTwo(ctx);
+    lane('change');
+    await wait(40);
+    check('no guide note before a type is chosen', !shown());
+    tab('services');
+    check('the Services tab shows the guide note', shown());
+    tab('page');
+    check('another tab hides the guide note', !shown());
+    tab('');
+    pick(2);
+    check('a service page picked from All shows the guide note', shown());
+    pick(1);
+    check('picking another kind of page hides the guide note', !shown());
+    pick(2);
+    click(window, $('serviceGuideSwitch'));
+    await wait(40);
+    const content = doc.querySelector('input[name="wizard_lane"][value="content"]');
+    check('the guide note switches to "Add something new"', content.checked && $('lanePickerWrap').classList.contains('hidden'));
+    check('focus moves to the option it chose', doc.activeElement === content);
+    lane('change');
+    await wait(40);
+    check('the guide note is gone once the page is dropped', !shown());
+    check('the guide note raised no errors', ctx.errors.length === 0);
+}
+
 // A site with no content designer: "Something new" is a new page whose copy the
 // requester writes, sent as a change request for a page that doesn't exist yet.
 async function newPageWithoutDesigner() {
@@ -1339,6 +1383,7 @@ await questionsByLane();
 await pastedAddressAndGate();
 await contentHomeAndDuplicates();
 await selfService();
+await serviceGuideNote();
 await draftsSurviveReload();
 await bugLane();
 await ideaLane();

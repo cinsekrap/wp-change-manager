@@ -94,6 +94,15 @@
         <div id="pageList" role="radiogroup" aria-label="Choose the page to change" class="max-h-64 overflow-y-auto border border-line rounded-lg divide-y divide-line-soft"></div>
         <p id="pageListStatus" class="sr-only" role="status"></p>
 
+        {{-- People often edit a service page when what they want is a new guide. --}}
+        <div role="status">
+            <div id="serviceGuideNote" class="hidden mt-4 p-5 bg-wait-soft rounded-2xl text-sm text-wait">
+                <p class="font-semibold mb-2">Need a self-help guide or a "before you refer" guide?</p>
+                <p class="mb-2">If you're asking for one to be added, that's a new page, not a fix or update to the service page.</p>
+                <button type="button" id="serviceGuideSwitch" class="btn btn-secondary btn-sm">Add something new instead</button>
+            </div>
+        </div>
+
         <div id="blockedCptMessage" class="hidden mt-4 p-5 bg-you-soft border-2 border-you/30 rounded-xl">
             <div class="flex items-start space-x-3">
                 <svg class="w-6 h-6 text-you flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
