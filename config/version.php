@@ -1,6 +1,6 @@
 <?php
 
 return [
-    'current' => '3.2.3',
+    'current' => '3.3.0',
     'repo' => 'cinsekrap/wp-change-manager',
 ];

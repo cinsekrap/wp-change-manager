@@ -7,6 +7,12 @@ This file is the source for GitHub release notes: when `config/version.php` is b
 appends the zipball SHA-256 the in-app updater verifies. Add the new section in the same
 pull request as the version bump.
 
+## 3.3.0
+
+### Improvements
+- **A clearer path to asking for a new guide.** When you choose Services while asking to fix or update a page, a note now explains that a new self-help or "before you refer" guide needs to be asked for as a new page. "Add something new instead" switches you to that option and keeps the website you picked.
+- Various dependency and maintenance updates. This release includes a security-related dependency update, so we recommend updating promptly.
+
 ## 3.2.3
 
 ### Improvements
