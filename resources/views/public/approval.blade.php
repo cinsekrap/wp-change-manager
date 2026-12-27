@@ -334,11 +334,10 @@
             <div class="flex flex-col gap-3 rounded-2xl bg-white p-3 shadow-pop sm:flex-row sm:items-center sm:pl-5">
                 <p class="flex-1 text-sm text-ink-2">{{ $isContent ? 'Signing off as' : 'Responding as' }} <span class="font-semibold text-ink">{{ $approver->displayName() }}</span></p>
                 <div class="flex flex-col-reverse gap-2 sm:flex-row">
-                    @if($isContent)
+                    @unless($isContent)
+                    <button type="button" id="declineBtn" class="btn btn-danger btn-lg">Decline</button>
+                    @endunless
                     <button type="button" id="rejectBtn" class="btn btn-secondary btn-lg">Ask for changes</button>
-                    @else
-                    <button type="button" id="rejectBtn" class="btn btn-danger btn-lg">Reject</button>
-                    @endif
                     <button
                         type="{{ $anyReadingAgeIncrease ? 'button' : 'submit' }}"
                         id="approveBtn"
@@ -349,7 +348,7 @@
             </div>
         </div>
 
-        {{-- Step 2: what needs to change / why it is rejected (hidden until asked) --}}
+        {{-- Step 2: what needs to change (hidden until asked) --}}
         <div id="rejectPanel" class="hidden">
             @if($isContent)
             <div class="card card-body space-y-4">
@@ -383,25 +382,25 @@
             @else
             <div class="card card-body space-y-4">
                 <div>
-                    <p class="text-sm font-semibold text-urgent mb-1">Rejecting this request will decline it.</p>
-                    <p class="text-xs text-ink-3">Your comments below will be shared with the requester as the reason for the decision.</p>
+                    <p class="text-sm font-semibold text-ink mb-1">Your notes go to {{ $changeRequest->requester_name ?: 'the requester' }}, who can update their request. It then comes back to you to approve.</p>
+                    <p class="text-xs text-ink-3">Use this for mistakes or anything missing. If the request shouldn't go ahead at all, decline it instead.</p>
                 </div>
 
                 <div>
-                    <label for="rejectReason" class="field-label">Reason for rejection <span class="text-urgent">*</span></label>
+                    <label for="rejectReason" class="field-label">What needs to change? <span class="text-you">*</span></label>
                     <textarea
                         id="rejectReason"
                         rows="3"
                         maxlength="1000"
                         class="field-input"
-                        placeholder="Please explain why you are rejecting this request..."
+                        placeholder="For example, which change has a mistake, and what it should say instead"
                     ></textarea>
-                    <p id="rejectReasonError" class="field-error hidden">Please provide a reason for rejection.</p>
+                    <p id="rejectReasonError" class="field-error hidden">Please say what needs to change.</p>
                 </div>
 
                 <label class="flex items-start gap-2 cursor-pointer">
                     <input type="checkbox" name="share_details" value="1" class="mt-0.5 h-4 w-4 rounded">
-                    <span class="text-sm text-ink-2">Share my name with the requester, so they can contact me to discuss other options</span>
+                    <span class="text-sm text-ink-2">Show my name with the notes, so they can contact me</span>
                 </label>
 
                 <div class="flex gap-3 pt-2">
@@ -410,9 +409,9 @@
                         name="status"
                         value="rejected"
                         id="confirmRejectBtn"
-                        class="btn btn-lg flex-1 border border-urgent bg-urgent text-white hover:opacity-90"
+                        class="btn btn-primary btn-lg flex-1"
                     >
-                        Confirm rejection
+                        Send back for changes
                     </button>
             @endif
                     <button
@@ -425,6 +424,54 @@
                 </div>
             </div>
         </div>
+
+        {{-- Declining ends the request (change and access requests only). --}}
+        @unless($isContent)
+        <div id="declinePanel" class="hidden">
+            <div class="card card-body space-y-4">
+                <div>
+                    <p class="text-sm font-semibold text-urgent mb-1">Declining ends this request.</p>
+                    <p class="text-xs text-ink-3">Your reason is shared with the requester. If it only needs fixing, ask for changes instead.</p>
+                </div>
+
+                <div>
+                    <label for="declineReason" class="field-label">Why are you declining it? <span class="text-urgent">*</span></label>
+                    <textarea
+                        id="declineReason"
+                        rows="3"
+                        maxlength="1000"
+                        class="field-input"
+                        placeholder="Please explain why this request shouldn't go ahead"
+                    ></textarea>
+                    <p id="declineReasonError" class="field-error hidden">Please give a reason for declining.</p>
+                </div>
+
+                <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" name="share_details" value="1" class="mt-0.5 h-4 w-4 rounded">
+                    <span class="text-sm text-ink-2">Share my name with the requester, so they can contact me to discuss other options</span>
+                </label>
+
+                <div class="flex gap-3 pt-2">
+                    <button
+                        type="submit"
+                        name="status"
+                        value="declined"
+                        id="confirmDeclineBtn"
+                        class="btn btn-lg flex-1 border border-urgent bg-urgent text-white hover:opacity-90"
+                    >
+                        Confirm decline
+                    </button>
+                    <button
+                        type="button"
+                        id="cancelDeclineBtn"
+                        class="btn btn-ghost btn-lg"
+                    >
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+        @endunless
 
         {{-- Approve confirmation (only when a change raises the reading age) --}}
         @if($anyReadingAgeIncrease)
@@ -479,41 +526,48 @@
         });
     }
 
-    document.getElementById('rejectBtn').addEventListener('click', function() {
-        document.getElementById('decisionButtons').classList.add('hidden');
-        document.getElementById('approveNotes').classList.add('hidden');
-        document.getElementById('rejectPanel').classList.remove('hidden');
-        document.getElementById('rejectReason').focus();
-    });
-
-    document.getElementById('cancelRejectBtn').addEventListener('click', function() {
-        document.getElementById('rejectPanel').classList.add('hidden');
-        document.getElementById('decisionButtons').classList.remove('hidden');
-        document.getElementById('approveNotes').classList.remove('hidden');
-    });
-
-    document.getElementById('confirmRejectBtn').addEventListener('click', function(e) {
-        var textarea = document.getElementById('rejectReason');
-        var errorMsg = document.getElementById('rejectReasonError');
-        var reason = textarea.value.trim();
-        if (!reason) {
-            e.preventDefault();
-            textarea.classList.add('border-urgent');
-            errorMsg.classList.remove('hidden');
-            textarea.focus();
-            return;
-        }
-        textarea.classList.remove('border-urgent');
-        errorMsg.classList.add('hidden');
-        document.getElementById('notesField').value = reason;
-    });
-
-    document.getElementById('rejectReason').addEventListener('input', function() {
-        if (this.value.trim()) {
-            this.classList.remove('border-urgent');
-            document.getElementById('rejectReasonError').classList.add('hidden');
-        }
-    });
+    // "Ask for changes" and "Decline" each open a panel that needs a reason.
+    // Only one panel's checkbox may count, so closing one clears it.
+    function choicePanel(openId, panelId, cancelId, confirmId, reasonId, errorId) {
+        var open = document.getElementById(openId);
+        if (!open) return;
+        var panel = document.getElementById(panelId);
+        var reason = document.getElementById(reasonId);
+        var error = document.getElementById(errorId);
+        open.addEventListener('click', function() {
+            document.getElementById('decisionButtons').classList.add('hidden');
+            document.getElementById('approveNotes').classList.add('hidden');
+            panel.classList.remove('hidden');
+            reason.focus();
+        });
+        document.getElementById(cancelId).addEventListener('click', function() {
+            panel.classList.add('hidden');
+            panel.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = false; });
+            document.getElementById('decisionButtons').classList.remove('hidden');
+            document.getElementById('approveNotes').classList.remove('hidden');
+        });
+        document.getElementById(confirmId).addEventListener('click', function(e) {
+            var value = reason.value.trim();
+            if (!value) {
+                e.preventDefault();
+                reason.classList.add('border-urgent');
+                error.classList.remove('hidden');
+                reason.focus();
+                return;
+            }
+            reason.classList.remove('border-urgent');
+            error.classList.add('hidden');
+            document.getElementById('notesField').value = value;
+        });
+        reason.addEventListener('input', function() {
+            if (this.value.trim()) {
+                this.classList.remove('border-urgent');
+                error.classList.add('hidden');
+            }
+        });
+    }
+    choicePanel('rejectBtn', 'rejectPanel', 'cancelRejectBtn', 'confirmRejectBtn', 'rejectReason', 'rejectReasonError');
+    choicePanel('declineBtn', 'declinePanel', 'cancelDeclineBtn', 'confirmDeclineBtn', 'declineReason', 'declineReasonError');
     </script>
 
     @include('public.partials.approval-queue')

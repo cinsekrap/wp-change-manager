@@ -111,6 +111,14 @@ class ClarificationController extends Controller
             'new_status' => $resumeStatus,
         ]);
 
+        // An approver asked for these changes, so the updated request goes
+        // back to every approver: their earlier answers were about the old one.
+        if (! $changeRequest->isContentRequest()
+            && in_array($resumeStatus, ['referred', 'requires_referral'], true)
+            && $changeRequest->approvers()->where('status', 'rejected')->exists()) {
+            \App\Services\ApprovalWorkflowService::reaskApprovers($changeRequest);
+        }
+
         // Notify the assignee (or the new-request alert address) that a response arrived
         $notifyEmail = $changeRequest->assignee?->email ?: Setting::get('new_request_alert_email');
 

@@ -119,7 +119,7 @@ class ApproverController extends Controller
         $addedAt = $approver->created_at->copy()->startOfMinute();
 
         $request->validate([
-            'status' => 'required|in:approved,rejected',
+            'status' => 'required|in:approved,rejected,declined',
             'notes' => 'nullable|string|max:1000',
             'responded_at' => ['required', 'date', 'before_or_equal:now', 'after_or_equal:'.$addedAt->toDateTimeString()],
             'share_details' => 'nullable|boolean',
@@ -127,6 +127,11 @@ class ApproverController extends Controller
             'responded_at.before_or_equal' => 'The response date can\'t be in the future.',
             'responded_at.after_or_equal' => 'The response date can\'t be before '.$approver->displayName().' was added ('.$addedAt->format('j M Y H:i').').',
         ]);
+
+        // Content is never declined by a clinician; only the team declines it.
+        if ($request->status === 'declined' && $changeRequest->isContentRequest()) {
+            return back()->with('error', 'A clinician can only ask for changes to content. To decline it, change its status.');
+        }
 
         $oldApproverStatus = $approver->status;
 
@@ -170,10 +175,13 @@ class ApproverController extends Controller
             }
         }
 
-        // A recorded "no" declines a change request that was out for approval
-        // (by email or by hand) and returns content to the designer. The form
-        // says which before it is pressed.
-        if ($request->status === 'rejected' && in_array($changeRequest->status, ['requires_referral', 'referred', 'awaiting_approval'])) {
+        // On a request out for approval (by email or by hand), asking for
+        // changes returns content to the designer and anything else to the
+        // requester; declining closes it. The form says which before it is
+        // pressed.
+        $outForApproval = in_array($changeRequest->status, ['requires_referral', 'referred', 'awaiting_approval']);
+
+        if ($request->status === 'rejected' && $outForApproval) {
             ApprovalWorkflowService::handleRejection(
                 $changeRequest,
                 $approver,
@@ -184,7 +192,19 @@ class ApproverController extends Controller
 
             return back()->with('success', $changeRequest->isContentRequest()
                 ? 'Recorded. The copy has gone back to be revised and the designer has the feedback.'
-                : 'Rejection recorded. Request has been declined and notifications sent.');
+                : 'Recorded. '.($changeRequest->requester_name ?: 'The requester').' has been asked to update the request, and the approvers will be asked again once they have.');
+        }
+
+        if ($request->status === 'declined' && $outForApproval) {
+            ApprovalWorkflowService::handleDecline(
+                $changeRequest,
+                $approver,
+                $request->notes,
+                (bool) $request->share_details,
+                auth()->id(),
+            );
+
+            return back()->with('success', 'Decline recorded. The request has been declined and notifications sent.');
         }
 
         return back()->with('success', 'Approval recorded.');

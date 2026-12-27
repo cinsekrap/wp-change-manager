@@ -3,12 +3,13 @@
 @section('minimal-header', true)
 
 @php
-    // On content, a "no" sends the copy back to the designer; it is a request
-    // for changes, and is shown in amber rather than as a rejection.
-    $askedForChanges = $status === 'rejected' && $changeRequest->isContentRequest();
+    // Asking for changes sends content back to the designer and anything else
+    // back to the requester; shown in amber. Declining is shown in red.
+    $askedForChanges = $status === 'rejected';
     $decision = match (true) {
         $status === 'approved' => $changeRequest->isContentRequest() ? 'Signed off' : 'Approved',
         $askedForChanges => 'You asked for changes',
+        $status === 'declined' => 'Declined',
         default => ucfirst($status),
     };
 @endphp
@@ -50,9 +51,13 @@
         </p>
     @endif
 
-    @if($askedForChanges)
+    @if($askedForChanges && $changeRequest->isContentRequest())
         <p class="text-ink-2 mb-6 max-w-md mx-auto">
             Your notes have gone to the person writing this copy, the content designer. They will revise it and ask you again once it is ready.
+        </p>
+    @elseif($askedForChanges)
+        <p class="text-ink-2 mb-6 max-w-md mx-auto">
+            Your notes have gone to {{ $changeRequest->requester_name ?: 'the requester' }}. Once they have updated the request, you will be asked to approve it again.
         </p>
     @endif
 

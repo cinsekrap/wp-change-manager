@@ -26,6 +26,11 @@ class ApprovalController extends Controller
             return view('public.approval-closed', compact('approver', 'changeRequest'));
         }
 
+        // Another approver asked for changes: the requester is updating it.
+        if ($this->beingUpdated($changeRequest)) {
+            return view('public.approval-being-updated', compact('approver', 'changeRequest'));
+        }
+
         if ($approver->group && $changeRequest->groupSatisfied($approver->group)) {
             return view('public.approval-group-satisfied', compact('approver', 'changeRequest'));
         }
@@ -56,7 +61,7 @@ class ApprovalController extends Controller
     public function respond(Request $request, string $token)
     {
         $request->validate([
-            'status' => 'required|in:approved,rejected',
+            'status' => 'required|in:approved,rejected,declined',
             'notes' => 'nullable|string|max:1000',
             'share_details' => 'nullable|boolean',
             'content_hash' => 'nullable|string|max:64',
@@ -76,6 +81,16 @@ class ApprovalController extends Controller
 
         if (in_array($changeRequest->status, ['declined', 'cancelled'])) {
             return view('public.approval-closed', compact('approver', 'changeRequest'));
+        }
+
+        if ($this->beingUpdated($changeRequest)) {
+            return view('public.approval-being-updated', compact('approver', 'changeRequest'));
+        }
+
+        // A clinician's "no" sends content back to be revised; only the team
+        // declines content, as a deliberate status change.
+        if ($request->status === 'declined' && $changeRequest->isContentRequest()) {
+            abort(422);
         }
 
         // Guard against race condition: another group member may have already responded
@@ -148,9 +163,18 @@ class ApprovalController extends Controller
             );
         }
 
-        // Auto-decline if an approver rejected and request is at referred
-        if ($request->status === 'rejected' && in_array($changeRequest->status, ['referred', 'awaiting_approval'])) {
+        // Asking for changes sends content back to the designer and anything
+        // else back to the requester; declining closes the request.
+        $outForApproval = in_array($changeRequest->status, ['referred', 'requires_referral', 'awaiting_approval']);
+        if ($request->status === 'rejected' && $outForApproval) {
             ApprovalWorkflowService::handleRejection(
+                $changeRequest,
+                $approver,
+                $request->notes,
+                (bool) $request->share_details,
+            );
+        } elseif ($request->status === 'declined' && $outForApproval) {
+            ApprovalWorkflowService::handleDecline(
                 $changeRequest,
                 $approver,
                 $request->notes,
@@ -177,7 +201,8 @@ class ApprovalController extends Controller
             ->with(['changeRequest.site'])
             ->get()
             ->filter(fn ($a) => !$a->changeRequest->approval_overridden
-                && !in_array($a->changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES))
+                && !in_array($a->changeRequest->status, \App\Models\ChangeRequest::TERMINAL_STATUSES)
+                && !$this->beingUpdated($a->changeRequest))
             ->map(fn ($a) => [
                 'reference' => $a->changeRequest->reference,
                 'site_name' => $a->changeRequest->site->name ?? '—',
@@ -188,6 +213,15 @@ class ApprovalController extends Controller
             ])
             ->values()
             ->toArray();
+    }
+
+    /**
+     * The requester is updating a change or access request after an approver
+     * asked for changes. Nobody should approve the old version meanwhile.
+     */
+    private function beingUpdated($changeRequest): bool
+    {
+        return ! $changeRequest->isContentRequest() && $changeRequest->status === 'awaiting_user';
     }
 
     /**

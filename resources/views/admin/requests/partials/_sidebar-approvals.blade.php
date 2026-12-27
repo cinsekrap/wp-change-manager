@@ -106,14 +106,17 @@
             @php
                 $groupApproved = $members->contains(fn($a) => $a->status === 'approved');
                 $groupRejected = $members->contains(fn($a) => $a->status === 'rejected');
+                $groupDeclined = $members->contains(fn($a) => $a->status === 'declined');
             @endphp
             <div class="border border-line rounded-xl overflow-hidden">
                 <div class="flex items-center justify-between px-3 py-2 bg-gray-50">
                     <span class="text-xs font-semibold text-gray-600">{{ $groupName }}</span>
                     @if($groupApproved)
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">Satisfied</span>
+                    @elseif($groupDeclined)
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Declined</span>
                     @elseif($groupRejected)
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Rejected</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Asked for changes</span>
                     @else
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Pending</span>
                     @endif
@@ -130,8 +133,10 @@
                             </div>
                             @if($approver->status === 'approved')
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">Approved</span>
+                            @elseif($approver->status === 'declined')
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Declined</span>
                             @elseif($approver->status === 'rejected')
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Rejected</span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Asked for changes</span>
                             @elseif($groupApproved)
                                 <span class="text-xs text-gray-400">Not required</span>
                             @else
@@ -160,10 +165,10 @@
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Pending</span>
                     @elseif($approver->status === 'approved')
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-done-soft text-done">Approved</span>
-                    @elseif($isContent)
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Asked for changes</span>
+                    @elseif($approver->status === 'declined')
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Declined</span>
                     @else
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-urgent-soft text-urgent">Rejected</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-you-soft text-you">Asked for changes</span>
                     @endif
                 </div>
 
@@ -313,13 +318,15 @@
         var help = form.querySelector('[data-decision-help]');
         if (!select || !button || !help) return;
         function sync() {
-            var rejected = select.value === 'rejected';
-            button.textContent = rejected ? form.dataset.rejectLabel
-                : (select.value === 'approved' ? 'Record approval' : 'Record decision');
-            help.textContent = rejected ? form.dataset.rejectHelp : '';
-            help.classList.toggle('hidden', !rejected);
-            if (rejected && form.dataset.rejectConfirm) {
-                form.dataset.confirm = form.dataset.rejectConfirm;
+            // "rejected" is asking for changes; "declined" ends the request.
+            var kind = select.value === 'rejected' ? 'reject' : (select.value === 'declined' ? 'decline' : null);
+            var label = kind ? form.dataset[kind + 'Label'] : null;
+            button.textContent = label || (select.value === 'approved' ? 'Record approval' : 'Record decision');
+            help.textContent = kind ? (form.dataset[kind + 'Help'] || '') : '';
+            help.classList.toggle('hidden', !help.textContent);
+            var confirmText = kind ? form.dataset[kind + 'Confirm'] : '';
+            if (confirmText) {
+                form.dataset.confirm = confirmText;
             } else {
                 delete form.dataset.confirm;
             }

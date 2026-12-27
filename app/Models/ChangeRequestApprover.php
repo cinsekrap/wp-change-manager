@@ -31,7 +31,9 @@ class ChangeRequestApprover extends Model
         ];
     }
 
-    public const STATUSES = ['pending', 'approved', 'rejected'];
+    // rejected = asked for changes; declined = said no to the whole request
+    // (change and access requests only: content is never declined by a clinician).
+    public const STATUSES = ['pending', 'approved', 'rejected', 'declined'];
 
     public function changeRequest()
     {
