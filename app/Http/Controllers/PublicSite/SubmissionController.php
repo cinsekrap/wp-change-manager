@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\PublicSite;
 
+use App\Support\UploadRules;
+
 use App\Http\Controllers\Controller;
 use App\Mail\ApprovalRequested;
 use App\Mail\NewRequestAlert;
@@ -205,6 +207,8 @@ class SubmissionController extends Controller
                 [(int) $validated['site_id']]
             ));
         }
+
+        $this->checkFilesAgainstUploadRules($request, $validated, $lane, $isBlog, $validator);
 
         if ($validator->errors()->isNotEmpty()) {
             throw new \Illuminate\Validation\ValidationException($validator);
@@ -449,6 +453,62 @@ class SubmissionController extends Controller
      * Only the answers that belong to this kind of report, trimmed, with empty
      * ones dropped.
      */
+    /**
+     * Every attached file must suit the place it is attached, under today's
+     * rules: a file uploaded for a file section can't be passed off as an
+     * attachment on a change, and a type switched off since it was uploaded
+     * is refused. The file on disk decides its type, not what the browser said.
+     */
+    private function checkFilesAgainstUploadRules(Request $request, array $validated, string $lane, bool $isBlog, $validator): void
+    {
+        $uploadedFor = $request->session()->get('upload_contexts', []);
+
+        $check = function (array $file, string $context, string $errorKey) use ($uploadedFor, $validator) {
+            $name = $file['filename'] ?? '';
+            $original = $file['original_name'] ?? 'A file';
+
+            // Every upload since this check began records where it was for;
+            // one from before has no record, and is still checked below.
+            $recorded = $uploadedFor[$name] ?? null;
+            if ($recorded !== null && $recorded !== $context) {
+                $validator->errors()->add($errorKey, "{$original} was uploaded somewhere else in the form. Remove it and upload it again here.");
+
+                return;
+            }
+
+            $path = "uploads/temp/{$name}";
+            if (! preg_match('/^[0-9a-f-]{36}\.\w+$/', $name) || ! Storage::disk('local')->exists($path)) {
+                return; // Skipped when the files are moved, as before.
+            }
+
+            $fullPath = Storage::disk('local')->path($path);
+            if (! UploadRules::allowsMime($context, mime_content_type($fullPath) ?: null)) {
+                $validator->errors()->add($errorKey, "{$original} isn't a type of file accepted here any more. Remove it to send your request.");
+            } elseif (filesize($fullPath) > UploadRules::maxBytes($context)) {
+                $validator->errors()->add($errorKey, "{$original} is larger than ".UploadRules::for($context)['max_mb'].'MB. Remove it to send your request.');
+            }
+        };
+
+        $briefContext = in_array($lane, ChangeRequest::ISSUE_TYPES, true) ? 'issue' : ($isBlog ? 'blog' : 'brief');
+        foreach (($validated['brief_files'] ?? []) as $i => $file) {
+            $check($file, $briefContext, "brief_files.{$i}");
+        }
+
+        // A change's files are its attachments, unless the change is to a
+        // section that is itself files.
+        $fileSections = collect(\App\Models\CptType::where('slug', $validated['cpt_slug'])->first()?->form_config['content_areas'] ?? [])
+            ->where('type', 'file')
+            ->pluck('name')
+            ->all();
+
+        foreach (($validated['items'] ?? []) as $i => $item) {
+            $context = in_array($item['content_area'] ?? null, $fileSections, true) ? 'sections' : 'changes';
+            foreach (($item['files'] ?? []) as $j => $file) {
+                $check($file, $context, "items.{$i}.files.{$j}");
+            }
+        }
+    }
+
     private static function issueDetails(string $type, array $given): array
     {
         $keys = $type === 'bug'

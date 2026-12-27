@@ -66,6 +66,9 @@
                                 <a href="{{ route('admin.settings.email-log') }}" class="menu-item {{ request()->routeIs('admin.settings.email-log*') ? 'bg-sunk font-[550]' : '' }}">
                                     Email log
                                 </a>
+                                <a href="{{ route('admin.settings.uploads') }}" class="menu-item {{ request()->routeIs('admin.settings.uploads*') ? 'bg-sunk font-[550]' : '' }}">
+                                    File uploads
+                                </a>
                                 <a href="{{ route('admin.settings.entra') }}" class="menu-item {{ request()->routeIs('admin.settings.entra*') ? 'bg-sunk font-[550]' : '' }}">
                                     Sign-in
                                 </a>

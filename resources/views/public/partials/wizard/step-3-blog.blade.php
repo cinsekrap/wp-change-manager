@@ -17,7 +17,8 @@
             <textarea id="blogBody" rows="14" aria-describedby="blogBodyHelp" class="field-input"></textarea>
         </div>
 
-        <div>
+        {{-- Switched off under Configuration › File uploads: hidden, not removed, so the form's script still finds it. --}}
+        <div @unless(\App\Support\UploadRules::allowsUploads('blog')) class="hidden" @endunless>
             <span id="blogUploadLabel" class="field-label">Pictures or a document <span class="text-ink-3">(optional)</span></span>
             <p class="field-help">Pictures to go with the post, or the post itself as a document.</p>
 
@@ -26,9 +27,9 @@
                 <label class="btn btn-secondary cursor-pointer">
                     Choose a file
                     <input type="file" id="blogFileInput" class="sr-only" multiple aria-labelledby="blogUploadLabel"
-                        accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.xls,.xlsx,.pptx,.mp4,.mov,.webm,.avi">
+                        accept="{{ \App\Support\UploadRules::accept('blog') }}">
                 </label>
-                <p class="text-xs text-ink-3 mt-2">Images, documents and video up to 128MB each, 5 files max.</p>
+                <p class="text-xs text-ink-3 mt-2">{{ \App\Support\UploadRules::summary('blog') }}, 5 files max.</p>
             </div>
 
             <div id="blogFileList" class="mt-3 space-y-2" aria-live="polite"></div>

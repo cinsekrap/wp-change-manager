@@ -3,40 +3,41 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Support\UploadRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class UploadController extends Controller
 {
-    protected array $allowedMimes = [
-        'image/jpeg',
-        'image/png',
-        'image/gif',
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/vnd.ms-excel',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'video/mp4',
-        'video/quicktime',
-        'video/webm',
-        'video/x-msvideo',
-    ];
-
     public function store(Request $request)
     {
+        // Where the file is going decides what it may be. Older open forms
+        // send no context; they get the rules for attachments on a change.
+        $context = $request->input('context', 'changes');
+        if (! array_key_exists($context, UploadRules::CONTEXTS)) {
+            abort(422, 'Unknown upload.');
+        }
+
+        if (! UploadRules::allowsUploads($context)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Files can\'t be attached here.',
+            ], 422);
+        }
+
+        $rules = UploadRules::for($context);
+
         $request->validate([
             'file' => [
                 'required',
                 'file',
-                'max:131072',
-                'mimetypes:' . implode(',', $this->allowedMimes),
+                'max:'.($rules['max_mb'] * 1024),
+                'mimetypes:'.implode(',', UploadRules::mimes($context)),
             ],
         ], [
-            'file.max' => 'That file is larger than 128MB.',
-            'file.mimetypes' => 'That type of file is not accepted. Images, PDFs, Office documents and video are.',
+            'file.max' => "That file is larger than {$rules['max_mb']}MB.",
+            'file.mimetypes' => 'That type of file is not accepted here. '.UploadRules::summary($context).' are.',
         ]);
 
         $file = $request->file('file');
@@ -50,6 +51,13 @@ class UploadController extends Controller
         $sessionUploads = $request->session()->get('pending_uploads', []);
         $sessionUploads[] = $filename;
         $request->session()->put('pending_uploads', $sessionUploads);
+
+        // Remember where it was uploaded for, so the submission can check it
+        // against the rules for where it ends up.
+        // (The map is stored whole: a file name's dot would read as nesting.)
+        $contexts = $request->session()->get('upload_contexts', []);
+        $contexts[$filename] = $context;
+        $request->session()->put('upload_contexts', $contexts);
 
         return response()->json([
             'success' => true,
