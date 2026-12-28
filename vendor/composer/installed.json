@@ -822,6 +822,7 @@
                 "phpseclib/phpseclib": "Support PS256 (RSASSA-PSS) signatures"
             },
             "time": "2026-12-16T02:48:32+00:00",
+            "published-time": "2026-12-16T02:57:56+00:00",
             "type": "library",
             "extra": {
                 "component": {
@@ -1050,6 +1051,7 @@
                 "psr/log": "Required for using the Log middleware"
             },
             "time": "2026-12-17T00:46:46+00:00",
+            "published-time": "2026-12-17T00:48:01+00:00",
             "type": "library",
             "extra": {
                 "bamarni-bin": {
@@ -1263,6 +1265,7 @@
                 "laminas/laminas-httphandlerrunner": "Emit PSR-7 responses"
             },
             "time": "2026-12-17T02:59:12+00:00",
+            "published-time": "2026-12-17T02:59:37+00:00",
             "type": "library",
             "extra": {
                 "bamarni-bin": {
@@ -1682,6 +1685,7 @@
                 "web-token/jwt-library": "Required to sign Mercure JWTs and use end-to-end encrypted channels (^4.1)."
             },
             "time": "2026-12-16T15:02:24+00:00",
+            "published-time": "2026-12-16T15:02:34+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -1852,6 +1856,7 @@
                 "pestphp/pest": "^4.7.8"
             },
             "time": "2026-12-15T22:50:58+00:00",
+            "published-time": "2026-12-15T22:54:23+00:00",
             "bin": [
                 "builds/pint"
             ],
@@ -2167,17 +2172,17 @@
         },
         {
             "name": "league/commonmark",
-            "version": "2.11.1",
-            "version_normalized": "2.11.1.0",
+            "version": "2.12.0",
+            "version_normalized": "2.12.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/thephpleague/commonmark.git",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d"
+                "reference": "10aa7e58cf977bd51c3207d9b2535681b1d3d0c6"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/8e4f42619bc20a38add5d6b901420d5fea19b98d",
-                "reference": "8e4f42619bc20a38add5d6b901420d5fea19b98d",
+                "url": "https://api.github.com/repos/thephpleague/commonmark/zipball/10aa7e58cf977bd51c3207d9b2535681b1d3d0c6",
+                "reference": "10aa7e58cf977bd51c3207d9b2535681b1d3d0c6",
                 "shasum": ""
             },
             "require": {
@@ -2211,12 +2216,12 @@
             "suggest": {
                 "symfony/yaml": "v2.3+ required if using the Front Matter extension"
             },
-            "time": "2026-12-22T01:44:06+00:00",
-            "published-time": "2026-12-22T01:50:10+00:00",
+            "time": "2026-12-28T10:47:56+00:00",
+            "published-time": "2026-12-28T11:09:07+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
-                    "dev-main": "2.12-dev"
+                    "dev-main": "2.13-dev"
                 }
             },
             "installation-source": "dist",
@@ -2977,6 +2982,7 @@
                 "ruflin/elastica": "Allow sending log messages to an Elastic Search server"
             },
             "time": "2026-12-15T21:55:19+00:00",
+            "published-time": "2026-12-15T21:56:52+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -3025,17 +3031,17 @@
         },
         {
             "name": "nesbot/carbon",
-            "version": "3.16.0",
-            "version_normalized": "3.16.0.0",
+            "version": "3.17.0",
+            "version_normalized": "3.17.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CarbonPHP/carbon.git",
-                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c"
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
-                "reference": "17cc63d03fd9ccef4e72e5c6f9bfe884f3d3467c",
+                "url": "https://api.github.com/repos/CarbonPHP/carbon/zipball/05dde16e4a413e72ac500454b4890fb5e4c27057",
+                "reference": "05dde16e4a413e72ac500454b4890fb5e4c27057",
                 "shasum": ""
             },
             "require": {
@@ -3062,7 +3068,8 @@
                 "phpunit/phpunit": "^10.5.67",
                 "squizlabs/php_codesniffer": "^4.0.4"
             },
-            "time": "2026-12-17T21:43:21+00:00",
+            "time": "2026-12-26T11:48:04+00:00",
+            "published-time": "2026-12-26T11:58:22+00:00",
             "bin": [
                 "bin/carbon"
             ],
@@ -3981,6 +3988,7 @@
                 "ext-xdebug": "PHP extension that provides line coverage as well as branch and path coverage"
             },
             "time": "2026-12-17T15:01:45+00:00",
+            "published-time": "2026-12-17T15:02:40+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -4387,6 +4395,7 @@
                 "staabm/side-effects-detector": "^1.0.5"
             },
             "time": "2026-12-16T08:55:50+00:00",
+            "published-time": "2026-12-16T08:57:31+00:00",
             "bin": [
                 "phpunit"
             ],
@@ -5519,6 +5528,7 @@
                 "phpunit/phpunit": "^13.5.2"
             },
             "time": "2026-12-15T13:30:35+00:00",
+            "published-time": "2026-12-15T13:31:08+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -5588,6 +5598,7 @@
                 "symfony/process": "^7.4.27"
             },
             "time": "2026-12-20T10:16:22+00:00",
+            "published-time": "2026-12-20T10:17:12+00:00",
             "type": "library",
             "extra": {
                 "branch-alias": {
@@ -6690,17 +6701,17 @@
         },
         {
             "name": "staabm/side-effects-detector",
-            "version": "1.0.5",
-            "version_normalized": "1.0.5.0",
+            "version": "1.0.6",
+            "version_normalized": "1.0.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/staabm/side-effects-detector.git",
-                "reference": "d8334211a140ce329c13726d4a715adbddd0a163"
+                "reference": "8436dff88fffa0ad10c9cb00adc79d2ce258032f"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/staabm/side-effects-detector/zipball/d8334211a140ce329c13726d4a715adbddd0a163",
-                "reference": "d8334211a140ce329c13726d4a715adbddd0a163",
+                "url": "https://api.github.com/repos/staabm/side-effects-detector/zipball/8436dff88fffa0ad10c9cb00adc79d2ce258032f",
+                "reference": "8436dff88fffa0ad10c9cb00adc79d2ce258032f",
                 "shasum": ""
             },
             "require": {
@@ -6709,14 +6720,13 @@
             },
             "require-dev": {
                 "phpstan/extension-installer": "^1.4.3",
-                "phpstan/phpstan": "^1.12.6",
+                "phpstan/phpstan": "^2",
                 "phpunit/phpunit": "^9.6.21",
-                "symfony/var-dumper": "^5.4.43",
-                "tomasvotruba/type-coverage": "1.0.0",
-                "tomasvotruba/unused-public": "1.0.0"
+                "symfony/var-dumper": "^5.4.43|| ^6.0 || ^7.0 || ^8.0",
+                "tomasvotruba/unused-public": "^2"
             },
-            "time": "2024-10-20T05:08:20+00:00",
-            "published-time": "2024-10-20T05:09:39+00:00",
+            "time": "2026-12-21T06:49:43+00:00",
+            "published-time": "2026-12-21T06:50:45+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -6734,7 +6744,7 @@
             ],
             "support": {
                 "issues": "https://github.com/staabm/side-effects-detector/issues",
-                "source": "https://github.com/staabm/side-effects-detector/tree/1.0.5"
+                "source": "https://github.com/staabm/side-effects-detector/tree/1.0.6"
             },
             "funding": [
                 {
@@ -6873,6 +6883,7 @@
                 "symfony/var-dumper": "^7.4|^8.0"
             },
             "time": "2026-12-15T14:03:18+00:00",
+            "published-time": "2026-12-16T08:38:58+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -7108,6 +7119,7 @@
                 "symfony/webpack-encore-bundle": "^1.0|^2.0"
             },
             "time": "2026-12-14T17:05:42+00:00",
+            "published-time": "2026-12-16T08:38:00+00:00",
             "bin": [
                 "Resources/bin/patch-type-declarations"
             ],
@@ -7358,6 +7370,7 @@
                 "symfony/filesystem": "^7.4|^8.0"
             },
             "time": "2026-12-14T11:32:11+00:00",
+            "published-time": "2026-12-16T08:38:22+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -7443,6 +7456,7 @@
                 "symfony/rate-limiter": "^7.4|^8.0"
             },
             "time": "2026-12-16T07:35:04+00:00",
+            "published-time": "2026-12-16T08:39:52+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -7569,6 +7583,7 @@
                 "twig/twig": "^3.21|^4.0"
             },
             "time": "2026-12-16T08:36:26+00:00",
+            "published-time": "2026-12-16T08:39:36+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -7663,6 +7678,7 @@
                 "symfony/webhook": "^8.2"
             },
             "time": "2026-12-15T18:50:07+00:00",
+            "published-time": "2026-12-16T08:38:30+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -7755,6 +7771,7 @@
                 "symfony/process": "For PGP/MIME signing and encryption support"
             },
             "time": "2026-12-16T07:35:04+00:00",
+            "published-time": "2026-12-16T08:39:23+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -8878,6 +8895,7 @@
                 "symfony/dependency-injection": "^8.1"
             },
             "time": "2026-12-15T16:58:10+00:00",
+            "published-time": "2026-12-16T08:39:58+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -8965,6 +8983,7 @@
                 "symfony/yaml": "^7.4|^8.0"
             },
             "time": "2026-12-16T07:35:04+00:00",
+            "published-time": "2026-12-16T08:39:32+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -9144,6 +9163,7 @@
                 "symfony/var-exporter": "^7.4|^8.0"
             },
             "time": "2026-12-15T16:58:10+00:00",
+            "published-time": "2026-12-16T08:39:13+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -9254,6 +9274,7 @@
                 "symfony/yaml": "^7.4|^8.0"
             },
             "time": "2026-12-15T16:58:10+00:00",
+            "published-time": "2026-12-16T08:38:18+00:00",
             "type": "library",
             "installation-source": "dist",
             "autoload": {
