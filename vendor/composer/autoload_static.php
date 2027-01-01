@@ -6756,6 +6756,7 @@ class ComposerStaticInit38042cd6b7ad7a6620c63b8ba35ba6e3
         'SebastianBergmann\\CodeCoverage\\CodeCoverage' => __DIR__ . '/..' . '/phpunit/php-code-coverage/src/CodeCoverage.php',
         'SebastianBergmann\\CodeCoverage\\CodeCoverageCannotBeCollectedException' => __DIR__ . '/..' . '/phpunit/php-code-coverage/src/Exception/CodeCoverageCannotBeCollectedException.php',
         'SebastianBergmann\\CodeCoverage\\DataNotFilteredUsingTargetsNotCollectedException' => __DIR__ . '/..' . '/phpunit/php-code-coverage/src/Exception/DataNotFilteredUsingTargetsNotCollectedException.php',
+        'SebastianBergmann\\CodeCoverage\\Data\\ForeachLoopNormalizer' => __DIR__ . '/..' . '/phpunit/php-code-coverage/src/Data/ForeachLoopNormalizer.php',
         'SebastianBergmann\\CodeCoverage\\Data\\HitMap' => __DIR__ . '/..' . '/phpunit/php-code-coverage/src/Data/HitMap.php',
         'SebastianBergmann\\CodeCoverage\\Data\\ProcessedBranchCoverageData' => __DIR__ . '/..' . '/phpunit/php-code-coverage/src/Data/ProcessedBranchCoverageData.php',
         'SebastianBergmann\\CodeCoverage\\Data\\ProcessedClassType' => __DIR__ . '/..' . '/phpunit/php-code-coverage/src/Data/ProcessedClassType.php',
